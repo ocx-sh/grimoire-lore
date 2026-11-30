@@ -14,6 +14,6 @@
     "ci:check": "grim-indexer ci --check"
   },
   "devDependencies": {
-    "@grimoire-rs/indexer": "^0.5.10"
+    "@grimoire-rs/indexer": "^0.8.0"
   }
 }

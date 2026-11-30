@@ -31,6 +31,11 @@ on:
 # Default-deny at the top; the job pays for exactly what it needs.
 permissions: {}
 
+# No job in this file restores or saves the Actions cache. The one that does
+# is `build` in pages.yml, so a build restores only what an earlier build
+# saved, never what a pull request or a collector left behind.
+cache-mode: none
+
 # Serialized against itself. Two publishes racing would both read the same
 # "already published?" answer and both push.
 concurrency:
