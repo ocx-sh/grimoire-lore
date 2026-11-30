@@ -39,8 +39,8 @@ It writes without approval or destructively. It reads a version from the wrong
 source of truth. It trusts a proxy signal such as a green community-profile
 percentage. It does an owner's job, such as creating the traffic token.
 
-Every platform limit sits in one dated `references/facts.md`. 30 rows in its
-reference files hold the rationale and verification. 21 of them are MUST. Three
+Every platform limit sits in one dated `references/facts.md`. 29 rows in its
+reference files hold the rationale and verification. 20 of them are MUST. Three
 scripts check a repository card, a registry manifest and community files. Each
 carries `--self-test`.
 
