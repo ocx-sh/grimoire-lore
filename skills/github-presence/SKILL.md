@@ -47,7 +47,7 @@ Read the one file that fits the task. Rule rows, their verification and the chec
 |---|---|
 | Setting or reviewing a repository description, homepage, topics, social preview or organisation profile | [references/repo-card.md](references/repo-card.md) (CH-GH-01 to 06, 30) |
 | Editing a manifest, a README a registry reuses, a Homebrew formula or an image label | [references/registry-listings.md](references/registry-listings.md) (CH-GH-13 to 22) |
-| Quoting a count, choosing a launch counter, writing the traffic archive or asking for stars | [references/numbers.md](references/numbers.md) (CH-GH-23 to 28, 31, 32) |
+| Quoting a count, choosing a launch counter, writing the traffic archive or asking for stars | [references/numbers.md](references/numbers.md) (CH-GH-23 to 27, 31, 32) |
 | Setting up Discussions, the issue chooser, SUPPORT.md or a code of conduct | [references/community-health.md](references/community-health.md) (CH-COM-16 to 20) |
 | Quoting any limit, policy or date | [references/facts.md](references/facts.md) |
 
@@ -161,17 +161,16 @@ Merge-blocking rows, restated as findings so a review that runs this procedure w
 | 14 | A flagship has no traffic-archive workflow that passes the lint, or the agent created the secret | CH-GH-25 |
 | 15 | The stargazers list was read on a repository the actor does not administer, or a 404 was read as zero | CH-GH-26 |
 | 16 | A star ask carries a reward, or stars, upvotes or support were bought, traded, scripted or coordinated | CH-GH-27 |
-| 17 | A link to the OSS Insight service remains (until its row expires) | CH-GH-28 |
-| 18 | The primary repository has no answerable Discussions category and no Announcements category, or the README does not link it | CH-COM-16 |
-| 19 | An issue-chooser route is dead: a `/discussions` link with Discussions off, or no question route when blank issues are off | CH-COM-17 |
-| 20 | The organisation `.github` repository has no SUPPORT.md, or a link in it does not return 200 | CH-COM-18 |
-| 21 | A code of conduct keeps a template placeholder or names no reporting contact | CH-COM-19 |
+| 17 | The primary repository has no answerable Discussions category and no Announcements category, or the README does not link it | CH-COM-16 |
+| 18 | An issue-chooser route is dead: a `/discussions` link with Discussions off, or no question route when blank issues are off | CH-COM-17 |
+| 19 | The organisation `.github` repository has no SUPPORT.md, or a link in it does not return 200 | CH-COM-18 |
+| 20 | A code of conduct keeps a template placeholder or names no reporting contact | CH-COM-19 |
 
 ## Dated facts
 
 Every limit, policy clause and API behaviour sits in `references/facts.md` with its source URL, source date, fetch date and refresh interval. Rules cite a row by id. This file repeats no limit.
 
-Every row carries `refresh_days`: 180 for hard limits, 90 for policy, API fields and label triggers, 30 for prices. `facts_check.py` fails on the first overdue row; re-fetch it, never extend the date. `facts_check.py` is in the `channel-publishing` skill, and the catalog's `task artifacts` runs it. Two rows are event-driven and expire on a date: the OSS Insight shutdown (retire CH-GH-28 that day) and the Azure DevOps token retirement (replace the Marketplace credential row that day).
+Every row carries `refresh_days`: 180 for hard limits, 90 for policy, API fields and label triggers, 30 for prices. `facts_check.py` fails on the first overdue row; re-fetch it, never extend the date. `facts_check.py` is in the `channel-publishing` skill, and the catalog's `task artifacts` runs it.
 
 ## What agents get wrong here
 

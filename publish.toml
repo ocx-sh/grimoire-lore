@@ -694,7 +694,7 @@ version = "0.1.0"
 description = { readme = "docs/channel-publishing.md", logo = "assets/lore-product.svg" }
 
 [skills.github-presence]
-version = "0.1.0"
+version = "0.1.1"
 description = { readme = "docs/github-presence.md", logo = "assets/lore-product.svg" }
 
 [skills.linkedin-post]

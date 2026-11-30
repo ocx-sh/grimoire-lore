@@ -343,3 +343,5 @@ Key sources:
 - Open questions (followup-q0.md): the npm-rendering item is removed. The default-card unfurl item stays and notes that followup-q1.md could not close it.
 - What an agent must ask a human (followup-q0.md, followup-q1.md): two owner actions added, the npm `href`/`src` paste and the LinkedIn and Meta inspector runs.
 - Decay (followup-q0.md, followup-q1.md): rows added for the Meta and LinkedIn crop wording (CH-GH-05) and the npm Cloudflare block and docs dates (CH-GH-18). The fleet rows for CH-GH-05 and CH-GH-18 cite the new measurements.
+
+2026-11-30, dated events closed early. CH-GH-28 is retired (number not reused) and its OI-F01 row removed: the OSS Insight FAQ disappears with the service, so the row could not be re-verified. Failure mode 4 keeps the permanent "never cite OSS Insight or star-history widgets from memory" line, and the ossinsight link lint stays. VS-F04 is now a standing 90-day policy fact (global PATs retired from 2026-12-01; publish with a federated identity), re-fetched and verified 2026-11-30; the "re-read after 2026-12-01" step is dropped. No other rule ID changed.
