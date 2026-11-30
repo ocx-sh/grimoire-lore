@@ -12,5 +12,6 @@
     "forge": "github",
     "publish": "default-branch",
     "allowManualEdits": true
-  }
+  },
+  "pageCap": 262144
 }
