@@ -84,7 +84,7 @@ A verification block that is a file search runs on GNU, BSD and busybox. Write i
 - A key pattern before `[=:]` allows `["']?` before the separator, so JSON and dict forms match.
 - Pass is empty stdout. Never gate on exit status. A block that may legitimately scan an empty scope also prints a canary.
 - A command containing `|` never sits in a table cell. It goes in a fenced `sh` block labelled `# TEL-XXX-NN` right under the table, and the cell says `see block TEL-XXX-NN`.
-- Logic of the form "file has A and lacks B", and any multi-line match, runs through `checks/file_gate.awk` with `HAS`, `ALSO`, `LACKS` and `FOLD` in the environment, or through a named function of `telemetry-lint.sh`.
+- Logic of the form "file has A and lacks B", and any multi-line match, runs through `checks/file_gate.awk` with `HAS`, `ALSO`, `LACKS` and `FOLD` in the environment, or through a named function of `telemetry-lint.sh`. A gate must exit 0: `git ls-files` lists tracked symlinks whose target is missing, and `file_gate.awk` skips any file it cannot open instead of aborting.
 
 ```sh
 # file_gate.awk: list files that mention a shutdown call and lack a flush

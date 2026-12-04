@@ -156,7 +156,7 @@ printf '%s\0' "$RECEIPT" | HAS='5[.]1' LACKS='powershell[.]exe +5[.]1[.][0-9]+' 
 
 ## What Agents Get Wrong Here
 
-Ranked by how often each appears.
+Ranked by judgement; no frequency measurement.
 
 1. **`date +%s%N`, `$RANDOM` or `uuidgen` ids, `[[ =~ ]]` or `local` in `#!/bin/sh`**: GNU bash and pwsh 7 hide the failure (TEL-SH-03, TEL-SH-04).
 2. **An unguarded `x=$(cmd)` under `set -e`, or a curl with no `--max-time`**, so a stalled or refused collector fails or stalls the job (TEL-SH-01).

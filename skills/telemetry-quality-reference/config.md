@@ -50,7 +50,7 @@ ci_files | tr '\0' '\n' | awk 'END { if (NR == 0) print "canary: ci_files lists 
 
 ```sh
 # TEL-CFG-01: URL construction sites (full literal URLs and Go test code filtered out); expect one per hand-built exporter
-src_files ':(exclude,glob)**/*_test.go' ':(exclude,glob)**/*test*/**' | xargs -0 -r grep -n -H -I -E -e '(format!\("|f"\{|[+] *")[^"]*/v1/(traces|metrics|logs)' -- | grep -v -E -e 'https?://'
+src_files ':(exclude,glob)**/*_test.go' ':(exclude,glob)**/*test*/**' | xargs -0 -r grep -n -H -I -E -e '(format!\("[^/"]|f"\{|[+] *")[^"]*/v1/(traces|metrics|logs)' -e '`[$][{][^}]*[}][^`]*/v1/(traces|metrics|logs)' -- | grep -v -E -e 'https?://'
 # TEL-CFG-02: files that write an endpoint (env, YAML, or a Kubernetes name line) and never name the protocol. Prints nothing
 ci_files | HAS='OTEL_EXPORTER_OTLP(_[A-Z]+)?_ENDPOINT"?([:=[:space:]]|$)' LACKS='OTEL_EXPORTER_OTLP(_[A-Z]+)?_PROTOCOL' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-CFG-03: numeric timeouts exported in CI or shell. Prints nothing where jobs run Python
@@ -61,7 +61,7 @@ ci_files | NAME='OTEL_(EXPORTER_OTLP(_[A-Z]+)?|BSP_EXPORT|BLRP_EXPORT)_TIMEOUT' 
 OTEL_EXPORTER_OTLP_PROTOCOL=bogus env "$TOOL_VAR"=1 "$BIN" "$CMD"; echo "armed exit=$?"
 env "$TOOL_VAR"=0 "$BIN" "$CMD"; echo "off exit=$?"
 # TEL-CFG-09 locator: process-ending calls (Go, Rust, Python). Read each hit inside telemetry init; a hit that a bad env value reaches is a failure
-src_files ':(exclude,glob)**/*_test.go' ':(exclude,glob)**/*test*/**' | xargs -0 -r grep -n -H -I -E -e 'log(ger)?[.]Fatal[a-z]*[(]' -e 'panic!?[(]' -e 'os[.]Exit[(]' -e 'sys[.]exit[(]' --
+src_files ':(exclude,glob)**/*_test.go' ':(exclude,glob)**/*test*/**' | xargs -0 -r grep -l -I -i -E -e 'opentelemetry|otlp|OTEL_[A-Z]' -- | tr '\n' '\0' | xargs -0 -r grep -n -H -I -E -e 'log(ger)?[.]Fatal[a-z]*[(]' -e 'panic!?[(]' -e 'os[.]Exit[(]' -e 'sys[.]exit[(]' -e 'process[.]exit[(]' -e '[.](unwrap|expect)[(]' --
 ```
 
 ## Switches, Precedence and Files
@@ -88,7 +88,7 @@ src_files | xargs -0 -r grep -n -H -I -E -e 'OTEL_(LOGS|TRACES|METRICS)_EXPORTER
 # TEL-CFG-06: the resource parser and its tests (locator)
 src_files | xargs -0 -r grep -n -H -I -E -e 'OTEL_RESOURCE_ATTRIBUTES' -e 'OTEL_SERVICE_NAME' --
 # TEL-CFG-07: docs that mention precedence and OTEL_ (locator)
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' | xargs -0 -r grep -l -i -e 'precedence' -- | tr '\n' '\0' | xargs -0 -r grep -l -F -e 'OTEL_' --
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' ':(exclude,glob)**/vendor/**' ':(exclude,glob)**/node_modules/**' ':(exclude,glob)**/third_party/**' ':(exclude,glob)**/CHANGELOG*' | xargs -0 -r grep -l -i -e 'precedence' -- | tr '\n' '\0' | xargs -0 -r grep -l -F -e 'OTEL_' --
 # TEL-CFG-08 (a): the removed experimental name. Prints nothing
 src_files | xargs -0 -r grep -n -H -F -e 'OTEL_EXPERIMENTAL_CONFIG_FILE' --
 ci_files | xargs -0 -r grep -n -H -F -e 'OTEL_EXPERIMENTAL_CONFIG_FILE' --
@@ -99,7 +99,7 @@ src_files | HAS='ControlPlane|control_plane|[Rr]egistration' ALSO='OTEL_EXPORTER
 # TEL-CFG-13: writes to the tool's own OTEL_ environment, tests excluded. Prints nothing
 src_files ':(exclude,glob)**/*_test.go' ':(exclude,glob)**/*test*/**' | xargs -0 -r grep -n -H -I -E -e 'os[.]environ(\[|[.]setdefault[(]).OTEL_' -e 'process[.]env[.]OTEL_[A-Z_]* *=[^=]' -e 'process[.]env\[.OTEL_[A-Z_]*.\] *=[^=]' -e 'Setenv[(].OTEL_' --
 # TEL-CFG-13 locator: plaintext transport options; each hit must sit behind a loopback-host check
-src_files | xargs -0 -r grep -n -H -I -E -e 'insecure[.]NewCredentials' -e 'WithInsecure' -e 'OTEL_EXPORTER_OTLP_INSECURE' --
+src_files | xargs -0 -r grep -n -H -I -E -e 'insecure[.]NewCredentials' -e 'otlp[a-z]*[.]WithInsecure' -e 'OTEL_EXPORTER_OTLP_INSECURE' --
 # deprecated values in any config form. Prints nothing
 src_files | xargs -0 -r grep -n -H -I -E -e 'OTEL_(TRACES|LOGS|METRICS)_EXPORTER[^a-z]{1,6}(zipkin|logging)' -e 'OTEL_PROPAGATORS[^a-z]{1,6}[^"]*(jaeger|ottrace)' --
 ci_files | xargs -0 -r grep -n -H -I -E -e 'OTEL_(TRACES|LOGS|METRICS)_EXPORTER[^a-z]{1,6}(zipkin|logging)' -e 'OTEL_PROPAGATORS[^a-z]{1,6}[^"]*(jaeger|ottrace)' --

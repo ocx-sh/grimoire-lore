@@ -159,7 +159,7 @@ All `gen_ai.*` names are GenAI v0.1.0 (Development); the pin is TEL-AGENT-01 and
 | AGT-6 | How many tokens (the cost driver)? | `gen_ai.client.inference.usage.input_tokens`, `.output_tokens`, `.cache_read.input_tokens`, `.cache_write.input_tokens`, `.reasoning.output_tokens` | Counter | `{token}` | `gen_ai.token.modality` (at most 3), provider (at most 2), model (at most 5) = 30 | as AGT-2 | n/a | tokens per run = (input + output) / AGT-2 count; never add cache_read to input (the subset relation is UNVERIFIED, 2026-12-04) | model-call spans | derived |
 | AGT-7 | Token spread per call | `gen_ai.client.inference.operation.input_tokens`, `.output_tokens` | Histogram | `{token}` | as AGT-6 | as AGT-2 | `exp3` | none (never a cost source) | model-call spans | derived |
 | AGT-8 | Turn latency, prompt to answer | `<ns>.agent.turn.duration` | Histogram | `s` | `gen_ai.agent.name` (at most 10), `<ns>.agent.turn.outcome` (at most 4) | as AGT-2 | `B_long` | none | turn spans | derived |
-| AGT-9 | Did the task succeed? | `<ns>.agent.task.outcome` | Counter | `{task}` | agent (at most 10), `<ns>.task.result` (4) | as AGT-2 | n/a | task success ratio = success / tasks; cost per task = sum of AGT-6 x a dated price / tasks (query time only) | task records | new |
+| AGT-9 | Did the task succeed? | `<ns>.agent.task.outcome` | Counter | `{task}` | agent (at most 10), `<ns>.task.result` (4) | as AGT-2 | n/a | task success ratio = success / tasks; cost per task = sum of AGT-6 x a dated price / tasks (query time only; recipe Q13 in telemetry-dashboards-reference) | task records | new |
 
 ## Test Run
 

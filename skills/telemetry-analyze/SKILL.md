@@ -1,6 +1,6 @@
 ---
 name: telemetry-analyze
-description: Procedure for turning exported telemetry into answers, covering the metric set per use case (CLI, CI pipeline, build, batch job, service, library, desktop app, AI agent, test run), queries over Collector JSON files with DuckDB or over Prometheus, Loki and Tempo, CI queue time, rerun and flake rates from the provider's jobs API, and Grafana dashboards, Prometheus alerts and Sloth SLOs as code with their lints and tests. Use when someone asks which telemetry metrics to track, for a dashboard or alert on CLI usage, CI health, build cache hit rate, batch job freshness or agent token spend, to query OTLP or JSONL telemetry files, to compute a p95, flake rate or rerun rate, or to set up burn-rate alerts or an SLO. Not for emitting telemetry (telemetry-instrument), reviewing existing dashboards (telemetry-review), or web, docs-site or campaign analytics (marketing-measurement, docs-instrument).
+description: Procedure for turning exported telemetry into answers, covering the metric set per use case (CLI, CI pipeline, build, batch job, service, library, desktop app, AI agent, test run), queries over Collector JSON files with DuckDB or over Prometheus, Loki and Tempo, CI queue time, rerun and flake rates from the provider's jobs API, and Grafana dashboards, Prometheus alerts and Sloth SLOs as code with their lints and tests. Use when someone asks which telemetry metrics to track, for a dashboard or alert on CLI usage, CI health, build cache hit rate, batch job freshness or agent token spend, to query OTLP or JSONL telemetry files, to compute a p95, flake rate or rerun rate, or to set up burn-rate alerts or an SLO. Not for emitting telemetry (telemetry-instrument), reviewing existing dashboards (telemetry-review), finding why a Bazel build misses its cache (bazel-diagnose), or web, docs-site or campaign analytics (marketing-measurement, docs-instrument).
 license: Apache-2.0
 metadata:
   summary: Seven steps from the written question to a lint-clean dashboard, alert or recipe with golden output, and every number reported with its provenance
@@ -61,16 +61,30 @@ never invent one.
 
   Tree not writable (read-only checkout): render into a scratch directory, point `GEN`,
   `DASH_DIR` and `RULES_DIR` there, and say so in the report.
+- Confirm the repository root is the tree under analysis (name it in the report). A stale
+  directory of another repository, or one that is not writable, is not the tree: use the
+  scratch-directory branch above and record the actual path in the report.
 - No `NS` and no metric instruments in the project (a spans-only emitter): say so in the report
   and point to `telemetry-instrument`; render no dashboard and write no alert (steps 5 and 6 are
   `did not run: no metrics emitted`). Step 2 may still propose derived metrics from spans
   (`QREF/templates/collector/derive-metrics.yaml`) as an owner decision.
+- The project emits nothing at all (no telemetry package, no meter, no spans, no records): this
+  branch wins over the two below. Steps 5 and 6 are `did not run: no metrics emitted`, step 4
+  runs against the shipped fixture only (a check of the recipes, never a finding), and step 2
+  lists the use-case rows from `QREF/metric-sets.md` as a proposal, with `NS` marked
+  `proposed, not emitted`. Point to `telemetry-instrument`.
 - `NS` unknown and the question to the owner unanswered: run only the steps that need no `NS`
   (1, 2, 3, 4 and 7) and mark steps 5 and 6 `did not run: NS unknown`. Never render with a
   made-up `NS`: the lint passes and every panel points at a metric that does not exist.
 - Tools: `python3` 3.11 or newer (standard library only). `duckdb`, `promtool`, `pint` and
-  `sloth` are external binaries at the versions `DREF/SKILL.md` pins. A missing binary goes
-  under `did not run:`. Never install one from the network during the run.
+  `sloth` are external binaries at the versions `DREF/SKILL.md` pins. Find each in this
+  order: `PATH` (`command -v`), then the repository's toolchain or tool-lock bin directory
+  (the shell-links bin directory the lock file names; `ls` it), then absent. Set `DUCKDB` to the
+  full path found and run its version check: `"$DUCKDB" --version` must print `v1.5.6`;
+  check `promtool --version`, `pint version` and `sloth version` against the pins in
+  `DREF/SKILL.md` the same way. A wrong version is `did not run:` unless re-pinned
+  deliberately. A binary found nowhere goes under `did not run:`. Never install one from the
+  network during the run.
 - DuckDB version: 1.5.6, the pin in `DREF/queries.md`. A repository on another version
   regenerates the goldens once as a deliberate re-pin; never regenerate them otherwise.
 - Put a recipe, a dashboard spec and its rules under the directory layout the
@@ -80,7 +94,9 @@ never invent one.
 
 One line per question: what is asked, who acts on the answer, and what they do differently.
 Keep the list in the report (step 7), as `question | owner | action`, and in the PR or issue
-when there is one. A question nobody acts on is not measured (TEL-MET-01). No owner named in the
+when there is one. A question nobody acts on is not measured (TEL-MET-01). An owner is a person or
+team who acts on the answer; a `CODEOWNERS` entry is a candidate, written
+`owner: <name> (from CODEOWNERS, confirm)`. No owner named in the
 project: write `owner: unassigned (ask)` and put it under Open decisions. Done: each question
 has a named owner and an action; an `unassigned` owner leaves step 1 not done, and the later
 steps run as drafts.
@@ -131,9 +147,21 @@ alone, "Grafana is nicer".
    the blocker and ask the owner for one at the pinned version.
 
    ```sh
-   DATA=$(mktemp -d); python3 -I "$DREF"/queries/fixture/gen.py --out "$DATA" --end-epoch 1796342400
+   SCRATCH=/abs/scratch-dir   # caller-supplied; mktemp -d would land in /tmp
+   DATA=$(mktemp -d -p "$SCRATCH"); python3 -I "$DREF"/queries/fixture/gen.py --out "$DATA" --end-epoch 1796342400
    ```
-4. Report every percentile with its provenance, exact or interpolated (TEL-QRY-07).
+
+   The `gen.py` output exists to be queried. Run one recipe against a data directory (the
+   project's own Collector files, or `$DATA`) by loading the views, then the recipe:
+
+   ```sh
+   env -C "$DREF"/queries "$DUCKDB" -csv -init /dev/null -cmd "SET VARIABLE data_dir='$DATA';" \
+     -cmd ".read views-json.sql" -c ".read q03-duration-percentiles.sql"
+   ```
+
+   Numbers from the shipped fixture are synthetic: they check the recipe and are never findings
+   about the project. Report them only with the mark `synthetic fixture, not project data`.
+4. Report every percentile with its provenance, exact or interpolated (TEL-QRY-07). `quantile_cont` over raw records is "exact"; "interpolated" means bucket-derived (`histogram_quantile`).
 5. Short-lived producers: no bare instant selector, and promote resource attributes instead of
    joining `target_info` (TEL-QRY-08, TEL-QRY-09). The `otlp` DuckDB extension only under
    100 MB (TEL-QRY-04).
@@ -215,7 +243,8 @@ Done: every rule file has a pass or a named `did not run:`.
 ## 7. Report
 
 Every number carries its provenance: the query, the window, the engine and its version, exact or
-interpolated. Every usage figure is labelled "opted-in cohort", never "users" (TEL-MET-10).
+interpolated. Every usage figure is labelled "opted-in cohort", never "users" (TEL-MET-10). A figure from
+the shipped fixture is labelled `synthetic fixture, not project data` instead.
 List `ran:` and `did not run:` with reasons. End with the owner decisions still open. Shape:
 
 ```text
@@ -223,7 +252,7 @@ Questions: question | owner | action
 Rung: <rung> because <reason>
 Ran: <command> -> <result>
 Did not run: <command or step>: <reason>
-Numbers: <value> | <query, window, engine version, exact or interpolated> (or: none produced)
+Numbers: <value> | <query, window, engine version, exact or interpolated> (synthetic fixture, not project data, when it is) (or: none produced)
 Alerts: <rule files and results> (or: n/a (not asked))
 Open decisions: <thresholds, targets, retention, which boards>
 ```

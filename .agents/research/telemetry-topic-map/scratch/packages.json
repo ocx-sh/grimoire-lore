@@ -1,0 +1,302 @@
+[
+ {
+  "id": "P01",
+  "kind": "author",
+  "files": [
+   "skills/telemetry-quality-reference/correlation.md",
+   "skills/telemetry-quality-reference/ci-identity.md",
+   "skills/telemetry-quality-reference/checks/carrier_continuity.py",
+   "skills/telemetry-quality-reference/checks/fixtures/carrier_continuity/"
+  ],
+  "sources": [
+   ".agents/research/telemetry-correlation.md (26-92, 93-138, 139-172, 218-230)",
+   ".agents/research/telemetry-correlation/scratch/env-carrier/",
+   ".agents/research/telemetry-correlation/ci-run-identity.md",
+   ".agents/research/telemetry-correlation/ci-systems-and-probes.md"
+  ],
+  "rule_ids": "TEL-CORR-01..14, TEL-CI-01..14",
+  "brief": "Plan E/P01 plus A.2 and G. Five-column rows; pipe commands in fenced blocks labelled by ID. TEL-CI-12 absorbs TEL-PIPE-17 text without naming it. TEL-CORR-04 Windows precedence and TEL-CI-05 GitLab padding move out of the MUST clause and carry 'UNVERIFIED (2026-12-04)'. Scrub fleet names from every file type (G.1). Prove: carrier_continuity.py --self-test under python3 -I, red/green per block, generated stub check-artifacts (G.5.3), package leak scan (G.5.4)."
+ },
+ {
+  "id": "P02",
+  "kind": "author",
+  "files": [
+   "skills/telemetry-quality-reference/consent.md",
+   "skills/telemetry-quality-reference/privacy.md",
+   "skills/telemetry-quality-reference/crash-and-governance.md",
+   "skills/telemetry-quality-reference/templates/TELEMETRY.md",
+   "skills/telemetry-quality-reference/checks/optout_matrix.py",
+   "skills/telemetry-quality-reference/checks/canary_payload.py",
+   "skills/telemetry-quality-reference/checks/fixtures/optout_matrix/",
+   "skills/telemetry-quality-reference/checks/fixtures/canary_payload/"
+  ],
+  "sources": [
+   ".agents/research/telemetry-usage.md (44-111, 112-177, 178-323, 324-408, 457-487, 526-540)",
+   ".agents/research/telemetry-usage/scratch/consent-and-optout/harness.py",
+   ".agents/research/telemetry-usage/scratch/identity-and-payload/harness/"
+  ],
+  "rule_ids": "TEL-USE-01..14, TEL-PRIV-01..16, TEL-CRASH-01..04, TEL-GOV-01..05",
+  "brief": "Plan E/P02. TEL-GOV-03 absorbs TEL-ATTR-22 text without naming it; TEL-GOV-06 named retired on a line with 'is retired, not reused'. Say 'invocation id' never 'run id' in TEL-PRIV-13, TEL-PRIV-16 (usage 152), template line usage 370, pitfall usage 537. TEL-PRIV-16 SRB paragraphs marked UNVERIFIED (2026-12-04). Template placeholders TOOL, TOOL_TELEMETRY. Stdlib-only harness ports, inline OTLP sink (G.4). Prove: both --self-tests (positive control must fail when fixture never connects), G.5 steps."
+ },
+ {
+  "id": "P03",
+  "kind": "author",
+  "files": [
+   "skills/telemetry-quality-reference/runtime.md",
+   "skills/telemetry-quality-reference/config.md",
+   "skills/telemetry-quality-reference/checks/exit_budget.py",
+   "skills/telemetry-quality-reference/checks/count_check.py",
+   "skills/telemetry-quality-reference/checks/fixtures/exit_budget/",
+   "skills/telemetry-quality-reference/checks/fixtures/count_check/"
+  ],
+  "sources": [
+   ".agents/research/telemetry-runtime.md (34-216, 258-269)",
+   ".agents/research/telemetry-languages.md (73-74, 81-100 matrix)",
+   ".agents/research/telemetry-runtime/scratch/exit-and-flush/verify-telemetry-exit.sh",
+   ".agents/research/telemetry-runtime/scratch/delivery-and-loss/count.py (logic only)"
+  ],
+  "rule_ids": "TEL-RUN-01..16, TEL-CFG-01..09, TEL-CFG-11",
+  "brief": "Plan E/P03. TEL-CFG-10 named retired. TEL-CFG-07 with Java layered and swift-otel exceptions; TEL-CFG-04 names Go and opentelemetry-swift as ignoring OTEL_SDK_DISABLED; TEL-RUN-12 says invocation id. Cross-language matrix in config.md without version column. count_check.py rewritten on json, gzip and set (no duckdb), reads .jsonl and .jsonl.gz. Prove: both --self-tests; exit_budget.py must report the hanging fixture; G.5 steps."
+ },
+ {
+  "id": "P04",
+  "kind": "author",
+  "files": [
+   "skills/telemetry-quality-reference/vocabulary.md",
+   "skills/telemetry-quality-reference/signals.md",
+   "skills/telemetry-quality-reference/time.md",
+   "skills/telemetry-quality-reference/checks/telemetry-lint.sh",
+   "skills/telemetry-quality-reference/checks/file_gate.awk",
+   "skills/telemetry-quality-reference/checks/fixtures/lint/"
+  ],
+  "sources": [
+   ".agents/research/telemetry-schema.md (38-158, 159-322 script, 323-352, 413-444)",
+   "skills/code-docs-reference/checks/file_gate.awk"
+  ],
+  "rule_ids": "TEL-ATTR-01..09, 20, 21; TEL-SIG-01..09, 20; TEL-TIME-01..04",
+  "brief": "Plan E/P04. TEL-ATTR-22 named retired once ('is retired, not reused'); TEL-TIME-02 absorbs TEL-TEST-03's UTC clause without naming it; TEL-ATTR-09 gen_ai/dup clause UNVERIFIED (2026-12-04). Lint: drop v_obs_12, v_obs_13, v_obs_22 and v_attr_22 (and from GATES/notes); PREFIX default com\\\\.example\\\\.; scrub every fleet example; TEL-SIG-08 semconv exception in v_sig_08; --self-test over fixtures/lint/{bad,good} incl. untracked files. Prove: self-test under sh (and busybox sh if present), G.5 steps."
+ },
+ {
+  "id": "P05",
+  "kind": "author",
+  "files": [
+   "skills/telemetry-quality-reference/rust.md",
+   "skills/telemetry-quality-reference/python.md",
+   "skills/telemetry-quality-reference/typescript.md"
+  ],
+  "sources": [
+   ".agents/research/telemetry-languages.md (53-66, 102-148, 149-306, 599-657, 723-737)"
+  ],
+  "rule_ids": "TEL-RS-01..11, TEL-PY-01..09, TEL-TS-01..08",
+  "brief": "Plan E/P05. TEL-RS-05 as amended (MUST, TEL-RUN-06 wins); TEL-RS-03 with outer-deadline clause. Five-column rows, minimal extract/inject snippets, no copy of the matrix, 'Dates and Versions' per file. Prove red/green on planted fixtures in the session scratchpad for RS-01, RS-03, PY-02, PY-09, TS-02, TS-04, TS-06; G.5 steps."
+ },
+ {
+  "id": "P06",
+  "kind": "author",
+  "files": [
+   "skills/telemetry-quality-reference/shell.md",
+   "skills/telemetry-quality-reference/templates/otel-span.sh",
+   "skills/telemetry-quality-reference/templates/otel-span.ps1",
+   "skills/telemetry-quality-reference/checks/emitter_check.py",
+   "skills/telemetry-quality-reference/checks/fixtures/emitter_check/"
+  ],
+  "sources": [
+   ".agents/research/telemetry-languages.md (307-372, 599-657, 723-737)",
+   ".agents/research/telemetry-languages/scratch/lang-shell-powershell/"
+  ],
+  "rule_ids": "TEL-SH-01..09, TEL-PSH-01..06",
+  "brief": "Plan E/P06. Emitter fixes: kill switch (OTEL_SDK_DISABLED case-insensitive true, OTEL_TRACES_EXPORTER=none), ignore switch TELSPAN_IGNORE_ENV=1, internal vars renamed _telspan_*, knobs TELSPAN_MAX_TIME/TELSPAN_CONNECT_TIME, only spec OTEL_ names kept, headers never in curl argv; .ps1 same switches with -eq. Scrub fleet names. Prove: emitter_check.py --self-test (pwsh rows 'did not run: pwsh absent'), G.5 steps."
+ },
+ {
+  "id": "P07",
+  "kind": "author",
+  "files": [
+   "skills/telemetry-quality-reference/go-and-dotnet.md",
+   "skills/telemetry-quality-reference/jvm.md",
+   "skills/telemetry-quality-reference/swift-and-cpp.md"
+  ],
+  "sources": [
+   ".agents/research/telemetry-languages.md (67-80, 373-598, 599-657, 723-737)"
+  ],
+  "rule_ids": "TEL-GO-01..05, TEL-CS-01..06, TEL-JAVA-01..07, TEL-KT-01..03, TEL-SW-01..06, TEL-CPP-01..09",
+  "brief": "Plan E/P07. No fixtures exist for wave-2 checks: build one violating and one compliant file per MUST block in the scratchpad and watch red/green. Budgets 240, 220, 280. G.5 steps."
+ },
+ {
+  "id": "P08",
+  "kind": "author",
+  "files": [
+   "skills/telemetry-quality-reference/pipeline.md",
+   "skills/telemetry-quality-reference/references/facts.md",
+   "skills/telemetry-quality-reference/templates/collector/gateway.yaml",
+   "skills/telemetry-quality-reference/templates/collector/derive-metrics.yaml",
+   "skills/telemetry-quality-reference/templates/collector/file-handoff.yaml"
+  ],
+  "sources": [
+   ".agents/research/telemetry-pipeline.md (29-147, 148-238, 254-264)",
+   ".agents/research/telemetry-pipeline/scratch/collector-and-backends/exp/{gw-persist.yaml,redact-a.yaml,redact-b.yaml,components-0.166.0.yaml}"
+  ],
+  "rule_ids": "TEL-PIPE-01..12, 14..16, 18..20; facts TEL-F01..F79",
+  "brief": "Plan E/P08. TEL-PIPE-13 and -17 named retired ('is retired, not reused'). Facts in catalog facts format, vendor docs reclassified 'vendor', refresh_days kept as in the table (30/90/180, never rewrite a 90). Templates scrubbed to com.example. Prove: facts_check.py --today 2000-01-01 on facts.md; every TEL-PIPE block over templates/collector prints nothing; otelcol-contrib validate if available else did not run; G.5 steps."
+ },
+ {
+  "id": "P09",
+  "kind": "author",
+  "files": [
+   "skills/telemetry-quality-reference/build-tools.md"
+  ],
+  "sources": [
+   ".agents/research/telemetry-build-tools.md (19-228, 251-263)"
+  ],
+  "rule_ids": "TEL-BUILD-01..08, TEL-BZL-01..06, TEL-CARGO-01..03, TEL-GRADLE-01..04, TEL-MVN-01..03, TEL-CMK-01..03, TEL-NIX-01..03",
+  "brief": "Plan E/P09. TEL-BUILD-06 and BLD-3: hit/miss/uncacheable, 72 series, drop 'pending BLD-3, B4'. CMake rows are TEL-CMK. One event-to-signal table per tool. Budget 450 with Contents line. Converters not shipped. G.5 steps."
+ },
+ {
+  "id": "P10",
+  "kind": "author",
+  "files": [
+   "skills/telemetry-quality-reference/use-cases.md",
+   "skills/telemetry-quality-reference/services-and-libraries.md",
+   "skills/telemetry-quality-reference/desktop-and-agents.md",
+   "skills/telemetry-quality-reference/checks/use-cases-lint.sh",
+   "skills/telemetry-quality-reference/checks/fixtures/use-cases/"
+  ],
+  "sources": [
+   ".agents/research/telemetry-use-cases.md (39-162, 163-354 script, 355-376, 395-407)"
+  ],
+  "rule_ids": "TEL-TEST-01, 02; TEL-SVC-01..10; TEL-LIB-01..06; TEL-DESK-01..06; TEL-AGENT-01..07",
+  "brief": "Plan E/P10. TEL-TEST-03 named retired; TEL-SVC-03 absorbs TEL-PIPE-13 text without naming it; AGENT-01 owns GenAI tag pin. Lint scrub: drop ':!.agents/research/*' exclusion, replace (ocx|grim) regexes with TOOL_RE (default example). Prove: bash use-cases-lint.sh v_selftest; G.5 steps."
+ },
+ {
+  "id": "P11",
+  "kind": "author",
+  "files": [
+   "skills/telemetry-quality-reference/metrics.md",
+   "skills/telemetry-quality-reference/metric-sets.md",
+   "skills/telemetry-dashboards-reference/queries.md",
+   "skills/telemetry-dashboards-reference/queries/",
+   "skills/telemetry-dashboards-reference/checks/run_recipes.py",
+   "skills/telemetry-dashboards-reference/checks/fixtures/recipes/",
+   "ocx.toml",
+   "ocx.lock"
+  ],
+  "sources": [
+   ".agents/research/telemetry-analysis.md (21-106, 158-415, 488-518, 533-546)",
+   ".agents/research/telemetry-analysis/scratch/query-recipes/",
+   ".agents/research/telemetry-analysis/scratch/metric-sets/"
+  ],
+  "rule_ids": "TEL-MET-01..10, TEL-QRY-01..11",
+  "brief": "Plan E/P11. TEL-MET-03 delta_to_cumulative clause MUST; TEL-MET-09 cites TEL-AGENT-01; C2/C3/C4 vocabulary. metric-sets.md gets 'Use case | Metric table | Dashboard' index (cli-usage, ci-pipeline, build, batch, service-red, agent; none-shipped reasons for library, desktop, test run). Scrub gen.py, manifest.csv, q01-q12, lgtm text: tools 'example' (com.example., example_) and 'sample' (org.sample., sample_). Pin DuckDB via ocx add ocx.sh/duckdb/duckdb:<newest 1.x> + ocx lock; run_recipes.py drives the binary via subprocess, --update regenerates goldens (json views, CSV with header, '-- duckdb <version>'), never copy research goldens; static_report.py not shipped, queries.md gives a duckdb -html command. If the pin or run fails, report blocked. Prove: --self-test, full run then empty-diff rerun, ruff, leak scan."
+ },
+ {
+  "id": "P12",
+  "kind": "author",
+  "files": [
+   "rules/telemetry-quality.md",
+   "skills/telemetry-quality-reference/SKILL.md",
+   "skills/telemetry-quality-reference/verification.md"
+  ],
+  "sources": [
+   "plan B.1, A.2",
+   ".agents/research/telemetry-languages.md (102-148)",
+   ".agents/research/telemetry-schema.md (159-170)",
+   ".agents/research/telemetry-analysis.md (56-75)"
+  ],
+  "rule_ids": "none defined (cites MUST IDs)",
+  "brief": "Plan E/P12 and B.1 exactly: 29 globs with left-bounded otel forms, Terms, Gate, 21 Non-Negotiables as revised (rows 16-21), routing rows naming TEL-LIB-01, TEL-DESK-01, TEL-NIX-01, Severity, Siblings; rule max 192 lines with Contents line; frontmatter scalars free of ': '. SKILL.md links every depth file, check and template. Prove: check-artifacts with FORBID on the rule once P01-P11 land (or stubs); every routing link resolves."
+ },
+ {
+  "id": "P13",
+  "kind": "author",
+  "files": [
+   "rules/telemetry-dashboards.md",
+   "skills/telemetry-dashboards-reference/SKILL.md",
+   "skills/telemetry-dashboards-reference/dashboards.md",
+   "skills/telemetry-dashboards-reference/alerts.md",
+   "skills/telemetry-dashboards-reference/generator/dashboard_specs.py",
+   "skills/telemetry-dashboards-reference/generator/dashboard_emit.py",
+   "skills/telemetry-dashboards-reference/dashboards/",
+   "skills/telemetry-dashboards-reference/alerting/",
+   "skills/telemetry-dashboards-reference/slo/",
+   "skills/telemetry-dashboards-reference/checks/dashboard_lint.py",
+   "skills/telemetry-dashboards-reference/checks/burn_lint.py",
+   "skills/telemetry-dashboards-reference/checks/verify_dashboards.py",
+   "skills/telemetry-dashboards-reference/checks/pint.hcl",
+   "skills/telemetry-dashboards-reference/checks/pint-online.hcl",
+   "skills/telemetry-dashboards-reference/checks/fixtures/dashboards/",
+   "skills/telemetry-dashboards-reference/checks/fixtures/alerts/",
+   "skills/telemetry-dashboards-reference/checks/fixtures/gen_otlp.py"
+  ],
+  "sources": [
+   ".agents/research/telemetry-analysis.md (29-55, 107-157, 158-183, 416-518, 533-546)",
+   ".agents/research/telemetry-analysis/scratch/dashboards-and-alerts/"
+  ],
+  "rule_ids": "TEL-DASH-01..04, 06..14 (05 retired)",
+  "brief": "Plan E/P13 and B.2: frontmatter requires both reference skills; '**/telemetry*/queries/**/*.sql' glob; Contents line. Generator: dashboard_specs.py + dashboard_emit.py (merges emit_perses via --perses; inserts its own dir on sys.path so -I works); sixth 'batch' dashboard; --check. Lints take files or directories; dashboard_lint renumbered (1,2->03; 3,7->02; 4->04), sum( without le fails, percentunit, $__range only for stat, --self-test; burn_lint stdlib YAML subset, runbook_question AND summary, TEL-ALERT-1,2->DASH-08, 4->09, 3->11, --self-test. Scrub to example/sample names. promtool, pint, Sloth not in ocx index: rows 'did not run:', stated in Severity and alerts.md Dates. Prove: three self-tests, lints on shipped dirs print nothing, --check under python3 and python3 -I."
+ },
+ {
+  "id": "P14",
+  "kind": "author",
+  "files": [
+   "skills/telemetry-correlate/SKILL.md",
+   "skills/telemetry-correlate/templates/",
+   "skills/telemetry-correlate/checks/derive_ids.py",
+   "skills/telemetry-correlate/checks/fixtures/derive_ids/"
+  ],
+  "sources": [
+   "plan C.2",
+   ".agents/research/telemetry-correlation.md (54-92, 118-138)",
+   ".agents/research/telemetry-pipeline.md (TEL-PIPE-15..18)",
+   ".agents/research/telemetry-correlation/scratch/ci-run-identity/ci-trace-context.sh",
+   ".agents/research/telemetry-correlation/scratch/ci-systems-and-probes/derive.sh",
+   ".agents/research/telemetry-pipeline/scratch/collector-and-backends/exp/close-run.sh"
+  ],
+  "rule_ids": "none defined (cites TEL-CORR, TEL-CI, TEL-PIPE)",
+  "brief": "Plan E/P14 and C.2 (description without ': '). Ships ci-trace-context.sh, gitlab-trace-context.sh, otel-close-run.yml, derive_ids.py with vectors.json fetched from the githubreceiver tests at contrib 0.166.0 (URL and fetch date recorded). Scrub fleet names (scratch has hits). Prove: derive_ids.py --self-test, --check-script against the template with two env sets, shellcheck if present, G.5 steps."
+ },
+ {
+  "id": "P15",
+  "kind": "author",
+  "files": [
+   "skills/telemetry-instrument/SKILL.md",
+   "skills/telemetry-analyze/SKILL.md",
+   "skills/telemetry-review/SKILL.md"
+  ],
+  "sources": [
+   "plan C.1, C.3, C.4, B.1 Non-Negotiables",
+   ".agents/research/telemetry-usage.md (409-430 checklist)",
+   "AI-agent failure-mode sections of all nine consolidations"
+  ],
+  "rule_ids": "none defined",
+  "brief": "Plan E/P15. Descriptions as revised in C.1/C.3/C.4: no ': ', Not-for clauses naming marketing-measurement and docs-instrument. telemetry-review copies the 21 Non-Negotiables as P12 lands them (marked as a copy) and the checklist with item 7 rewritten to 'invocation id is service.instance.id and the dedup key'. Evals per C incl. the new should-not-trigger prompts. Prove: G.5 check-artifacts on the three dirs, description length <=1024 and 'Use when'."
+ },
+ {
+  "id": "P16",
+  "kind": "integrate",
+  "files": [
+   "publish.toml",
+   "taskfile.yml",
+   "ruff.toml",
+   ".github/workflows/python.yml",
+   "bundles/telemetry-essentials.toml",
+   "assets/glyphs/telemetry.svg",
+   "assets/lore-telemetry.svg",
+   "docs/telemetry-*.md (nine pages)",
+   "skills/rust-quality-reference/docs-and-tracing.md",
+   "skills/csharp-quality-reference/observability.md",
+   "skills/go-quality-reference/observability.md",
+   "skills/python-quality-reference/observability.md",
+   "skills/typescript-quality-reference/observability.md",
+   "skills/marketing-measurement/SKILL.md",
+   "skills/marketing-measurement/references/collection.md",
+   "skills/marketing-measurement/references/reporting.md"
+  ],
+  "sources": [
+   "plan A.6, A.7, B.3, B.4, F.1, F.2",
+   ".agents/research/telemetry-runtime.md (242-256)",
+   ".agents/research/telemetry-schema.md (383-412)",
+   ".agents/research/telemetry-languages.md (687-722, 750)"
+  ],
+  "rule_ids": "OBS-12, OBS-13, OBS-17, OBS-22, OBS-23, CS-OBS-29 (revised)",
+  "brief": "Runs after P01-P15. Catalog wiring per A.6/B.3/B.4; A.7 edits with bumps rust 0.4.0, csharp 0.3.0, go 0.2.1, marketing 0.1.1, python 0.2.1, typescript 0.2.1; the one-line subject-worded telemetry pointer (no TEL IDs) in the five language observability files. python.yml paths gain rules/telemetry-*.md, skills/telemetry-*/**, bundles/telemetry-*.toml, docs/telemetry-*.md. taskfile per F.2: self-tests under -I, dashboard_emit --check, ocx exec duckdb run_recipes, both leak scans and the run-id scan (prove each red on a planted file). Cross-package sweep: IDs resolve, Terms identical, retired IDs named once. Prove: ocx exec task -- task ci; grim publish --dry-run if grim present."
+ }
+]

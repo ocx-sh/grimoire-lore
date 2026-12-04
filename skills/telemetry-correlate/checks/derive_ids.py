@@ -5,6 +5,7 @@ Usage:
   derive_ids.py github RUN_ID ATTEMPT [CHECK_RUN_ID]   print trace, root, job and queue ids
   derive_ids.py circleci WORKFLOW_ID                   print the TEL-CI-13 trace and root ids
   derive_ids.py azure COLLECTION_URI BUILD_ID          print the TEL-CI-13 trace and root ids
+  derive_ids.py batch RUN_ID ATTEMPT                   print the TEL-CI-15 trace id of one scheduler attempt
   derive_ids.py --self-test                            check the formulas against vectors.json
   derive_ids.py --check-script FILE                    run the step template per vectors.json case
 
@@ -52,6 +53,11 @@ def project(prefix: str, *parts: str) -> dict[str, str]:
     return {"trace_id": sha(seed + "t")[:32], "root_span_id": sha(seed + "s")[16:32]}
 
 
+def batch(run_id: str, attempt: int) -> dict[str, str]:
+    """TEL-CI-15, a project proposal: trace id of attempt N from the scheduler's stable run id."""
+    return {"trace_id": sha(f"batch:{run_id}:{attempt}t")[:32]}
+
+
 def load_vectors() -> dict:
     return json.loads(VECTORS.read_text())
 
@@ -69,7 +75,9 @@ def self_test() -> list[str]:
         failures.append("vectors.json: source needs tag, fetched and files")
     for v in vec["receiver_vectors"] + vec["project_vectors"]:
         name = v["name"]
-        if v.get("provider") in PREFIX:
+        if v.get("provider") == "batch":
+            got = batch(v["args"][0], int(v["args"][1]))
+        elif v.get("provider") in PREFIX:
             got = project(PREFIX[v["provider"]], *v["args"])
         elif "ci_run_id" in v:
             got = github(v["ci_run_id"], v["attempt"])
@@ -166,7 +174,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument(
         "--check-script", metavar="FILE", help="run the GitHub step template and compare"
     )
-    ap.add_argument("derive", nargs="*", help="github|circleci|azure and its arguments")
+    ap.add_argument("derive", nargs="*", help="github|circleci|azure|batch and its arguments")
     args = ap.parse_args(argv)
     compared: list[str] = []
     try:
@@ -179,6 +187,8 @@ def main(argv: list[str]) -> int:
             provider, *rest = args.derive
             if provider == "github" and len(rest) in (2, 3):
                 ids = github(*(int(x) for x in rest))
+            elif provider == "batch" and len(rest) == 2:
+                ids = batch(rest[0], int(rest[1]))
             elif provider in PREFIX and len(rest) == (1 if provider == "circleci" else 2):
                 ids = project(PREFIX[provider], *rest)
             else:

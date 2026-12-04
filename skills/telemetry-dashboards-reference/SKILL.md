@@ -15,7 +15,7 @@ Depth for the `telemetry-dashboards` rule, installed with it. The rule index say
 | File | Holds |
 |---|---|
 | [dashboards.md](dashboards.md) | Delivery route, the nine dashboards, the spec and generator, live verification, the Foundation SDK pin (TEL-DASH-01 to 04, 06, 07, 15, 17 to 19; 05 is retired) |
-| [alerts.md](alerts.md) | Burn-rate rules, volume guards, staleness, severities and annotations, promtool and pint, rule tests, Sloth (TEL-DASH-08 to 15) |
+| [alerts.md](alerts.md) | Burn-rate rules, volume guards, staleness, severities and annotations, promtool and pint, rule tests, Sloth (TEL-DASH-08 to 14, 16, 20) |
 | [queries.md](queries.md) | Storage ladder, reading Collector JSON with DuckDB, dedup, reruns, percentile provenance, short-process PromQL, LogQL and TraceQL recipes, goldens (TEL-QRY-01 to 11) |
 
 ## Shipped files
@@ -27,7 +27,7 @@ Depth for the `telemetry-dashboards` rule, installed with it. The rule index say
 | `dashboards/*.json` | The nine renders: `cli-usage`, `ci-pipeline`, `build`, `service-red`, `agent`, `batch`, `desktop`, `tests`, `library`. Generated, never hand-edited |
 | `alerting/recording.rules.yml`, `alerting/alerts.rules.yml`, `alerting/tests.yml` | Recording rules, eight alerts, three `promtool test rules` cases |
 | `slo/example-api.sloth.yml` | Two SLOs. Sloth generates the rules in CI; never commit them |
-| `queries/` | The DuckDB views, twelve recipes, golden outputs, the fixture generator and the GitHub jobs recipe (see `queries.md`) |
+| `queries/` | The DuckDB views, thirteen recipes, golden outputs, the fixture generator and the GitHub jobs recipe (see `queries.md`) |
 
 ## checks/
 

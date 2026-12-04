@@ -48,7 +48,9 @@ commands run and nothing about a field nobody planted a canary in; say so.
 ## 1. Classify
 
 Input: the change request and the repository. No change request given: say so in the report head
-and state the assumed request in one line before step 1. Output: use case, primary signal, consent rule,
+and assume the least-consent reading, operator traces armed by the tool's own switch (TEL-USE-17).
+State that assumption in one line before step 1. Do not assume usage events: they stop at step 3
+and the owner picks them. Output: use case, primary signal, consent rule,
 exit rule and metric set, one line each.
 
 Map the change to a row of `REF/use-cases.md`. Pick the row by process lifetime and by who
@@ -68,6 +70,7 @@ family's file to the step 6 sub-step that cites it. Language files: `rust.md`, `
 | TEL-MET | `metrics.md` | TEL-SVC, TEL-LIB | `services-and-libraries.md` |
 | TEL-DESK, TEL-AGENT | `desktop-and-agents.md` | TEL-BUILD | `build-tools.md` |
 | TEL-GOV, TEL-CRASH | `crash-and-governance.md` | TEL-TEST | `use-cases.md` |
+| TEL-PIPE | `pipeline.md` | TEL-TIME | `time.md` |
 
 Done: the five lines exist at the head of the report and each cites the row it came from.
 
@@ -93,8 +96,9 @@ or `none`.
 Stop only when the step-1 consent line says the tool sends usage telemetry or crash reports (CLI,
 desktop app, extension, agent usage). A service, library, CI step, build tool or batch job is
 operator-configured (`REF/use-cases.md`): record `consent: operator-configured`, skip questions
-1 and 4, ask only what remains unanswered, and continue. A CLI that emits only operator traces
-armed by the operator-set endpoint is operator-configured too: record that and continue. Any
+1 and 4, ask only what remains unanswered, and continue. A CLI that emits only operator traces,
+armed by its own trace switch (TEL-USE-17), is operator-configured too: record the switch name
+and continue. A CLI that arms on an endpoint alone is a TEL-USE-17 finding, not a pass. Any
 usage record or crash report stops the step. An operator-configured change still states its
 TEL-USE-07 position (what arms it) in the report.
 
@@ -137,6 +141,10 @@ commit, record them in the report head under `owner decisions:`.
   project's reverse-domain prefix (TEL-PRIV-07, TEL-ATTR-04).
 - The never-collected list (TEL-PRIV-09): argv, flag and env values, paths, user and host names,
   error text, URLs with userinfo.
+- A command dimension is a closed set of built-in names, at most 16 including `_OTHER`
+  (TEL-PRIV-19, `REF/metric-sets.md` CLI-1). A wrapper whose wrapped tool takes open-ended
+  subcommands, aliases or plugins uses a closed set of the built-ins plus `_OTHER`, or omits
+  the dimension. Record which in the table.
 
 Done: a reviewer can read the three tables and know exactly what leaves the host.
 
@@ -154,7 +162,7 @@ named with the rows that justify it.
 Each sub-step reads its depth file now unless step 1 already did. Do not skip ahead: a payload built before the gate exists is
 the common way a first send escapes consent.
 
-1. The off ladder and its parser (`REF/consent.md`, TEL-USE).
+1. The off ladder, its parser and the `log` state that prints the payload and sends nothing (`REF/consent.md`, TEL-USE, TEL-USE-09).
 2. Id handling (`REF/privacy.md`, TEL-PRIV-02 to 06).
 3. The payload from the constants module (`REF/privacy.md`, TEL-PRIV-07, 09).
 4. The exporter, its URL and the `OTEL_*` reads (`REF/config.md`, TEL-CFG).
@@ -163,6 +171,9 @@ the common way a first send escapes consent.
 6. Crash reporting, only if approved (`REF/crash-and-governance.md`).
 7. Context extraction when the tool joins a parent: use the language file's snippet. Anything
    beyond that (CI ids, reruns, dispatch hops) is a hand-off to `telemetry-correlate`.
+8. A Collector config, when the change adds one: start from `TEMPLATES/collector/gateway.yaml`
+   and read `REF/pipeline.md` (TEL-PIPE: processor order, redaction, persistent queue). Timestamps
+   and durations follow `REF/time.md` (TEL-TIME).
 
 Names and signals: `REF/vocabulary.md` and `REF/signals.md`. Services, libraries, desktop
 apps, agents and build tools have their own files (`REF/services-and-libraries.md`,
@@ -187,7 +198,7 @@ Done: each test fails on a planted violation. A test that was never seen red is 
 
 Target path: repository-root `TELEMETRY.md`, or the page path from the layout note of step 3
 item 5. Copy `TEMPLATES/TELEMETRY.md`. Placeholders are the `[bracketed]` text plus `TOOL` and
-`TOOL_TELEMETRY`; keep every heading. Set a `schema_version` (TEL-GOV-01, TEL-GOV-03). If step 2
+`TOOL_TELEMETRY`. Pick the page kind from the template note: a tool that sends only operator traces drops the `[usage]` lines and their headings, any other keeps every heading. Set a `schema_version` (TEL-GOV-01, TEL-GOV-03). If step 2
 found a page elsewhere, edit that page and diff its field rows against the constants module
 instead of adding a second one. Set `TEL_DOCS` (step 9) to the page path, because the default
 reads only `*TELEMETRY.md` and `*TELEMETRY.mdx`. Every field the code can send is a row of the page; a field change bumps the
@@ -209,7 +220,10 @@ under `did not run:`.
 
 `BIN`: build from the tree only if the toolchain and the dependency cache are present offline
 and the build ends within 10 minutes; else an installed release of the same version; else
-`did not run: <script> (no build)`.
+`did not run: <script> (no build)`. Code or tests written but never compiled or run go under
+`did not run: <file> (written, never compiled)`; step 6 and 7 `Done:` is then not met. A Gate
+with no `BIN` is a draft, not a pass: head the report `draft: Gate not proven`. With no
+toolchain at all, stop before step 6 and report the plan from steps 1 to 5 instead of code.
 
 `TOOL_VAR` and the arming value are the tool's own (`GH_TELEMETRY=enabled`, not literally `=1`).
 The scripts assume the tool exports OTLP to `OTEL_EXPORTER_OTLP_ENDPOINT`. If the destination
@@ -229,8 +243,11 @@ owner decisions: consent default off (TEL-USE-01); destination collector.example
 ```
 
 `telemetry-lint.sh` prints `v_attr_21: skipped (no BASE_REGISTRY)` on stderr when no Weaver
-registry is set. That is a note, not a finding: list `v_attr_21` under `did not run:`. Findings
-are the `path:line:text` lines on stdout.
+registry is set. That is a note, not a finding: list `v_attr_21` under `did not run:`. On stdout,
+`== v_attr_NN` lines are separators. Every other line is a finding, with or without a line
+number (`telemetry/attrs.go: sets service.instance.id without a v4 call` has none). The
+scope-level line `no weaver live-check step` is a finding only when the tree has a Weaver
+registry; with none, list `v_attr_06 (no Weaver registry)` under `did not run:`.
 
 A step with no input goes under `did not run:` with the reason, never under `ran:`.
 

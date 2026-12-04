@@ -145,7 +145,7 @@ duckdb -csv -init /dev/null -cmd "SET VARIABLE data_dir='$DATA';" -cmd ".read $Q
 
 | ID | Question answered | Engine | File | Status |
 |---|---|---|---|---|
-| V-JSON | Canonical views `spans_raw`, `spans`, `logs`, `hist`, `sums` over `read_json` with an explicit schema, and the `attr()` macro | DuckDB | `views-json.sql` | run, golden |
+| V-JSON | Canonical views `spans_raw`, `spans`, `logs`, `hist`, `sums`, `gauges` over `read_json` with an explicit schema, and the `attr()` macro. Array and kvlist attributes stay JSON; omitted proto3 defaults read as `is_monotonic` false and `temporality` 0. exponentialHistogram metrics have no view and produce no rows | DuckDB | `views-json.sql` | run, golden |
 | V-EXT | The same views over `read_otlp_*` (files up to 100 MB) | DuckDB with the `otlp` extension | `views-ext.sql` | did not run: needs the network |
 | Q01 | Command count by tool version | DuckDB | `q01-count-by-version.sql` | run, golden |
 | Q02 | Error rate by `error.type` | DuckDB | `q02-error-rate.sql` | run, golden |
@@ -159,6 +159,7 @@ duckdb -csv -init /dev/null -cmd "SET VARIABLE data_dir='$DATA';" -cmd ".read $Q
 | Q10 | Expected-count check against `fixture/manifest.csv` and the duplicate-span check | DuckDB | `q10-expected-count.sql` | run, golden |
 | Q11 | p95 from delta histogram buckets, interpolated like Prometheus (compare Q03) | DuckDB | `q11-histogram-p95.sql` | run, golden |
 | Q12 | Join CI spans to usage records by run id, attempt and job, no trace id | DuckDB | `q12-run-id-join.sql` | run, golden |
+| Q13 | Agent token spend: delta token counters times the dated `fixture/prices.csv` (fictional USD per million tokens, by `gen_ai.request.model`), per model and in total, with cost per task. Cost is a query-time derivation (TEL-MET-09), never a metric | DuckDB | `q13-agent-cost.sql` | golden written by hand, did not run: no DuckDB binary here; UNVERIFIED (2026-12-04) until `run_recipes.py` passes |
 | M0 to M6 | CI over the GitHub API: rerun rate, queue time, duration, first-attempt against final failure, rerun lag. Input comes from `fetch_jobs.py`; named denominators (TEL-MET-07, TEL-MET-08) | DuckDB | `ci-github-api.sql` | run on three synthetic rows only; job-level flake from the API is UNVERIFIED (2026-12-04, HTTP 502 on attempt 2 and later job lists) |
 
 ## Backend Recipes
@@ -176,6 +177,7 @@ Written for the shipped fixture's names after the Prometheus and Loki translatio
 | P2 | Error rate by `error.type` | `sum by (error_type) (last_over_time(example_command_duration_seconds_count{error_type!=""}[2h])) / ignoring (error_type) group_left sum(last_over_time(example_command_duration_seconds_count[2h]))` | verified |
 | P3 | p95 per command from buckets (interpolated, TEL-QRY-07) | `histogram_quantile(0.95, sum by (le, com_example_command_name) (last_over_time(example_command_duration_seconds_bucket[2h])))` | verified, equals Q11 |
 | P5 | Cache hit ratio | `sum(last_over_time(example_cache_lookups_total{com_example_cache_result="hit"}[2h])) / sum(last_over_time(example_cache_lookups_total[2h]))` | verified |
+| P4 | Agent token spend over the range at a stated price (USD per million tokens, here 3 and 15; keep the price in the query text and date it) | `sum(increase(gen_ai_client_inference_usage_input_tokens_total[$__range])) / 1e6 * 3 + sum(increase(gen_ai_client_inference_usage_output_tokens_total[$__range])) / 1e6 * 15` | did not run: no Prometheus here; UNVERIFIED (2026-12-04); one price per query, so split by `gen_ai_request_model` and use Q13 for a price table |
 | L1 | Command count by version | `sum by (service_version) (count_over_time({service_name="example"} \| com_example_command_name != "" [2h]))` | verified, equals Q01 |
 | L2 | Error count by `error.type` | `sum by (error_type) (count_over_time({service_name="example"} \| com_example_command_name != "" \| error_type != "" [2h]))` | verified |
 | L2b | Error rate, ratio of two metric queries | the L2 sum `/ on () group_left` the sum of `count_over_time` without the error filter | verified; `scalar()` is a parse error |

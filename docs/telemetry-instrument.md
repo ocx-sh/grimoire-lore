@@ -20,9 +20,12 @@ trigger that starts the work, and it loads the rule's depth on task.
 
 ## Nine steps, with a stop for the owner
 
-It classifies the process, inventories what exists, and then stops at step 3 and
-asks the owner for the consent, destination and data decisions. Nothing is
-written before the owner answers. It then writes the tables before code, picks
+It classifies the process, inventories what exists, and then, when the tool
+sends usage telemetry or crash reports, stops at step 3 and asks the owner for
+the consent, destination and data decisions. Nothing is written before the
+owner answers. Operator-configured telemetry (a service, library, CI step,
+build tool, batch job, or a CLI with only an operator trace switch) does not
+stop: the skill records its arming switch and continues. It then writes the tables before code, picks
 the signal shape, implements in a fixed order, adds the tests the gate runs,
 writes the `TELEMETRY.md` page and runs the gate of the rule.
 

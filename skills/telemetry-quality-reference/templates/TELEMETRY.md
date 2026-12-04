@@ -1,33 +1,40 @@
 # Telemetry
 
 > Template for the per-tool telemetry page (TEL-GOV-01). Fill in the brackets, keep each heading, replace `TOOL` and `TOOL_TELEMETRY` with the tool's name and variable, pick one variant of "Where it goes". Never write "anonymous" when the field table has an id (TEL-PRIV-16). Delete this note.
+>
+> Two kinds of page. A usage page keeps every heading. An operator-trace page is for a tool that only sends spans or metrics to a collector the operator names, with no installation id, no crash reporter and no managed key: delete each line, row and heading marked `[usage]`. Never leave a heading with "Not implemented" under it. Keep the words the TEL-GOV-01 items check find: never collected, retention, IP address, DO_NOT_TRACK, reset, crash, update check, schema.version, contact, not legal advice, not sold. Write "No crash reports are sent" only when no crash reporter is in the dependencies (TEL-GOV-01 item 9).
 
 Page version [n] | schema_version [n] | Updated [YYYY-MM-DD] | Contact [address]
 
 Status: OFF by default. Nothing is sent, and no identifier or file is created,
-until you turn it on. Crash reports have a separate switch, also off.
+until you turn it on. Crash reports have a separate switch, also off. [usage]
+Operator-trace page: replace the last sentence with "No crash reports are sent."
 
 ## What this is
-TOOL can send usage records and, separately, crash reports, to answer:
+TOOL can send usage records and, separately, crash reports [usage], to answer:
 [the written questions, e.g. "which commands fail most", "which platforms to support"].
 They are not used for advertising or profiling, and are not sold or shared.
 
 ## Turn it on or off
 - On: `TOOL telemetry enable` or `TOOL_TELEMETRY=on`, plus a collector endpoint.
+  Operator-trace page: the variable and the endpoint only; drop the `TOOL telemetry` commands the tool lacks.
 - Off: `TOOL telemetry disable` or `TOOL_TELEMETRY=off`. Status: `TOOL telemetry status`.
 - These always win over any "on": `DO_NOT_TRACK=1`, `OTEL_SDK_DISABLED=true`,
   `OTEL_LOGS_EXPORTER=none`, `--offline`. An unrecognised value of
   `TOOL_TELEMETRY` means off.
-- Crash reports: `TOOL telemetry crash enable|disable` (default off). Usage
+- [usage] Crash reports: `TOOL telemetry crash enable|disable` (default off). Usage
   consent never turns them on.
-- Managed machines: key `[telemetry.enabled]` in `[system config path]`. It can
+- [usage] Managed machines: key `[telemetry.enabled]` in `[system config path]`. It can
   always turn telemetry off. It can turn it on only toward your own collector,
   and a user's `DO_NOT_TRACK=1` still wins. Org-wide off: `DO_NOT_TRACK=1`.
 
 ## See exactly what would be sent
 `TOOL_TELEMETRY=log TOOL <command>` prints the payload to stderr and sends nothing.
+If the tool has no `log` state (TEL-USE-09, SHOULD), delete this section.
 
-## Fields (generated from the schema; CI fails on a mismatch)
+## Fields
+[Keep this sentence only if a test compares these rows with the constants module and CI runs it: "CI fails when this table and the code differ." Otherwise write "Checked by hand at each release."]
+
 | Field | Example | Purpose |
 |---|---|---|
 | `service.version` | `1.4.2` | which versions are in use |
@@ -38,9 +45,9 @@ They are not used for advertising or profiling, and are not sold or shared.
 | `com.example.ci` | `true` | CI versus interactive; no id is sent in CI |
 | `com.example.schema.version` | `1` | which payload schema a record follows |
 | `service.instance.id` | random UUID per invocation | joins one invocation's records; never reused |
-| `com.example.installation.id` | random UUID, file `[path]` | distinct installs; only because of [question link]; pseudonymous, not anonymous |
+| [usage] `com.example.installation.id` | random UUID, file `[path]` | distinct installs; only because of [question link]; pseudonymous, not anonymous |
 
-Crash report fields (separate switch): error type, own-code frames as
+[usage] Crash report fields (separate switch): error type, own-code frames as
 `module::function` with remapped paths, version, os, arch, invocation id.
 Never: message text, arguments, environment, log tail, breadcrumbs, memory.
 
@@ -67,7 +74,8 @@ Retention: [N] days, then deleted by a scheduled job. Processor: [name or none]
 under a GDPR Art. 28 agreement. Aggregates: [URL].
 
 ## Your rights
-Reset: `TOOL telemetry disable` deletes the id file `[path]`. Variant B only:
+Operator-trace page with no id file: "There is no id file, so there is nothing to reset. Retention and deletion are the collector operator's."
+[usage] Reset: `TOOL telemetry disable` deletes the id file `[path]`. Variant B only:
 to delete server data, send your id (`TOOL telemetry id`) to [address]; we
 delete it within [30] days. Without the id we cannot find your data (GDPR Art. 11).
 

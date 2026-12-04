@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -140,12 +141,20 @@ def render(args):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--namespace", default="example", help="Prometheus form of the owned prefix")
+    ap.add_argument(
+        "--namespace",
+        default="example",
+        help="Prometheus form of the owned prefix, [a-zA-Z_][a-zA-Z0-9_]* (my_tool, not my-tool)",
+    )
     ap.add_argument("--perses", action="store_true", help="render the Perses form")
     ap.add_argument("--prom-url", default="http://localhost:9090", help="Perses datasource URL")
     ap.add_argument("--out", type=Path, help="output directory")
     ap.add_argument("--check", action="store_true", help="exit 1 when the committed render differs")
     args = ap.parse_args(argv)
+    if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", args.namespace):
+        ap.error(
+            f"--namespace {args.namespace!r} is not a Prometheus metric prefix: use [a-zA-Z_][a-zA-Z0-9_]*, e.g. my_tool"
+        )
     out = args.out or HERE.parent / ("dashboards-perses" if args.perses else "dashboards")
     files = render(args)
     if not args.check:

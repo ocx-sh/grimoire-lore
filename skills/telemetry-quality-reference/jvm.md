@@ -68,7 +68,7 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.java' ':(gl
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.java' ':(glob)**/*.kt' \
   | HAS='EnvironmentSetter' LACKS='\.environment\(\)' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-JAVA-05: a raw thread or executor hand-off with no wrap on the line (approximate: a wrap on the next line is a false positive; a same-line shutdown hook is dropped, a hook split over lines still prints: ignore it, a hook thread carries no span context)
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.java' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.java' ':(exclude,glob)**/test/**' ':(exclude,glob)**/src/test*/**' \
   | xargs -0 -r grep -s -H -n -E 'newVirtualThreadPerTaskExecutor|Thread\.ofVirtual|new Thread\(|newFixedThreadPool|newCachedThreadPool|CompletableFuture\.(supply|run)Async' -- \
   | grep -v -E 'taskWrapping|\.wrap\(|addShutdownHook|shutdownHook'
 # TEL-JAVA-07: a file that reads a trace id and never calls isValid() prints the file (test sources excluded)
@@ -105,8 +105,8 @@ try (Scope sc = s.makeCurrent()) {
 # TEL-KT-01: a launch, async or withContext on a dispatcher with no context element prints nothing
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.kt' \
   | xargs -0 -r grep -s -H -n -E '(launch|async|withContext)\(.*Dispatchers\.' -- | grep -v 'asContextElement'
-# TEL-KT-02: a Kotlin plugin or dependency below 2.4 (covers kotlin("jvm") version, the plugin id and the TOML form)
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/build.gradle.kts' ':(glob)**/libs.versions.toml' ':(glob)**/pom.xml' \
+# TEL-KT-02: a Kotlin plugin or dependency below 2.4 in a repo that names opentelemetry-extension-kotlin (repo-wide guard; per-module is review)
+git grep -q -F opentelemetry-extension-kotlin && git ls-files -z --cached --others --exclude-standard -- ':(glob)**/build.gradle.kts' ':(glob)**/libs.versions.toml' ':(glob)**/pom.xml' \
   | xargs -0 -r grep -s -H -n -E 'kotlin[^ ]*\)? +version +"(1\.[0-9]+|2\.[0-3])\.[0-9]+|^[[:space:]]*kotlin[-_a-z]* *= *"(1\.[0-9]+|2\.[0-3])\.[0-9]+|org\.jetbrains\.kotlin[^ ]*:(1\.[0-9]+|2\.[0-3])\.[0-9]+' --
 # TEL-KT-03: the KMP project (review list: each hit has an exact version and a comment)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.kts' ':(glob)**/*.toml' \
@@ -116,12 +116,12 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.kts' ':(glo
 | ID | Rule | Rationale | Verification | Severity |
 |---|---|---|---|---|
 | TEL-KT-01 | Add `Context.current().asContextElement()` (`opentelemetry-extension-kotlin`) to every `launch`, `async` and `withContext` that switches dispatcher. Never hold a `Scope` from `makeCurrent()` across a suspension point. | `launch(Dispatchers.Default)` and `withContext(Dispatchers.IO)` each started a new trace; with the element both kept it, also across `delay` (measured 2026-12, kotlinx-coroutines 1.10.2). | See block TEL-KT-01: prints nothing. It sees `launch(CoroutineName("x") + Dispatchers.IO)`; a dispatcher held in a variable is not seen. Gate: an in-memory exporter test asserts the parent. | MUST |
-| TEL-KT-02 | Build with Kotlin 2.4 or newer when depending on `opentelemetry-extension-kotlin` 1.68.0. Never downgrade the extension to suit an older compiler. | The 1.68.0 jar carries Kotlin metadata 2.4.0 and pulls `kotlin-stdlib` 2.4.21. kotlinc 2.2.20 failed ("incompatible version of Kotlin", then `unresolved reference 'asContextElement'`); 2.5.0 compiled (observed once, not re-checked). | See block TEL-KT-02: no hit in a build that uses the extension. A `pom.xml` `<kotlin.version>` property is not seen: review. | SHOULD |
+| TEL-KT-02 | Build with Kotlin 2.4 or newer when depending on `opentelemetry-extension-kotlin` 1.68.0. Never downgrade the extension to suit an older compiler. | The 1.68.0 jar carries Kotlin metadata 2.4.0 and pulls `kotlin-stdlib` 2.4.21. kotlinc 2.2.20 failed ("incompatible version of Kotlin", then `unresolved reference 'asContextElement'`); 2.5.0 compiled (observed once, not re-checked). | See block TEL-KT-02: no hit in a build that uses the extension (the block runs only when the repo names the extension; per-module is review). A `pom.xml` `<kotlin.version>` property is not seen: review. | SHOULD |
 | TEL-KT-03 | Use the Java SDK in a JVM-only Kotlin tool or service. Adopt the KMP project `opentelemetry-kotlin` (0.11.0, pre-1.0, as of 2026-12) only for a non-JVM target, pinned exactly with an upgrade budget, and in production only on its Tier 1 targets (JVM, Android). | Each 0.x release broke the API (0.11.0 removed `ContextFactory`, renamed `Baggage.set()` to `put()` and dropped `core`). The README's Tier 2 targets (iOS, JS, Linux) read "Compiles". The opentelemetry.io Kotlin page marks all signals Development. Its exit behaviour is UNVERIFIED (2026-12-04). | See block TEL-KT-03: review list. | SHOULD |
 
 ## What Agents Get Wrong Here
 
-Ranked by how often each appears, grouped by mechanism.
+Ranked by judgement; no frequency measurement. Grouped by mechanism.
 
 1. **Training-era artifacts**: `opentelemetry-exporter-jaeger` or `-zipkin`, `io.opentelemetry:opentelemetry-semconv` with `ResourceAttributes`, `@WithSpan` from `extension.annotations`, `otel.experimental.config.file` (the docs still print it), the KMP project sold as "the Kotlin SDK" (TEL-JAVA-01, TEL-KT-03, TEL-CFG-08). The model "fixes" a compile error by downgrading (TEL-KT-02).
 2. **`Runtime.halt`, `disableShutdownHook()` with no close, a span ended in a second shutdown hook** (TEL-JAVA-03). Each runs clean on the happy path and loses data on exit.

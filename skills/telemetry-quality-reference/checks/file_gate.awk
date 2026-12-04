@@ -5,11 +5,14 @@
 #   ALSO   optional  ... and a line matching this
 #   LACKS  optional  ... and no line matching this
 #   FOLD   optional  any non-empty value makes HAS case-insensitive (write HAS in plain words)
-# Prints the name of each file that passes. POSIX awk; gawk and busybox awk run it.
+# Prints the name of each file that passes. A file that cannot be opened is skipped and the exit code stays 0.
+# POSIX awk; gawk and busybox awk run it.
 BEGIN {
   H = ENVIRON["HAS"]; A = ENVIRON["ALSO"]; L = ENVIRON["LACKS"]; F = ENVIRON["FOLD"]
   if (H == "") { print "file_gate.awk: HAS is required" > "/dev/stderr"; bad = 1; exit 2 }
   if (F != "") H = tolower(H)
+  # git ls-files lists a dangling tracked symlink; awk aborts on it and drops every later file. Blank unreadable names (awk skips an empty slot).
+  for (i = 1; i < ARGC; i++) if ((getline _x < ARGV[i]) < 0) ARGV[i] = ""; else close(ARGV[i])
 }
 FNR == 1 { flush(); file = FILENAME; h = a = l = 0 }
 {

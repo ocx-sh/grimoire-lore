@@ -7,9 +7,14 @@
 Reads rule files with a small built-in YAML subset reader (block maps and
 sequences, flow maps on one line, quoted scalars, | and > block scalars), so it
 needs no PyYAML. Prints one line per finding and nothing on a clean run.
-A leading --- and a trailing ... document marker are skipped.
+A multi-document file (--- between documents) is split and every document with rule groups is linted.
+Reads `groups` and, for kind PrometheusRule, `spec.groups`. A clean run prints nothing on stdout and
+`linted N alerts` on stderr; a clean run that linted no alert at all exits 2.
 Exit 0 clean, 1 findings, 2 usage error (missing path, no files) or a file it cannot read
-("unsupported YAML construct": the lint did not run on it, so the exit is not a finding).
+(the lint did not run on it, so the exit is not a finding): an unsupported YAML construct (an
+anchor, alias or <<: merge key included), a Helm template ("render first"), or a mapping with no
+rule groups ("no rule groups found"). A file whose top level is a list is not a rule file: it is
+skipped with a note on stdout and exit 0.
 
 TEL-DASH-08  a burn alert sets for:, or two distinct windows are not in operands joined only by and.
              Burn alert: name has Burn, or its expr has two distinct windows (ratio_rate<window> names,
@@ -93,10 +98,18 @@ class Unsupported(ValueError):
     pass
 
 
+class Skip(ValueError):
+    """A file the lint did not run on, with the full message to print."""
+
+
+def no_alias(text, where):
+    if text.startswith(("&", "*")) or text == "<<":
+        raise Unsupported(f"{where}: anchor, alias or merge key {text[:20]!r}")
+
+
 class Reader:
     def __init__(self, text):
         self.raw = text.splitlines()
-        # shortcut: only a leading --- and a trailing ... are skipped, a multi-document file stops at the second ---
         while self.raw and (
             not strip_comment(self.raw[0]).strip() or strip_comment(self.raw[0]) == "---"
         ):
@@ -133,6 +146,7 @@ class Reader:
                 out.append(self.mapping(ind + width))
             else:
                 self.i += 1
+                no_alias(rest, f"line {self.i}")
                 out.append(scalar(rest))
         return out
 
@@ -144,6 +158,8 @@ class Reader:
                 raise Unsupported(f"line {self.i + 1}: cannot read {nxt[1]!r}")
             key, val = pair
             self.i += 1
+            no_alias(key, f"line {self.i}")
+            no_alias(val, f"line {self.i}")
             if val in BLOCK_HEADS:
                 out[key] = self.scalar_block(ind, val)
             elif val:
@@ -171,8 +187,24 @@ def is_dash(text):
     return text == "-" or text.startswith("- ")
 
 
+HELM = re.compile(
+    r"\{\{-|\{\{\s*(?:\.(?:Values|Release|Chart)|include|template|if|else|end|range|with|define|toYaml|tpl|required)\b"
+)
+
+
 def load(path):
-    return Reader(Path(path).read_text(encoding="utf-8")).block(0) or {}
+    """Every YAML document of the file, in order; an empty document is None."""
+    text = Path(path).read_text(encoding="utf-8")
+    if HELM.search(text):
+        raise Skip("Helm template: render first, not linted")
+    docs, cur = [], []
+    for line in [*text.splitlines(), "---"]:
+        if strip_comment(line) in ("---", "..."):
+            docs.append("\n".join(cur))
+            cur = []
+        else:
+            cur.append(line)
+    return [Reader(d).block(0) if d.strip() else None for d in docs]
 
 
 def windows(expr):
@@ -255,12 +287,35 @@ def check_rule(group, rule):
     return [f"{name}: {line}" for line in out]
 
 
-def lint(path):
-    out = []
-    for group in load(path).get("groups") or []:
-        out += [
-            line for r in group.get("rules") or [] if "alert" in r for line in check_rule(group, r)
-        ]
+def lint(path, count=None):
+    """Findings for one file; count, a list, receives one entry per alert rule checked."""
+    out, found, mapping = [], False, False
+    for doc in load(path):
+        if isinstance(doc, list):
+            continue
+        mapping = mapping or bool(doc)
+        groups = doc.get("groups") if doc else None
+        spec = doc.get("spec") if doc else None
+        if (
+            groups is None
+            and doc
+            and doc.get("kind") == "PrometheusRule"
+            and isinstance(spec, dict)
+        ):
+            groups = spec.get("groups")
+        if groups is None:
+            continue
+        found = True
+        for group in groups:
+            for r in group.get("rules") or []:
+                if "alert" in r:
+                    out += check_rule(group, r)
+                    if count is not None:
+                        count.append(r["alert"])
+    if not found and mapping:
+        raise Skip("no rule groups found, not linted")
+    if not found:
+        raise Skip("NOTE not a rule file (top level is a list or empty), skipped")
     return out
 
 
@@ -279,10 +334,17 @@ def run(args):
     if missing or not files:
         print(f"burn_lint: no such path {missing}" if missing else f"burn_lint: no rule files under {args}")  # fmt: skip
         return 2
-    bad = unread = 0
+    bad = unread = notes = 0
+    alerts = []
     for f in files:
         try:
-            found = [f"{f}:{line}" for line in lint(f)]
+            found = [f"{f}:{line}" for line in lint(f, alerts)]
+        except Skip as e:
+            note = str(e).startswith("NOTE ")
+            print(f"{f}: {str(e)[5:] if note else e}")
+            unread += not note
+            notes += note
+            continue
         except (ValueError, AttributeError, TypeError, OSError) as e:
             print(f"{f}: unsupported YAML construct, not linted ({e})")
             unread += 1
@@ -290,7 +352,8 @@ def run(args):
         for line in found:
             print(line)
         bad += len(found)
-    return 2 if unread else 1 if bad else 0
+    print(f"burn_lint: linted {len(alerts)} alerts", file=sys.stderr)
+    return 2 if unread else 1 if bad else 2 if not alerts and not notes else 0
 
 
 def expect(cond, msg):
@@ -342,6 +405,28 @@ def self_test():
             run([str(bad)]) == 2 and "unsupported YAML construct" in out.getvalue(),
             "unreadable file must exit 2",
         )
+    rule = "      - alert: FooBurn\n        expr: a:ratio_rate1h > 1 and a:ratio_rate5m > 1\n        for: 5m\n"
+    cases = {  # name: (text, exit, stdout needle)
+        "anchor": ("x: &l\n  a: b\ngroups:\n  - name: g\n    rules:\n" + rule, 2, "unsupported YAML construct"),
+        "alias": ("groups:\n  - name: g\n    rules:\n" + rule + "        labels: *l\n", 2, "unsupported YAML construct"),
+        "merge": ("groups:\n  - name: g\n    rules:\n" + rule + "        labels:\n          <<: x\n", 2, "unsupported YAML construct"),
+        "crd": ("apiVersion: v1\nkind: PrometheusRule\nspec:\n  groups:\n    - name: g\n      rules:\n" + rule.replace("      - alert", "        - alert").replace("\n        ", "\n          "), 1, "TEL-DASH-08"),
+        "nogroups": ("kind: ConfigMap\ndata:\n  a: b\n", 2, "no rule groups found"),
+        "list": ("- a\n- b\n", 0, "not a rule file"),
+        "helm": ("{{- if .Values.x }}\ngroups: []\n{{- end }}\n", 2, "Helm template: render first"),
+        "multi": ("kind: ConfigMap\n---\ngroups:\n  - name: g\n    rules:\n" + rule, 1, "TEL-DASH-08"),
+        "prom-template": ("groups:\n  - name: g\n    rules:\n      - alert: A\n        expr: up == 0\n        labels:\n          severity: page\n        annotations:\n          summary: down {{ $labels.instance }}\n          runbook_question: q\n", 0, ""),
+    }  # fmt: skip
+    for name, (text, want, needle) in cases.items():
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            contextlib.redirect_stdout(io.StringIO()) as out,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            f = Path(tmp) / "x.rules.yml"
+            f.write_text(text, encoding="utf-8")
+            status = run([str(f)])
+        expect(status == want and needle in out.getvalue(), f"{name}: exit {status} want {want}, stdout {out.getvalue()!r}")  # fmt: skip
     print("burn_lint self-test ok")
     return 0
 

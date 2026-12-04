@@ -8,6 +8,7 @@
 # Scope variables (space-separated tracked dirs): LIB_SRC, RENDERER_SRC, SVC_SRC, AGENT_TURN_SRC;
 # APP_STATE_DIR for v_desk_05. TOOL_RE is the regex (no anchors) of the tool's own key prefixes
 # for v_test_01, for example 'acme|acme_ci'. Needs GNU or BSD grep and xargs.
+[ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"  # bash-only syntax below; `sh use-cases-lint.sh` re-runs under bash
 set -f  # pathspecs are git globs, not shell globs
 TOOL_RE="${TOOL_RE:-example}"
 q="'"                                  # a single quote, for patterns
@@ -56,6 +57,13 @@ v_svc_09() { tfx | gz -n -E 'http[._](server|client)[._]duration([^_.a-z]|$)|htt
 v_svc_11() {  # sanitiser switched off, or a statement attribute built from interpolated text
   tfx | gz -n -i -E "(sanitize_sql_query_text|db[-_.]statement[-_.]sanitizer[-_.]enabled)[\"$q]? *[=:] *[\"$q]?(false|0|no|off)([^A-Za-z0-9]|\$)"
   tfx | gz -n -E "(db\.statement|db\.query\.text)[\"$q]?, *(f[\"$q][^\"$q]*[{]|[^,)]*[.]format[(]|[\"$q][^\"$q]*[\"$q] *[+])"
+}
+v_svc_12() {  # exporter classes that never name a suppression token
+  tfx '*.rs' '*.py' '*.java' '*.kt' '*.go' '*.ts' '*.js' ':!*test*' | gz -l --null -E 'impl[^{]*SpanExporter for |class [A-Za-z_]+[(]([A-Za-z_.]*)SpanExporter[)]|(extends|implements) [A-Za-z_.]*SpanExporter|[)] ExportSpans[(]|implements SpanExporter' |
+  gz -L -E 'NoSubscriber|SUPPRESS_INSTRUMENTATION|suppress_instrumentation|suppressInstrumentation|SuppressInstrumentation|suppress_tracing'
+}
+v_svc_13() {  # Go provider field assigned in a file with no atomic or mutex
+  tf '*.go' ':!*_test.go' | gz -l --null -E '[a-z]+\.[A-Za-z]*([pP]rovider|tp) *= *[A-Za-z]' | gz -L -E 'sync/atomic|atomic\.(Pointer|Value)|sync\.(RW)?Mutex'
 }
 v_svc_10() { tfx '*.md' | gz -l --null -E '(^|[^A-Za-z])OBI([^A-Za-z]|$)' | gz -L -E 'Linux 5\.8|BTF|CAP_'; }  # reviewer check; services only
 
@@ -155,6 +163,9 @@ v_selftest() {
   return "$f"
 }
 
+v_help() { sed -n '2,/^set -f/p' "${BASH_SOURCE[0]}" | grep '^#' | sed 's/^# \{0,1\}//'; }
 if [ "${1:-}" = v_desk_05 ]; then shift; v_desk_05 "$@"
+elif [ "${1:-}" = --help ] || [ "${1:-}" = -h ]; then v_help
+elif [ "${1:-}" = --self-test ]; then v_selftest
 elif [ $# -gt 0 ]; then for c in "$@"; do "$c"; done
 else v_all; fi

@@ -36,10 +36,12 @@ Read 2026-12-04, against Collector contrib v0.166.0 (published 2026-11-24). "Mea
 
 ## How to Run the Checks
 
-A check passes when stdout is empty. Never judge by exit status: `xargs` exits 123 when `grep` finds nothing. Run from the repository root. Set `CHECKS=.claude/skills/telemetry-quality-reference/checks` first. Blocks use `"$CHECKS"/file_gate.awk` (`HAS`, `ALSO`, `LACKS` as POSIX ERE in the environment; it prints each file that has `HAS` and `ALSO` and lacks `LACKS`). Patterns are POSIX ERE with `[[:space:]]` and explicit boundary classes, never `\s` or `\b`. An empty population is a pass by absence: run the canary first. A config whose receivers bind only `127.0.0.1` is a test sink and is exempt from TEL-PIPE-03, 04, 05 and 08. "CI-only" marks a part that needs the binary or a running Collector.
+A check passes when stdout is empty. Never judge by exit status: `xargs` exits 123 when `grep` finds nothing in a batch, which is every no-hit command here and is not an error. Run from the repository root. Set `CHECKS=.claude/skills/telemetry-quality-reference/checks` and define `live` (below) first; the plain `awk` commands pipe through `live`. Every list skips `testdata/`: a parser fixture is not a production config, so a fixture that a test rig actually runs (a rig collector config) is reviewed by hand. The `.github/workflows` list hides the git warning about a missing directory with `2>/dev/null`; that warning is not output. Blocks use `"$CHECKS"/file_gate.awk` (`HAS`, `ALSO`, `LACKS` as POSIX ERE in the environment; it prints each file that has `HAS` and `ALSO` and lacks `LACKS`). Patterns are POSIX ERE with `[[:space:]]` and explicit boundary classes, never `\s` or `\b`. An empty population is a pass by absence: run the canary first. A config whose receivers bind only `127.0.0.1` is a test sink and is exempt from TEL-PIPE-03, 04, 05 and 08. "CI-only" marks a part that needs the binary or a running Collector.
 
 ```sh
 CHECKS=.claude/skills/telemetry-quality-reference/checks
+# live: keeps only files that exist (git lists a tracked dangling symlink, and awk aborts the whole batch on it)
+live() { xargs -0 -r sh -c 'for f; do if [ -f "$f" ]; then printf "%s\0" "$f"; fi; done' sh; }
 # canary: any output means the config list is empty or the gate script is missing
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
   | tr '\0' '\n' | awk 'END { if (NR == 0) print "canary: no YAML listed" }'
@@ -60,7 +62,7 @@ test -f "$CHECKS"/file_gate.awk || echo "canary: $CHECKS/file_gate.awk not found
 |---|---|---|---|---|
 | TEL-PIPE-04 | Give every exporter that leaves the host a `sending_queue` with `storage:` naming a `file_storage` extension on a persistent volume (never tmpfs or an ephemeral container layer), and `retry_on_failure` with `max_elapsed_time` either `0` or at least `max_interval`. Run `validate` in CI. | Measured on 0.166.0: SIGKILL with the backend down recovered 2,000 of 2,000 spans with storage and 0 of 2,000 without. `max_elapsed_time: 1s` with `max_interval: 5s` fails `validate`; the exporter README defines both fields with no cross-check. | See block TEL-PIPE-04 (a queue without storage). An exporter with no `sending_queue:` at all is not caught by grep; review it. CI-only: `otelcol-contrib validate --config` exits 0, and a kill test lands N of N unique span ids. | MUST |
 | TEL-PIPE-05 | Declare `sizer` and `queue_size` in every `sending_queue`. Use `sizer: items` (or `bytes` when the backend limit is in bytes) with a number sized for the outage to ride out; the blog example is `100_000` items. Keep `min_size` at or below `queue_size`. Budget disk as `queue_size` times typical item size. | The default is 1,000 requests, so one-span requests overflow at 1,000 spans (measured: 1,000 accepted, 9,000 refused). After the v0.171.0 flip, requests are unbatched and smaller, so a `requests` sizer holds less (TEL-F67). `min_size` above `queue_size` fails `validate`; the README says only "should be". 2,000 spans took 524,288 bytes of disk (an upper bound). | See block TEL-PIPE-05. Only a `sizer:` or `queue_size:` that is a direct child of `sending_queue` counts; one under `sending_queue.batch` does not. A flow-style `sending_queue: {...}` is not read. CI-only: `validate` rejects `min_size` above `queue_size`. | MUST |
-| TEL-PIPE-06 | Add no `batch` processor to a new or edited config. Batch with `sending_queue.batch` (`flush_timeout`, `min_size`, `max_size`), and never both in one pipeline. | The processor is deprecated; queue batching becomes the default in v0.171.0 (Feb 2027) and the processor is removed in v0.177.0 (May 2027) (TEL-F67). The Collector warns when both are present. | See block TEL-PIPE-06: the definition, block-list and flow-list uses. It assumes the config's top level at column 0 with a 2-space indent, so the deeper `sending_queue.batch` is not flagged. | SHOULD |
+| TEL-PIPE-06 | Add no `batch` processor to a new or edited config. Batch with `sending_queue.batch` (`flush_timeout`, `min_size`, `max_size`), and never both in one pipeline. | The processor is deprecated; queue batching becomes the default in v0.171.0 (Feb 2027) and the processor is removed in v0.177.0 (May 2027) (TEL-F67). The Collector warns when both are present. | See block TEL-PIPE-06: the definition, block-list and flow-list uses, in files that have a `pipelines:` key. It assumes the config's top level at column 0 with a 2-space indent, so the deeper `sending_queue.batch` is not flagged. | SHOULD |
 | TEL-PIPE-10 | Make any per-tenant decision keyed on request metadata (routing to a tenant's exporter, `batch.partition.metadata_keys`) before the persistent queue. Exporter credentials come from the exporter's own auth extension, never from the incoming request. | Auth-extension context is not propagated through a persistent queue, so routing after it mixes tenants or loses the key. Stored data never carries credentials (TEL-RUN-14). | See block TEL-PIPE-10. It is a review list, not a pass or fail: in each file printed, the routing connector or partition key sits upstream of the queued exporter. | SHOULD |
 
 ## Allow-List, Bind and Auth
@@ -100,98 +102,98 @@ Every command prints nothing when the rule holds. Each command spells out its ow
 
 ```sh
 # TEL-PIPE-01: a floating or missing tag on a Collector image or tool pin
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.toml' ':(glob)**/*Dockerfile*' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.toml' ':(glob)**/*Dockerfile*' ':(exclude,glob)**/testdata/**' \
   | xargs -0 -r grep -H -n -E -e '(image:|FROM )[[:space:]]*"?[^[:space:]]*(opentelemetry-collector(-contrib)?|otelcol(-contrib)?)"?[[:space:]]*$' -e '(opentelemetry-collector(-contrib)?|otelcol(-contrib)?):latest' --
 # TEL-PIPE-01: the core image in a file that names a contrib-only component
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(exclude,glob)**/testdata/**' \
   | HAS='^[[:space:]]+(file_storage|redaction|tail_sampling|bearertokenauth|oidc)(/[A-Za-z0-9_-]+)?:' ALSO='otel/opentelemetry-collector:' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-PIPE-02: read the pin first; run the command below only when it is v0.166.0 or newer (below that the old ids are current)
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/go.mod' ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*Dockerfile*' ':(glob)**/*.toml' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/go.mod' ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*Dockerfile*' ':(glob)**/*.toml' ':(exclude,glob)**/testdata/**' \
   | xargs -0 -r grep -H -n -E -e 'collector/otelcol[[:space:]]+v[0-9]' -e '(opentelemetry-collector(-contrib)?|otelcol(-contrib)?):[0-9]' -e 'otelcol_version:' --
 # TEL-PIPE-02: deprecated component ids as definitions, list items and flow-list uses
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
-  | xargs -0 -r grep -H -n -E -e '^[[:space:]]+(-[[:space:]]+)?(otlphttp|spanmetrics|deltatocumulative|basicauth)(/[A-Za-z0-9_-]+)?:?[[:space:]]*$' -e '(receivers|processors|exporters|connectors|extensions):[[:space:]]*[[][^]]*(otlphttp|spanmetrics|deltatocumulative|basicauth)' -e 'authenticator:[[:space:]]*basicauth' --
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/testdata/**' \
+  | xargs -0 -r grep -H -n -E -e '^[[:space:]]+(-[[:space:]]+)?(otlphttp|spanmetrics|deltatocumulative|basicauth)(/[A-Za-z0-9_-]+)?:?[[:space:]]*$' -e '(receivers|processors|exporters|connectors|extensions):[[:space:]]*[[]([^]]*[[,[:space:]])?(otlphttp|spanmetrics|deltatocumulative|basicauth)(/[A-Za-z0-9_-]+)?[],[:space:]]' -e 'authenticator:[[:space:]]*basicauth' --
 # TEL-PIPE-03: files with pipelines and no memory_limiter first entry
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/testdata/**' \
   | HAS='^[[:space:]]+pipelines:' ALSO='^(receivers|exporters|connectors):' LACKS='processors[:][[:space:]]*[[][[:space:]]*memory_limiter|^[[:space:]]+-[[:space:]]+memory_limiter[[:space:]]*$' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-PIPE-03: flow lists whose first entry is not memory_limiter (only files with a pipelines key; a Tempo metrics_generator list is not a pipeline)
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/testdata/**' \
   | HAS='^[[:space:]]+pipelines:' xargs -0 -r awk -f "$CHECKS"/file_gate.awk -- | tr '\n' '\0' | xargs -0 -r grep -H -n -E -e 'processors[:][[:space:]]*[[]' -- | grep -v -E -e 'processors[:][[:space:]]*[[][[:space:]]*memory_limiter'
 # TEL-PIPE-03: block lists whose first entry is not memory_limiter
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
-  | xargs -0 -r awk -- 'FNR == 1 { p = 0 } p && $0 !~ /memory_limiter/ && $0 !~ /^[[:space:]]+-[[:space:]]+[A-Za-z_0-9-]+(\/[A-Za-z_0-9-]+)?:/ { print FILENAME ":" FNR ": " $0 } { p = ($0 ~ /^[[:space:]]+processors[:][[:space:]]*$/) }'
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/testdata/**' \
+  | live | xargs -0 -r awk -- 'FNR == 1 { p = 0 } p && $0 !~ /memory_limiter/ && $0 !~ /^[[:space:]]+-[[:space:]]+[A-Za-z_0-9-]+(\/[A-Za-z_0-9-]+)?:/ { print FILENAME ":" FNR ": " $0 } { p = ($0 ~ /^[[:space:]]+processors[:][[:space:]]*$/) }'
 # TEL-PIPE-04: a file with more sending_queue blocks than file_storage references
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
-  | xargs -0 -r awk -- 'FNR == 1 { if (f != "" && q > s) print f; f = FILENAME; q = s = 0 } /sending_queue:/ { q++ } /storage:[[:space:]]*file_storage/ { s++ } END { if (f != "" && q > s) print f }'
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(exclude,glob)**/testdata/**' \
+  | live | xargs -0 -r awk -- 'FNR == 1 { if (f != "" && q > s) print f; f = FILENAME; q = s = 0 } /sending_queue:/ { q++ } /storage:[[:space:]]*file_storage/ { s++ } END { if (f != "" && q > s) print f }'
 # TEL-PIPE-05: a file with more sending_queue blocks than direct-child sizer or queue_size lines (a sizer under sending_queue.batch is not counted)
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
-  | xargs -0 -r awk -- 'function ind(s) { match(s, /^[ ]*/); return RLENGTH } FNR == 1 { if (f != "" && (z < q || n < q)) print f; f = FILENAME; q = z = n = 0; qi = -1 } qi >= 0 && $0 !~ /^[[:space:]]*(#|$)/ { i = ind($0); if (i <= qi) qi = -1; else if (ci < 0) ci = i } /sending_queue:/ { q++; qi = ind($0); ci = -1; next } qi >= 0 && i == ci && /^[[:space:]]+sizer:/ { z++ } qi >= 0 && i == ci && /^[[:space:]]+queue_size:/ { n++ } END { if (f != "" && (z < q || n < q)) print f }'
-# TEL-PIPE-06: a batch processor definition, block-list use or flow-list use
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
-  | xargs -0 -r grep -H -n -E -e '^[[:space:]]{1,3}batch(/[A-Za-z0-9_-]+)?:[[:space:]]*([{][}])?[[:space:]]*(#.*)?$' -e '^[[:space:]]+-[[:space:]]+batch(/[A-Za-z0-9_-]+)?[[:space:]]*$' -e 'processors[:][[:space:]]*[[]([^]]*[[:space:],])?batch(/[A-Za-z0-9_-]+)?[[:space:]]*[],]' --
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(exclude,glob)**/testdata/**' \
+  | live | xargs -0 -r awk -- 'function ind(s) { match(s, /^[ ]*/); return RLENGTH } FNR == 1 { if (f != "" && (z < q || n < q)) print f; f = FILENAME; q = z = n = 0; qi = -1 } qi >= 0 && $0 !~ /^[[:space:]]*(#|$)/ { i = ind($0); if (i <= qi) qi = -1; else if (ci < 0) ci = i } /sending_queue:/ { q++; qi = ind($0); ci = -1; next } qi >= 0 && i == ci && /^[[:space:]]+sizer:/ { z++ } qi >= 0 && i == ci && /^[[:space:]]+queue_size:/ { n++ } END { if (f != "" && (z < q || n < q)) print f }'
+# TEL-PIPE-06: a batch processor definition, block-list use or flow-list use (only files with a pipelines key; an OpenAPI enum named batch is not a processor)
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/testdata/**' \
+  | HAS='^[[:space:]]+pipelines:' xargs -0 -r awk -f "$CHECKS"/file_gate.awk -- | tr '\n' '\0' | xargs -0 -r grep -H -n -E -e '^[[:space:]]{1,3}batch(/[A-Za-z0-9_-]+)?:[[:space:]]*([{][}])?[[:space:]]*(#.*)?$' -e '^[[:space:]]+-[[:space:]]+batch(/[A-Za-z0-9_-]+)?[[:space:]]*$' -e 'processors[:][[:space:]]*[[]([^]]*[[:space:],])?batch(/[A-Za-z0-9_-]+)?[[:space:]]*[],]' --
 # TEL-PIPE-07: a redaction processor without allow_all_keys false, silent summary, service.name or the resource keep-list
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/testdata/**' \
   | HAS='^[[:space:]]+redaction(/[A-Za-z0-9_-]+)?:[[:space:]]*$' LACKS='allow_all_keys:[[:space:]]*false' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/testdata/**' \
   | HAS='^[[:space:]]+redaction(/[A-Za-z0-9_-]+)?:[[:space:]]*$' LACKS='summary:[[:space:]]*silent' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/testdata/**' \
   | HAS='^[[:space:]]+redaction(/[A-Za-z0-9_-]+)?:[[:space:]]*$' LACKS='allowed_keys:.*service[.]name|^[[:space:]]+-[[:space:]]+service[.]name[[:space:]]*$' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/testdata/**' \
   | HAS='^[[:space:]]+redaction(/[A-Za-z0-9_-]+)?:[[:space:]]*$' LACKS='keep_matching_keys' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-PIPE-07: an OTTL regex with a single backslash before the dot
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/testdata/**' \
   | xargs -0 -r grep -H -n -E -e 'keep_matching_keys[(].*[^\\][\\][.]' --
 # TEL-PIPE-08: an exporting config that no canary file names
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*canary*' \
-  | xargs -0 -r awk -- 'FILENAME ~ /canary/ { c = c "\n" $0; next } /^[[:space:]]+(otlp_http|otlphttp|otlp_grpc)(\/[A-Za-z0-9_-]+)?:[[:space:]]*$/ { cfg[FILENAME] = 1 } END { for (f in cfg) { n = split(f, p, "/"); if (index(c, p[n]) == 0) print f } }'
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*canary*' ':(exclude,glob)**/testdata/**' \
+  | live | xargs -0 -r awk -- 'FILENAME ~ /canary/ { c = c "\n" $0; next } /^[[:space:]]+(otlp_http|otlphttp|otlp_grpc)(\/[A-Za-z0-9_-]+)?:[[:space:]]*$/ { cfg[FILENAME] = 1 } END { for (f in cfg) { n = split(f, p, "/"); if (index(c, p[n]) == 0) print f } }'
 # TEL-PIPE-09: OTLP bound on all interfaces with no auth line, then with no tls line (this skill's own text is excluded)
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.alloy' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/telemetry-quality-reference/**' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.alloy' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/telemetry-quality-reference/**' ':(exclude,glob)**/testdata/**' \
   | HAS='(0[.]0[.]0[.]0|[[]::[]]|endpoint:[[:space:]]*"?):?(4317|4318)' LACKS='^[[:space:]]+auth[[:space:]]*[:={]' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.alloy' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/telemetry-quality-reference/**' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.alloy' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/telemetry-quality-reference/**' ':(exclude,glob)**/testdata/**' \
   | HAS='(0[.]0[.]0[.]0|[[]::[]]|endpoint:[[:space:]]*"?):?(4317|4318)' LACKS='^[[:space:]]+tls[[:space:]]*[:{]' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-PIPE-09: an inline token value inside a bearertokenauth section
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.alloy' ':(glob)**/*.toml' ':(glob)**/*.env' \
-  | xargs -0 -r awk -- 'FNR == 1 { b = 0 } /bearertokenauth/ { b = 1 } b && /^[[:space:]]+tokens?[[:space:]]*[:=][[:space:]]*"?[A-Za-z0-9_-]{16,}"?[[:space:]]*$/ { print FILENAME ":" FNR ": " $0 }'
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.alloy' ':(glob)**/*.toml' ':(glob)**/*.env' ':(exclude,glob)**/testdata/**' \
+  | live | xargs -0 -r awk -- 'FNR == 1 { b = 0 } /bearertokenauth/ { b = 1 } b && /^[[:space:]]+tokens?[[:space:]]*[:=][[:space:]]*"?[A-Za-z0-9_-]{16,}"?[[:space:]]*$/ { print FILENAME ":" FNR ": " $0 }'
 # TEL-PIPE-10: files that route on request metadata and also use a persistent queue (a review list)
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(exclude,glob)**/testdata/**' \
   | HAS='include_metadata:[[:space:]]*true|metadata_keys' ALSO='storage:[[:space:]]*file_storage' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-PIPE-11: a Collector that reports through its own pipeline (a periodic reader), then a pull reader with no loopback host
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(exclude,glob)**/testdata/**' \
   | HAS='^[[:space:]]+-[[:space:]]+periodic:' ALSO='^[[:space:]]*readers:' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(exclude,glob)**/testdata/**' \
   | HAS='^[[:space:]]+-[[:space:]]+pull:' ALSO='^[[:space:]]*readers:' LACKS='host:[[:space:]]*"?(127[.]0[.]0[.]1|localhost|[[]::1[]]|10[.]|192[.]168[.]|172[.](1[6-9]|2[0-9]|3[01])[.])' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-PIPE-11: a _total suffix on an otelcol_ series name (a review list: correct on an OTLP-to-Prometheus path, wrong on the pull endpoint)
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.json' ':(glob)**/*.rules' ':(glob)**/*.md' ':(glob)**/*.mdx' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.json' ':(glob)**/*.rules' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/testdata/**' \
   | xargs -0 -r grep -H -n -E -e 'otelcol_[a-z_]+_total' --
 # TEL-PIPE-12: a connector file with no identity drop, then a span_metrics file with no key attributes
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/testdata/**' \
   | HAS='^connectors:' ALSO='^[[:space:]]+(count|span_metrics|spanmetrics|signal_to_metrics)(/[A-Za-z0-9_-]+)?:[[:space:]]*$' LACKS='delete_key[(]attributes,[[:space:]]*"service[.]instance[.]id"[)]|keep_matching_keys' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/testdata/**' \
   | HAS='^[[:space:]]+(span_metrics|spanmetrics)(/[A-Za-z0-9_-]+)?:[[:space:]]*$' LACKS='resource_metrics_key_attributes' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-PIPE-14: append together with rotation, then a Parquet exporter claim
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/testdata/**' \
   | HAS='append:[[:space:]]*true' ALSO='^[[:space:]]+rotation:' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.toml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.toml' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/testdata/**' \
   | xargs -0 -r grep -H -n -i -E -e '^[[:space:]]+(-[[:space:]]+)?parquet(/[A-Za-z0-9_-]+)?:?[[:space:]]*$' -e 'parquet_?exporter' --
 # TEL-PIPE-15: a github receiver webhook with no secret read from the environment
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(exclude,glob)**/testdata/**' \
   | HAS='^[[:space:]]+github(/[A-Za-z0-9_-]+)?:[[:space:]]*$' ALSO='^[[:space:]]+webhook:' LACKS='secret:[[:space:]]*"?[$][{]env:' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-PIPE-16: a github receiver with no string run id, then no delete_key for each personal attribute
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(exclude,glob)**/testdata/**' \
   | HAS='^[[:space:]]+github(/[A-Za-z0-9_-]+)?:[[:space:]]*$' ALSO='^[[:space:]]+webhook:' LACKS='cicd[.]pipeline[.]run[.]id"[]],[[:space:]]*String[(]' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(exclude,glob)**/testdata/**' \
   | HAS='^[[:space:]]+github(/[A-Za-z0-9_-]+)?:[[:space:]]*$' ALSO='^[[:space:]]+webhook:' LACKS='delete_key[(]attributes,[[:space:]]*"vcs[.]ref[.]head[.]revision[.]author[.]name"[)]' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(exclude,glob)**/testdata/**' \
   | HAS='^[[:space:]]+github(/[A-Za-z0-9_-]+)?:[[:space:]]*$' ALSO='^[[:space:]]+webhook:' LACKS='delete_key[(]attributes,[[:space:]]*"vcs[.]ref[.]head[.]revision[.]author[.]email"[)]' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(exclude,glob)**/testdata/**' \
   | HAS='^[[:space:]]+github(/[A-Za-z0-9_-]+)?:[[:space:]]*$' ALSO='^[[:space:]]+webhook:' LACKS='delete_key[(]attributes,[[:space:]]*"cicd[.]pipeline[.]run[.]sender[.]login"[)]' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-PIPE-18: a closing job with no always() condition, then with no bounded curl
-git ls-files -z --cached --others --exclude-standard -- ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml' 2>/dev/null \
   | HAS='^[[:space:]]+otel-close-run:' LACKS='if:[[:space:]]*([$][{][{][[:space:]]*)?always[(][)]' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
-git ls-files -z --cached --others --exclude-standard -- ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml' 2>/dev/null \
   | HAS='^[[:space:]]+otel-close-run:' LACKS='curl .*--max-time' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-PIPE-19: delta temporality outside a Datadog profile
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.env' ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.toml' ':(glob)**/*.sh' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.env' ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.toml' ':(glob)**/*.sh' ':(exclude,glob)**/testdata/**' \
   | HAS='OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE[=:][[:space:]]*"?delta' LACKS='[Dd][Aa][Tt][Aa][Dd][Oo][Gg]' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-PIPE-20: the facts grammar and refresh dates
 F=skills/channel-publishing/checks/facts_check.py

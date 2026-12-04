@@ -7,7 +7,7 @@
 
     python3 -I gen.py --out DIR [--end-epoch N]
 
-Writes traces.jsonl, logs.jsonl and metrics.jsonl (one OTLP JSON request per line, the
+Writes prices.csv (Q13), traces.jsonl, logs.jsonl and metrics.jsonl (one OTLP JSON request per line, the
 shape a Collector file exporter writes, see collector.yaml) and manifest.csv into DIR.
 Seeded with random.Random(42); only the absolute clock moves with --end-epoch.
 
@@ -210,6 +210,23 @@ def invocation(d, out, inst_ids):
     out["metrics"].append((t, {"resourceMetrics": [mres | {"scopeMetrics": [{"scope": {"name": tool}, "metrics": metrics}]}]}))
 
 
+def agent_tokens(start, out):
+    """Fixed agent token counters (no draw from R, so the other signals stay byte-identical) and a dated price table for Q13."""
+    res = {"resource": {"attributes": attrs({"service.name": "agent-demo"})}}
+    for i, (model, tin, tout) in enumerate([("model-a", 120000, 30000), ("model-a", 80000, 20000), ("model-b", 500000, 100000)]):
+        dp = {"startTimeUnixNano": ns(start + i * 60), "timeUnixNano": ns(start + i * 60 + 60)}
+        ma = attrs({"gen_ai.request.model": model, "gen_ai.provider.name": "demo"})
+        ms = [{"name": f"gen_ai.client.inference.usage.{k}_tokens", "unit": "{token}",
+               "sum": {"aggregationTemporality": 1, "isMonotonic": True, "dataPoints": [dp | {"asInt": str(v), "attributes": ma}]}}
+              for k, v in (("input", tin), ("output", tout))]
+        out["metrics"].append((start, {"resourceMetrics": [res | {"scopeMetrics": [{"scope": {"name": "agent-demo"}, "metrics": ms}]}]}))
+    done = [{"name": "sample.agent.task.outcome", "unit": "{task}", "sum": {"aggregationTemporality": 1, "isMonotonic": True, "dataPoints": [
+        {"startTimeUnixNano": ns(start), "timeUnixNano": ns(start + 600), "asInt": str(n), "attributes": attrs({"sample.task.result": r})}
+        for r, n in (("success", 7), ("failure", 3))]}}]
+    out["metrics"].append((start, {"resourceMetrics": [res | {"scopeMetrics": [{"scope": {"name": "agent-demo"}, "metrics": done}]}]}))
+    out["prices"] = [("model-a", 3.0, 15.0, "2026-01-01"), ("model-b", 1.0, 5.0, "2026-01-01")]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", type=Path, required=True, help="directory for the .jsonl files and manifest.csv")
@@ -229,17 +246,22 @@ def main():
     invocs += [{"t": start + R.uniform(0, SPAN_SECS - 30), "tool": "sample", "ci": R.random() < 0.25} for _ in range(90)]
     for d in sorted(invocs, key=lambda d: d["t"]):
         invocation(d, out, inst_ids)
+    agent_tokens(start, out)
     traces = sorted(out["traces"], key=lambda x: x[0])
     traces.append(traces[3])  # one batch delivered twice (a retry after a timeout): the duplicate check finds it
     args.out.mkdir(parents=True, exist_ok=True)
     for sig, items in {"traces": traces, "logs": out["logs"], "metrics": out["metrics"]}.items():
         lines = (json.dumps(b, separators=(",", ":")) + "\n" for _, b in items)
         (args.out / f"{sig}.jsonl").write_text("".join(lines))
+    with (args.out / "prices.csv").open("w", newline="") as f:  # fictional USD per million tokens, dated
+        w = csv.writer(f)
+        w.writerow(["model", "input_usd_per_mtok", "output_usd_per_mtok", "effective_from"])
+        w.writerows(out["prices"])
     with (args.out / "manifest.csv").open("w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["run_id", "attempt", "expected_calls"])
         w.writerows((rid, att, c) for (rid, att), c in sorted(out["manifest"].items()))
-    print({k: len(v) for k, v in out.items() if k != "manifest"})
+    print({k: len(v) for k, v in out.items() if k not in ("manifest", "prices")})
 # fmt: on
 
 

@@ -153,7 +153,7 @@ awk '/^def (prove|test)_/ { s = 1; next } /^(def|class) / { s = 0 } !s' "$EMITTE
 
 ## What Agents Get Wrong Here
 
-Ranked by how often each appears, grouped by mechanism.
+Ranked by judgement; no frequency measurement. Grouped by mechanism.
 
 1. **Training-era imports and split minors.** `opentelemetry.sdk._logs.LoggingHandler`, caret pins, contrib at a different minor than the SDK, 1.45.0 (TEL-PY-01, 07).
 2. **Assuming exit flushes.** A `multiprocessing` child with `os._exit`, no `shutdown()` in `finally`, `force_flush(); shutdown()` as "belt and braces" (TEL-PY-02).

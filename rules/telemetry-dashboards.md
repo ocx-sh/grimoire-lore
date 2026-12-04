@@ -76,7 +76,7 @@ Read the file for the work you are about to do. One level deep. Depth files ship
 | Doing… | Read |
 |---|---|
 | Writing or changing a dashboard spec, rendering dashboards, choosing a delivery route, or verifying panels against a live Grafana (TEL-DASH-01 to 04, 06, 07, 15, 17 to 19) | [telemetry-dashboards-reference/dashboards.md](../skills/telemetry-dashboards-reference/dashboards.md) |
-| Writing an alert or recording rule, a burn rate, a staleness alert, a runbook annotation, a rule test, or a Sloth SLO (TEL-DASH-08 to 14, 16) | [telemetry-dashboards-reference/alerts.md](../skills/telemetry-dashboards-reference/alerts.md) |
+| Writing an alert or recording rule, a burn rate, a staleness alert, a runbook annotation, a rule test, or a Sloth SLO (TEL-DASH-08 to 14, 16, 20) | [telemetry-dashboards-reference/alerts.md](../skills/telemetry-dashboards-reference/alerts.md) |
 | Querying exported telemetry: a DuckDB view, a recipe, PromQL on short-lived processes, LogQL, TraceQL, the storage ladder (TEL-QRY-01 to 11) | [telemetry-dashboards-reference/queries.md](../skills/telemetry-dashboards-reference/queries.md) |
 | Editing the spec or the generator, or adding a dashboard or a panel | `generator/dashboard_specs.py` and `generator/dashboard_emit.py` in the same skill, read through `dashboards.md` |
 | Adding or changing a recipe or its fixture | `queries/` in the same skill, read through `queries.md` |
@@ -88,7 +88,7 @@ Read the file for the work you are about to do. One level deep. Depth files ship
 
 MUST = Block: fix before it lands. SHOULD = Warn: fix, or state why not in the commit body. CONSIDER = Suggest: never blocks, never re-raised after a decline.
 
-Rules marked **pinned** encode an agreed decision rather than a derivable fact: the starting thresholds, the 24 h default range and the burn multipliers of the shipped dashboards and rules, the `rate-interval` lint row, and the `telemetry*/queries/` layout. Each is a default an adopter overrides once, in the spec or the rule file, never per panel. As of 2026-12-04 the shipped dashboards ran against no live Grafana, and the shipped rule files ran through `burn_lint.py` only. Not studied here: Perses beyond a REST load, Grafana Cloud, Mimir and Thanos rule evaluation, and Windows or macOS.
+Rules marked **pinned** encode an agreed decision rather than a derivable fact: the starting thresholds, the 24 h default range and the burn multipliers of the shipped dashboards and rules, the `rate-interval` lint row, and the `telemetry*/queries/` layout. Each is a default an adopter overrides once, in the spec or the rule file, never per panel. As of 2026-12-04 the nine dashboards passed `verify_dashboards.py` on Grafana 13.2.2 (not the 13.3.2 pin) against synthetic series, and the shipped rule files ran through `burn_lint.py` only. Not studied here: Perses beyond a REST load, Grafana Cloud, Mimir and Thanos rule evaluation, and Windows or macOS.
 
 ## Siblings
 

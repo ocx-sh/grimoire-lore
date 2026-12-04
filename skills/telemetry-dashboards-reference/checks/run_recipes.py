@@ -50,6 +50,15 @@ def compare(expected: str, actual: str, name: str) -> list[str]:
     return [f"{name}: output differs from the golden", *list(diff)[:20]]
 
 
+def empty_findings(out: str) -> list[str]:
+    """Findings for a recipe run over input with no spans: a nan or inf value is a division by zero."""
+    return [
+        f"empty input: non-finite value in {line!r}"
+        for line in out.splitlines()[1:]
+        if re.search(r"(?i)\b-?(nan|inf)\b", line)
+    ]
+
+
 def run_duckdb(duckdb: str, views: Path, recipe: Path, data: Path) -> tuple[str, str]:
     cmd = [duckdb, "-csv", "-init", os.devnull, "-cmd", f"SET VARIABLE data_dir='{data}';"]
     cmd += ["-cmd", f".read {views}", "-c", f".read {recipe}"]
@@ -96,6 +105,14 @@ def run(query_dir: Path, duckdb: str, update: bool) -> list[str]:
                 findings += compare(golden.read_text(), f"{header}\n{out}", recipe.name)
             else:
                 findings.append(f"{recipe.name}: no golden in expected/")
+        empty = Path(tmp).parent / f"{Path(tmp).name}-empty"
+        shutil.copytree(data, empty)
+        (empty / "traces.jsonl").write_text('{"resourceSpans":[]}\n')
+        q07 = query_dir / "q07-rerun-flake.sql"
+        if q07.is_file():
+            out, err = run_duckdb(duckdb, views, q07, empty)
+            findings += [f"q07 on empty input: {err.strip()[:300]}"] if err else empty_findings(out)
+        shutil.rmtree(empty, ignore_errors=True)
         stems = {r.stem for r in recipes}
         findings += [
             f"{g.name}: orphan golden, no recipe {g.stem}.sql"
@@ -120,6 +137,12 @@ def self_test() -> int:
             failures.append(
                 f"{case}: expected {'findings' if case.startswith('bad-') else 'none'}, got {found}"
             )
+    if (
+        not empty_findings("a,b\nALL,0,0,0,0,-nan")
+        or empty_findings("a,b\nALL,0,0,0,0,\n")
+        or empty_findings("a,b\nx,1,2.5")
+    ):
+        failures.append("empty_findings: nan not caught or clean row flagged")
     print("\n".join(failures) or f"self-test ok ({len(cases)} cases)")
     return 1 if failures else 0
 

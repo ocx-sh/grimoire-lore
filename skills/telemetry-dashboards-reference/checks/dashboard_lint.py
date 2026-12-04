@@ -4,15 +4,15 @@
     python3 -I dashboard_lint.py PATH...     PATH is a file or a directory (walked for *.json)
     python3 -I dashboard_lint.py --self-test
 
-Reads Classic JSON, the v1 resource wrapper and the v2 form; a Perses file is skipped
+Reads Classic JSON, the v1 resource wrapper and the v2 form; a Perses file and an OpenObserve file are skipped
 with a note. Prints one line per finding and nothing on a clean run. Exit 0 clean, 1 findings (unreadable files count), 2 usage error (missing path, no files).
 
 TEL-DASH-02  no datasource variable, or a panel or query names a datasource
-TEL-DASH-03  panel without a unit or a question, or a ratio without percentunit
+TEL-DASH-03  panel without a unit or a question, or a ratio under any unit but percentunit (percent needs * 100; a suffix: unit is a deliberate per-unit division)
 TEL-DASH-04  average of a quantile, or histogram_quantile not over sum by (le)
 TEL-DASH-15  a title or legend names a statistic (avg, mean, pNN, median) its query does not compute
 TEL-DASH-18  a title or legend names a success signal (ingest, sent, success) and the query metric is a failure counter, or the reverse
-TEL-DASH-17  vector(0) on a ratio, a percent or percentunit panel, or a quantile (no data shows as 0)
+TEL-DASH-17  vector(0) or a numeric noValue on a ratio, a percent or percentunit panel, or a quantile (no data shows as 0)
 rate-interval  a fixed rate window ($__range exempts stat panels only)
 """
 
@@ -35,7 +35,14 @@ NO_UNIT_TYPES = (
     "dashlist",
     "traces",
 )  # panels with no unit
-RATIO = re.compile(r"\)\s*/\s*[a-z(]|(?<![A-Za-z])ratio")
+RATIO = re.compile(
+    r"\)\s*/\s*[a-z(]|[\w:](\s*\{[^}]*\})?\s*/\s*[a-z_(]|(?<![A-Za-z])ratio"
+)  # a bare name / name counts
+HUNDRED = re.compile(r"\*\s*100\b|\b100\s*\*")
+RECORDED_BUCKET = re.compile(
+    r"[A-Za-z_]\w*:[\w:]*_bucket[\w:]*(\{[^}]*\})?"
+)  # a recording rule that is expected to keep le
+NUMERIC_FILL = re.compile(r"[-+]?\d+(\.\d+)?\s*%?")
 AGGREGATE = re.compile(r"\b(avg|sum|min|max|quantile)(_over_time)?\b(\s*(by|without)\s*\([^)]*\))?\s*\(\s*([0-9.]+\s*,\s*)?histogram_quantile\(")  # fmt: skip
 AVG_SERIES = re.compile(r"\bavg(_over_time)?\s*\(\s*[a-z_:]*\{[^}]*quantile\s*=|\bavg(_over_time)?\(.*\bp\d\d\b")  # fmt: skip
 FIXED_WINDOW = re.compile(r"(?<!_)\b(rate|irate|increase)\(\w[^\[]*\[\d+[smhd]\]")
@@ -49,6 +56,7 @@ BAD_NAME = re.compile(r"\b(refus\w*|fail\w*|errors?|dropped|drops?|reject\w*|den
 GOOD_METRIC = {"accepted", "sent", "success", "successful", "succeeded", "ok", "completed", "received", "delivered"}  # fmt: skip
 BAD_METRIC = {"refused", "failed", "failure", "failures", "error", "errors", "dropped", "rejected", "denied"}  # fmt: skip
 UNIT_FREE = (None, "", "none", "short")
+OO_SKIP = "not a Grafana dashboard (OpenObserve format)"
 
 
 class NotDashboard(Exception):
@@ -76,7 +84,7 @@ def classic_unit(p):
 
 
 def panels(doc):
-    """Yield (title, locator, viz, unit, description, [(expr, datasource)])."""
+    """Yield (title, locator, viz, unit, description, [(expr, datasource, legend)], meta)."""
     body = doc.get("spec", doc)
     if "elements" in body:
         for key, el in body["elements"].items():
@@ -84,7 +92,9 @@ def panels(doc):
             viz = sp["vizConfig"]
             qs = [(q["spec"]["query"]["spec"].get("expr", ""), (q["spec"]["query"].get("datasource") or {}).get("name"), q["spec"]["query"]["spec"].get("legendFormat"))
                   for q in sp["data"]["spec"]["queries"]]  # fmt: skip
-            yield sp["title"], f"element {key}", viz["group"], viz["spec"]["fieldConfig"]["defaults"].get("unit"), sp.get("description"), qs  # fmt: skip
+            fc = viz["spec"]["fieldConfig"]
+            meta = {"noValue": fc["defaults"].get("noValue"), "overrides_only": False}
+            yield sp["title"], f"element {key}", viz["group"], fc["defaults"].get("unit"), sp.get("description"), qs, meta  # fmt: skip
         return
     flat = [
         q
@@ -100,7 +110,11 @@ def panels(doc):
         qs = [(t.get("expr", ""), ds_ref(t.get("datasource") or p.get("datasource")), t.get("legendFormat")) for t in p.get("targets", [])]  # fmt: skip
         g = p.get("gridPos", {})
         loc = f"id {p.get('id', '?')} at {g.get('x', '?')},{g.get('y', '?')}"
-        yield p.get("title") or "", loc, p["type"], classic_unit(p), p.get("description"), qs  # fmt: skip
+        fc = p.get("fieldConfig", {})
+        unit = classic_unit(p)
+        only = unit in (None, "") and any(x.get("id") == "unit" for o in fc.get("overrides", []) for x in o.get("properties", []))  # fmt: skip
+        meta = {"noValue": fc.get("defaults", {}).get("noValue"), "overrides_only": only}
+        yield p.get("title") or "", loc, p["type"], unit, p.get("description"), qs, meta  # fmt: skip
 
 
 def ds_ref(ds):
@@ -141,6 +155,8 @@ def unwrap(arg):
 def keeps_le(arg):
     """True when arg is a sum that groups by le, or without a list that leaves le in."""
     arg = unwrap(arg)
+    if RECORDED_BUCKET.fullmatch(arg):
+        return True  # shortcut: a recording rule is trusted to group by le, upgrade to read the rule file
     pre = re.match(r"sum\s*(by|without)\s*\(([^)]*)\)\s*\(", arg)
     post = re.match(r"sum\s*\(.*\)\s*(by|without)\s*\(([^)]*)\)\s*$", arg, re.DOTALL)
     m = pre or post
@@ -223,6 +239,14 @@ def signal_findings(title, queries):
     return out
 
 
+def is_openobserve(doc):
+    """OpenObserve: top-level tabs, or panels that carry queries and no Grafana targets, without a Grafana marker."""
+    if any(k in doc for k in ("schemaVersion", "templating", "elements", "spec")):
+        return False
+    ps = doc.get("panels")
+    return "tabs" in doc or (isinstance(ps, list) and any(isinstance(p, dict) and "queries" in p and "targets" not in p for p in ps))  # fmt: skip
+
+
 def lint(path):
     doc = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(doc, dict) or not isinstance(doc.get("spec", doc), dict):
@@ -231,7 +255,9 @@ def lint(path):
         raise Skipped("Perses format")
     if isinstance(doc.get("dashboard"), dict):
         doc = doc["dashboard"]
-    if not any(k in doc.get("spec", doc) for k in ("panels", "rows", "elements")):
+    if is_openobserve(doc):
+        raise Skipped(OO_SKIP)
+    if not any(k in doc.get("spec", doc) for k in ("panels", "rows", "elements", "tabs")):
         raise NotDashboard
     inputs = [i.get("name") for i in doc.get("__inputs", []) if i.get("type") == "datasource"]
     names = ds_variables(doc) + inputs
@@ -243,10 +269,10 @@ def lint(path):
         if names
         else ["TEL-DASH-02 no datasource variable (add a ds variable of type datasource)"]
     ) + (["TEL-DASH-02 exported for sharing: __inputs datasource placeholders are filled in on import, replace them with a datasource variable"] if inputs else [])  # fmt: skip
-    for title, loc, viz, unit, desc, queries in panels(doc):
+    for title, loc, viz, unit, desc, queries, meta in panels(doc):
         add = lambda msg, out=out, loc=loc: out.append(f"{msg} ({loc})")  # noqa: E731
         if unit in (None, "", "none"):
-            add(f"TEL-DASH-03 {title!r}: unit missing")
+            add(f"TEL-DASH-03 {title!r}: " + ("default unit missing, overrides only (set a default unit)" if meta["overrides_only"] else "unit missing"))  # fmt: skip
         if not desc:
             add(f"TEL-DASH-03 {title!r}: description (the one question) missing")
         out += stat_findings(title, queries)
@@ -261,10 +287,11 @@ def lint(path):
                     add(
                         f"TEL-DASH-04 {title!r}: histogram_quantile argument is not sum by (le) (...)"
                     )
-            if (
-                unit in UNIT_FREE or (unit == "percent" and not re.search(r"\*\s*100", expr))
-            ) and RATIO.search(expr):
-                add(f"TEL-DASH-03 {title!r}: ratio expression needs unit percentunit")
+            bare = re.sub(r'"[^"]*"', '""', expr)
+            if RATIO.search(bare) and not MEAN_FORM.search(expr) and not (unit == "percentunit" or str(unit).startswith("suffix:") or (unit == "percent" and HUNDRED.search(bare))):  # fmt: skip
+                add(
+                    f"TEL-DASH-03 {title!r}: ratio expression needs unit percentunit (unit is {unit!r})"
+                )
             if (
                 unit == "s"
                 and re.search(r"_milliseconds_", expr)
@@ -275,6 +302,9 @@ def lint(path):
                 add(f"TEL-DASH-17 {title!r}: vector(0) turns no data into 0 on a ratio, percentage or quantile")  # fmt: skip
             if FIXED_WINDOW.search(expr) and not (viz == "stat" and "$__range" in expr):
                 add(f"rate-interval {title!r}: fixed rate window, use $__rate_interval")
+        nv = meta["noValue"]
+        if nv is not None and NUMERIC_FILL.fullmatch(str(nv).strip()) and any(unit in ("percent", "percentunit") or RATIO.search(e) or "histogram_quantile" in e for e, _, _ in queries):  # fmt: skip
+            add(f"TEL-DASH-17 {title!r}: noValue {nv!r} turns no data into a value on a ratio, percentage or quantile")  # fmt: skip
     return list(dict.fromkeys(out))  # one line per panel and problem, not per target
 
 
@@ -388,6 +418,26 @@ def self_test():
     expect(
         len(sig) == 3, "neg-signal.json: only the three seeded mismatches, not the honest panels"
     )
+    nodata_nv = [x for x in nodata if "noValue" in x]
+    expect(
+        len(nodata_nv) == 1 and "'NoValue masked'" in nodata_nv[0],
+        "neg-nodata.json must report one noValue finding",
+    )
+    ratios = lint(fixtures / "neg-ratio.json")
+    for t in ("Ratio bytes", "Ratio bare", "Ratio reqps", "Unit by override"):
+        expect(any(f"'{t}'" in x for x in ratios), f"neg-ratio.json must report {t!r}")
+    expect(len(ratios) == 4, f"neg-ratio.json: only the seeded findings, got {ratios}")
+    expect(
+        any("default unit missing, overrides only" in x for x in ratios),
+        "override-only unit gets its own message",
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        oo = Path(tmp, "oo.json")
+        oo.write_text('{"version": 5, "title": "t", "tabs": [{"panels": [{"id": "a", "config": {"unit": "seconds"}, "queries": [{"query": "select 1"}]}]}]}')  # fmt: skip
+        oo2 = Path(tmp, "oo2.json")
+        oo2.write_text('{"title": "t", "panels": [{"id": "a", "config": {"unit": "seconds"}, "queries": [{"query": "select 1"}]}]}')  # fmt: skip
+        with contextlib.redirect_stdout(io.StringIO()) as buf:
+            expect(run([str(oo), str(oo2)]) == 0 and buf.getvalue().count("skipped: " + OO_SKIP) == 2, "OpenObserve is skipped, tabs form too")  # fmt: skip
     with contextlib.redirect_stdout(io.StringIO()):
         status = run([str(fixtures / "neg-classic.json")])
     expect(status == 1, "findings must exit 1")

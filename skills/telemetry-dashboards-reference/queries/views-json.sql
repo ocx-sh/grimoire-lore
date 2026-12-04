@@ -5,7 +5,8 @@ CREATE OR REPLACE MACRO attr_obj(a) AS
   coalesce(CAST(map_from_entries(list_transform(attr_list(a), lambda x: (x.key,
      coalesce(json_extract(x.value,'$.stringValue'),
               CASE WHEN json_extract(x.value,'$.intValue') IS NOT NULL THEN to_json(try_cast(json_extract_string(x.value,'$.intValue') AS BIGINT)) END,
-              json_extract(x.value,'$.doubleValue'), json_extract(x.value,'$.boolValue'))))) AS JSON), '{}'::JSON);
+              json_extract(x.value,'$.doubleValue'), json_extract(x.value,'$.boolValue'),
+              to_json(json_extract(x.value,'$.arrayValue')), to_json(json_extract(x.value,'$.kvlistValue')))))) AS JSON), '{}'::JSON);
 CREATE OR REPLACE MACRO attr_get(a, k) AS (list_filter(attr_list(a), lambda x: x.key = k)[1].value.json_extract_string('$.stringValue'));
 -- A dotted path needs '$.' or DuckDB reads one literal key and returns NULL silently; attr(j, 'a.b') reads one literal dotted key.
 CREATE OR REPLACE MACRO jstr(j, p) AS json_extract_string(j, '$.' || p);
@@ -38,7 +39,7 @@ WITH r AS (SELECT unnest(resourceMetrics) rm FROM read_json(getvariable('data_di
              columns={resourceMetrics: 'STRUCT(resource STRUCT(attributes JSON), scopeMetrics STRUCT(metrics JSON[])[])[]'})),
      s AS (SELECT rm.resource.attributes AS ra, unnest(rm.scopeMetrics) sm FROM r),
      m AS (SELECT ra, unnest(sm.metrics) mt FROM s WHERE true),
-     d AS (SELECT ra, jstr(mt,'name') AS name, jstr(mt,'unit') AS unit, jstr(mt,'histogram.aggregationTemporality')::INTEGER AS temporality,
+     d AS (SELECT ra, jstr(mt,'name') AS name, jstr(mt,'unit') AS unit, coalesce(jstr(mt,'histogram.aggregationTemporality')::INTEGER, 0) AS temporality,
                   unnest(from_json(json_extract(mt,'$.histogram.dataPoints'), '["JSON"]')) AS dp
            FROM m WHERE json_extract(mt,'$.histogram') IS NOT NULL)
 SELECT jns(dp,'timeUnixNano') AS ts, name, unit, jstr(dp,'count')::BIGINT AS count, jstr(dp,'sum')::DOUBLE AS sum,
@@ -51,10 +52,21 @@ WITH r AS (SELECT unnest(resourceMetrics) rm FROM read_json(getvariable('data_di
              columns={resourceMetrics: 'STRUCT(resource STRUCT(attributes JSON), scopeMetrics STRUCT(metrics JSON[])[])[]'})),
      s AS (SELECT rm.resource.attributes AS ra, unnest(rm.scopeMetrics) sm FROM r),
      m AS (SELECT ra, unnest(sm.metrics) mt FROM s),
-     d AS (SELECT ra, jstr(mt,'name') AS name, jstr(mt,'unit') AS unit, jstr(mt,'sum.isMonotonic')::BOOLEAN AS is_monotonic,
-                  jstr(mt,'sum.aggregationTemporality')::INTEGER AS temporality,
+     d AS (SELECT ra, jstr(mt,'name') AS name, jstr(mt,'unit') AS unit, coalesce(jstr(mt,'sum.isMonotonic')::BOOLEAN, false) AS is_monotonic,
+                  coalesce(jstr(mt,'sum.aggregationTemporality')::INTEGER, 0) AS temporality,
                   unnest(from_json(json_extract(mt,'$.sum.dataPoints'), '["JSON"]')) AS dp
            FROM m WHERE json_extract(mt,'$.sum') IS NOT NULL)
 SELECT jns(dp,'timeUnixNano') AS ts, name, unit, coalesce(jstr(dp,'asDouble'), jstr(dp,'asInt'))::DOUBLE AS value, is_monotonic, temporality,
+       attr_get(ra, 'service.name') AS service_name, attr_obj(ra) AS res, attr_obj(json_extract(dp,'$.attributes')) AS attrs
+FROM d;
+CREATE OR REPLACE VIEW gauges AS
+WITH r AS (SELECT unnest(resourceMetrics) rm FROM read_json(getvariable('data_dir') || '/metrics.jsonl', format='newline_delimited', maximum_object_size=134217728,
+             columns={resourceMetrics: 'STRUCT(resource STRUCT(attributes JSON), scopeMetrics STRUCT(metrics JSON[])[])[]'})),
+     s AS (SELECT rm.resource.attributes AS ra, unnest(rm.scopeMetrics) sm FROM r),
+     m AS (SELECT ra, unnest(sm.metrics) mt FROM s),
+     d AS (SELECT ra, jstr(mt,'name') AS name, jstr(mt,'unit') AS unit,
+                  unnest(from_json(json_extract(mt,'$.gauge.dataPoints'), '["JSON"]')) AS dp
+           FROM m WHERE json_extract(mt,'$.gauge') IS NOT NULL)
+SELECT jns(dp,'timeUnixNano') AS ts, name, unit, coalesce(jstr(dp,'asDouble'), jstr(dp,'asInt'))::DOUBLE AS value,
        attr_get(ra, 'service.name') AS service_name, attr_obj(ra) AS res, attr_obj(json_extract(dp,'$.attributes')) AS attrs
 FROM d;

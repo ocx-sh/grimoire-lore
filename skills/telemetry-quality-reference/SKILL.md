@@ -15,10 +15,10 @@ Depth for the `telemetry-quality` rule, installed with it. The rule index says w
 | File | Holds |
 |---|---|
 | [use-cases.md](use-cases.md) | The use-case decision table (CLI, CI pipeline, build tool, batch job, service, library, desktop app, editor extension, AI agent, test run) and the test-run rows (TEL-TEST) |
-| [correlation.md](correlation.md) | Env carrier, parent ladder, per-child env copy, key case, wrappers, headers, baggage, containers, sudo, ssh, services, usage boundary, continuity test (TEL-CORR) |
+| [correlation.md](correlation.md) | Env carrier, parent ladder, per-child env copy, key case, wrappers, headers, baggage, containers, sudo, ssh, services, usage boundary, hand-built traceparent, continuity test (TEL-CORR) |
 | [ci-identity.md](ci-identity.md) | Provider table, one trace per attempt, derivation formulas, adopting injected context, `cicd.*` attributes, dispatch links, sampling across processes (TEL-CI) |
-| [consent.md](consent.md) | Legal frame, default off, the off ladder, `DO_NOT_TRACK` and `OTEL_SDK_DISABLED` parsing, notice, `log` state, CI and agent tags, installers, update checks, usage fields in request headers (TEL-USE) |
-| [privacy.md](privacy.md) | Identifiers, the id file, salted hashes, the allow-list constants module, redaction, never-collected list, detectors, canary harness, IP handling, session ids in the environment, request headers, command-name allow-list (TEL-PRIV) |
+| [consent.md](consent.md) | Legal frame, default off, the off ladder, `DO_NOT_TRACK` and `OTEL_SDK_DISABLED` parsing, notice, `log` state, CI and agent tags, installers, update checks, usage fields in request headers, stored-consent failure modes, generated artifacts, build variants (TEL-USE) |
+| [privacy.md](privacy.md) | Identifiers, the id file, salted hashes, the allow-list constants module, redaction, never-collected list, detectors, canary harness, IP handling, session ids in the environment, command-name allow-list, browser and shared ids, local trace files, property scans (TEL-PRIV) |
 | [crash-and-governance.md](crash-and-governance.md) | Crash path remap, Sentry settings, local crash file, minidumps; the telemetry page, controller, schema version, managed switch, deletion (TEL-CRASH, TEL-GOV) |
 | [runtime.md](runtime.md) | Outer deadline, budgets, dead-endpoint identity, processor choice, hard exit and panic, signals, short-process metrics, queue sizing, retries, spool, detached sender, background thread, hand-built wire body, persisted export (TEL-RUN) |
 | [config.md](config.md) | URL construction, protocol, timeout units, kill switch, exporter `none`, resource attributes, precedence, `OTEL_CONFIG_FILE`, the cross-language matrix (TEL-CFG) |
@@ -66,6 +66,7 @@ Copy and adapt. Placeholders are `TOOL`, `TOOL_TELEMETRY` and the reverse domain
 |---|---|
 | [otel-span.sh](templates/otel-span.sh) | Sourced POSIX sh span emitter (`otel_begin`, `otel_end`, `otel_emit`) |
 | [otel-span.ps1](templates/otel-span.ps1) | PowerShell 5.1-syntax emitter (`Send-OtelSpan`) |
+| [otel-span.go](templates/otel-span.go) | Go single-span OTLP/HTTP JSON sender for a CLI with no SDK (`SendSpan`); not compiled when written |
 | [TELEMETRY.md](templates/TELEMETRY.md) | The per-tool telemetry page (TEL-GOV-01) |
 | [collector/gateway.yaml](templates/collector/gateway.yaml) | Pinned gateway: `memory_limiter` first, redaction before export, persistent queue, loopback self-metrics |
 | [collector/derive-metrics.yaml](templates/collector/derive-metrics.yaml) | `span_metrics` and `count` with bounded dimensions and `delta_to_cumulative` |

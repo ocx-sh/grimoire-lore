@@ -1,4 +1,4 @@
--- Q03 duration p50 / p95 per command. Measure: exact percentiles from event records (not bucketed, TEL-QRY-07).
+-- Q03 duration p50 / p95 per command. Measure: percentiles from event records, reported as "exact" (TEL-QRY-07): quantile_cont over raw records is exact, and "interpolated" means bucket-derived (Q11), never quantile_cont.
 -- The HAVING guard drops a p95 over fewer than 10 samples: it is noise.
 WITH c AS (
   SELECT service_name AS tool,

@@ -138,6 +138,54 @@
         "overrides": []
       },
       "description": "Q?"
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "NoValue masked",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(ok_total[$__rate_interval])) / sum(rate(all_total[$__rate_interval]))",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "description": "Q?"
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "NoValue text ok",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(ok_total[$__rate_interval])) / sum(rate(all_total[$__rate_interval]))",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "description": "Q?"
     }
   ]
 }

@@ -21,9 +21,8 @@ file name. These globs bind it:
   (`otel*`, `*_otel*`, `*-otel*`, `Otel*`, with their `/**` forms), and
   `TELEMETRY.md`.
 - `analytics` directories and `analytics.*` files, and `*tracing*` names: CLI
-  usage telemetry and tracing code that names itself that way (Homebrew,
-  Angular CLI, Buildkite agent, Pulumi). Lower-case only: a capital `Tracing`
-  matched benchmark data in swift-distributed-tracing.
+  usage telemetry and tracing code that names itself that way. Lower-case
+  only, so a capital `Tracing` in unrelated data does not match.
 - `instrumentation.ts` and `instrumentation.js`, Weaver's
   `registry_manifest.yaml`, and Collector configs named `*collector*.yaml`.
 - CI files: GitHub and GitLab workflows, composite actions, Buildkite, Jenkins,
@@ -32,15 +31,10 @@ file name. These globs bind it:
   converter reads.
 
 The `otel` globs are left-bounded on purpose. A substring `*otel*` matches
-`hotel`, `motel` and `notelist`. Measured 2026-12-04 over three repositories
-that carry `otel` in paths, the left-bounded forms kept all 35 of 35 substring
-hits. The false-positive rate on a travel or booking codebase is argued from the
-words and not measured.
+`hotel`, `motel` and `notelist`.
 
-Measured 2026-12-04 on two codebases that emit telemetry, files that import an
-SDK or read `OTEL_*`, `TRACEPARENT` or `DO_NOT_TRACK` were 31 and 18. A path
-glob caught 22 and 12 of them, 69 percent overall. Every exporter module
-matched. The misses were tests and tables of environment variables.
+A path glob catches the exporter modules but misses tests and env tables
+(about 70 percent of SDK-touching files in two measured codebases).
 
 The cost is stated in the rule:
 
