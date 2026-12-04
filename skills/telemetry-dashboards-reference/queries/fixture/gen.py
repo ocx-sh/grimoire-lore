@@ -254,11 +254,11 @@ def main():
         lines = (json.dumps(b, separators=(",", ":")) + "\n" for _, b in items)
         (args.out / f"{sig}.jsonl").write_text("".join(lines))
     with (args.out / "prices.csv").open("w", newline="") as f:  # fictional USD per million tokens, dated
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")  # LF: git normalises the committed manifest
         w.writerow(["model", "input_usd_per_mtok", "output_usd_per_mtok", "effective_from"])
         w.writerows(out["prices"])
     with (args.out / "manifest.csv").open("w", newline="") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")  # LF: git normalises the committed manifest
         w.writerow(["run_id", "attempt", "expected_calls"])
         w.writerows((rid, att, c) for (rid, att), c in sorted(out["manifest"].items()))
     print({k: len(v) for k, v in out.items() if k not in ("manifest", "prices")})
