@@ -1,0 +1,31 @@
+{
+  "created": "2026-12-04T06:25:40+01:00",
+  "description": "Dashboard generator, alert rules, SLO spec, query recipes and lint scripts behind the telemetry-dashboards rule, loaded on demand. Use when the telemetry-dashboards rule routes you here, when a task cites a TEL-DASH or TEL-QRY rule ID, or when you need the shipped dashboard spec, recording and alert rules, DuckDB recipes or their fixture. Not for what to measure, which is the metrics files of telemetry-quality-reference.",
+  "keywords": [
+    "dashboards",
+    "grafana",
+    "dashboards-as-code",
+    "prometheus",
+    "alerting",
+    "burn-rate",
+    "slo",
+    "sloth",
+    "pint",
+    "promtool",
+    "duckdb",
+    "sql",
+    "otlp-json",
+    "telemetry",
+    "reference"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "telemetry-dashboards-reference",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/telemetry-dashboards-reference",
+  "schema": 1,
+  "summary": "Dashboard generator, alert rules, SLO spec, query recipes and lint scripts behind the telemetry-dashboards rule"
+}

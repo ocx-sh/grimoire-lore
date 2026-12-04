@@ -1,0 +1,39 @@
+{
+  "created": "2026-12-04T06:25:40+01:00",
+  "description": "Depth files, checks scripts and templates behind the telemetry-quality rule, loaded on demand. Use when the telemetry-quality rule routes you to a depth file, a check or a template, or when a task cites a TEL-CORR, TEL-CI, TEL-USE, TEL-PRIV, TEL-CRASH, TEL-GOV, TEL-RUN, TEL-CFG, TEL-ATTR, TEL-SIG, TEL-TIME, TEL-PIPE, TEL-MET, build-tool, use-case or language TEL rule ID that the index only summarises. Not for dashboards, alerts or queries, which is telemetry-dashboards-reference.",
+  "keywords": [
+    "telemetry",
+    "opentelemetry",
+    "otlp",
+    "tracing",
+    "metrics",
+    "traceparent",
+    "trace-context",
+    "ci",
+    "opt-out",
+    "do-not-track",
+    "consent",
+    "privacy",
+    "crash-reporting",
+    "collector",
+    "semantic-conventions",
+    "cardinality",
+    "bazel",
+    "gradle",
+    "maven",
+    "cmake",
+    "nix",
+    "cargo",
+    "reference"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "telemetry-quality-reference",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/telemetry-quality-reference",
+  "schema": 1,
+  "summary": "Depth files, checks scripts and templates behind the telemetry-quality rule"
+}

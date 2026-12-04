@@ -1,0 +1,31 @@
+{
+  "created": "2026-12-04T06:25:40+01:00",
+  "description": "On-demand review of telemetry and observability changes against the telemetry-quality and telemetry-dashboards rule sets, covering consent and opt-out, payload privacy, crash reporting, exit and flush behaviour, OTEL_* configuration, trace context across processes and CI runs, attribute and metric naming, cardinality, Collector configs, build-tool traces, dashboards, alerts and queries, with every finding citing a TEL rule ID, file and line and a concrete failure scenario. Use when someone asks to review or audit telemetry, OpenTelemetry instrumentation, usage analytics or DO_NOT_TRACK handling, the privacy of a telemetry payload, a Collector config, or a pull request that touches tracing, metrics, exporters, CI trace context or dashboards. Not for writing new instrumentation unless asked (telemetry-instrument), nor for web, docs-site or campaign analytics, consent banners or tracking pixels (marketing-measurement).",
+  "keywords": [
+    "telemetry",
+    "review",
+    "audit",
+    "opentelemetry",
+    "otlp",
+    "privacy",
+    "consent",
+    "do-not-track",
+    "collector",
+    "trace-context",
+    "dashboards",
+    "alerts",
+    "cardinality",
+    "telemetry-review",
+    "telemetry-quality"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "telemetry-review",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/telemetry-review",
+  "schema": 1,
+  "summary": "Reviews a diff or named paths against the telemetry rules with static scans, runtime checks and a code read, and reports findings with rule ID, failure scenario and evidence class"
+}

@@ -1,0 +1,33 @@
+{
+  "created": "2026-12-04T06:25:40+01:00",
+  "description": "Procedure for turning exported telemetry into answers, covering the metric set per use case (CLI, CI pipeline, build, batch job, service, library, desktop app, AI agent, test run), queries over Collector JSON files with DuckDB or over Prometheus, Loki and Tempo, CI queue time, rerun and flake rates from the provider's jobs API, and Grafana dashboards, Prometheus alerts and Sloth SLOs as code with their lints and tests. Use when someone asks which telemetry metrics to track, for a dashboard or alert on CLI usage, CI health, build cache hit rate, batch job freshness or agent token spend, to query OTLP or JSONL telemetry files, to compute a p95, flake rate or rerun rate, or to set up burn-rate alerts or an SLO. Not for emitting telemetry (telemetry-instrument), reviewing existing dashboards (telemetry-review), finding why a Bazel build misses its cache (bazel-diagnose), or web, docs-site or campaign analytics (marketing-measurement, docs-instrument).",
+  "keywords": [
+    "telemetry",
+    "metrics",
+    "dashboards",
+    "grafana",
+    "prometheus",
+    "alerting",
+    "burn-rate",
+    "slo",
+    "sloth",
+    "duckdb",
+    "promql",
+    "logql",
+    "traceql",
+    "otlp-json",
+    "flake-rate",
+    "cache-hit",
+    "telemetry-analyze"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "telemetry-analyze",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/telemetry-analyze",
+  "schema": 1,
+  "summary": "Seven steps from the written question to a lint-clean dashboard, alert or recipe with golden output, and every number reported with its provenance"
+}

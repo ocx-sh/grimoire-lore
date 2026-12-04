@@ -1,0 +1,33 @@
+{
+  "created": "2026-12-04T06:25:40+01:00",
+  "description": "Carry trace and run identity across processes, CI steps, jobs, reruns, dispatch hops, containers and machines with OpenTelemetry - TRACEPARENT and BAGGAGE through a per-child environment copy, the parent ladder, CI run, attempt and job ids, derived GitHub Actions trace ids, adopting GitLab, Buildkite and Jenkins context and the continuity test. Use when someone asks to link CI steps or jobs into one trace, fix traces broken or disconnected between CI jobs, trace a GitHub Actions or GitLab pipeline, keep the pipeline id across reruns, propagate TRACEPARENT to a subprocess, container or child tool, keep one run identity across a Kubernetes Job retry, an Airflow task retry or a systemd restart, link workflow_dispatch hops, tag telemetry with the CI run id, or asks why a child process starts a new trace. Not for adding telemetry to a tool that emits none (telemetry-instrument), not for HTTP or queue propagation between services (SDK instrumentation), and not for querying the result (telemetry-analyze).",
+  "keywords": [
+    "telemetry",
+    "opentelemetry",
+    "traceparent",
+    "baggage",
+    "trace-context",
+    "propagation",
+    "ci",
+    "github-actions",
+    "gitlab",
+    "buildkite",
+    "jenkins",
+    "rerun",
+    "workflow-dispatch",
+    "closing-job",
+    "sampling",
+    "continuity",
+    "telemetry-correlate"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "telemetry-correlate",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/telemetry-correlate",
+  "schema": 1,
+  "summary": "Maps every process and CI hop of a run, resolves each tool's parent, installs the derived-id step or the adopt step, picks one root emitter, and proves continuity with a stub child and a recomputed id"
+}
