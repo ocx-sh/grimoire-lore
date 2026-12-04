@@ -148,7 +148,7 @@ version = "0.3.0"
 description = { readme = "docs/rust-quality.md", logo = "assets/lore-rust.svg" }
 
 [skills.rust-quality-reference]
-version = "0.3.0"
+version = "0.4.0"
 description = { readme = "docs/rust-quality-reference.md", logo = "assets/lore-rust.svg" }
 
 [rules.rust-cargo]
@@ -172,7 +172,7 @@ version = "0.3.1"
 description = { readme = "docs/python-quality.md", logo = "assets/lore-python.svg" }
 
 [skills.python-quality-reference]
-version = "0.2.0"
+version = "0.2.1"
 description = { readme = "docs/python-quality-reference.md", logo = "assets/lore-python.svg" }
 
 [rules.python-packaging]
@@ -213,7 +213,7 @@ version = "0.3.1"
 description = { readme = "docs/typescript-quality.md", logo = "assets/lore-typescript.svg" }
 
 [skills.typescript-quality-reference]
-version = "0.2.0"
+version = "0.2.1"
 description = { readme = "docs/typescript-quality-reference.md", logo = "assets/lore-typescript.svg" }
 
 [rules.typescript-packaging]
@@ -422,7 +422,7 @@ version = "0.3.1"
 description = { readme = "docs/go-quality.md", logo = "assets/lore-go.svg" }
 
 [skills.go-quality-reference]
-version = "0.2.0"
+version = "0.2.1"
 description = { readme = "docs/go-quality-reference.md", logo = "assets/lore-go.svg" }
 
 [rules.go-modules]
@@ -549,7 +549,7 @@ version = "0.2.1"
 description = { readme = "docs/csharp-quality.md", logo = "assets/lore-dotnet.svg" }
 
 [skills.csharp-quality-reference]
-version = "0.2.0"
+version = "0.3.0"
 description = { readme = "docs/csharp-quality-reference.md", logo = "assets/lore-dotnet.svg" }
 
 [rules.dotnet-build]
@@ -652,6 +652,51 @@ description = { readme = "docs/ux-review.md", logo = "assets/lore-ux.svg" }
 version = "0.1.0"
 description = { readme = "docs/ux-essentials.md", logo = "assets/lore-ux.svg" }
 
+# The telemetry set: two index rules plus four workflow skills. `telemetry-quality`
+# loads on telemetry paths (`telemetry`, `otel`, `otlp` in a name), CI files and
+# the build-tool files a trace converter reads, and routes to twenty-six depth
+# files by task. `telemetry-dashboards` loads on dashboard JSON, alert rules,
+# SLO specs and telemetry queries: a different glob, so a separate rule and no
+# co-load on instrumentation edits. `telemetry-instrument`, `telemetry-correlate`,
+# `telemetry-analyze` and `telemetry-review` are skills because a rule only loads
+# on an edit and most telemetry code has no name a glob can rely on. The two
+# reference skills arrive through `grim.requires` and are not bundle members.
+[rules.telemetry-quality]
+version = "0.1.0"
+description = { readme = "docs/telemetry-quality.md", logo = "assets/lore-telemetry.svg" }
+
+[skills.telemetry-quality-reference]
+version = "0.1.0"
+description = { readme = "docs/telemetry-quality-reference.md", logo = "assets/lore-telemetry.svg" }
+
+[rules.telemetry-dashboards]
+version = "0.1.0"
+description = { readme = "docs/telemetry-dashboards.md", logo = "assets/lore-telemetry.svg" }
+
+[skills.telemetry-dashboards-reference]
+version = "0.1.0"
+description = { readme = "docs/telemetry-dashboards-reference.md", logo = "assets/lore-telemetry.svg" }
+
+[skills.telemetry-instrument]
+version = "0.1.0"
+description = { readme = "docs/telemetry-instrument.md", logo = "assets/lore-telemetry.svg" }
+
+[skills.telemetry-correlate]
+version = "0.1.0"
+description = { readme = "docs/telemetry-correlate.md", logo = "assets/lore-telemetry.svg" }
+
+[skills.telemetry-analyze]
+version = "0.1.0"
+description = { readme = "docs/telemetry-analyze.md", logo = "assets/lore-telemetry.svg" }
+
+[skills.telemetry-review]
+version = "0.1.0"
+description = { readme = "docs/telemetry-review.md", logo = "assets/lore-telemetry.svg" }
+
+[bundles.telemetry-essentials]
+version = "0.1.0"
+description = { readme = "docs/telemetry-essentials.md", logo = "assets/lore-telemetry.svg" }
+
 # The marketing set: one index rule plus five skills. `marketing-quality` loads
 # on the files a pitch lives in (README, manifests, site config, release
 # templates) and routes to six depth files by task. `positioning-brief` writes
@@ -679,7 +724,7 @@ version = "0.1.1"
 description = { readme = "docs/marketing-review.md", logo = "assets/lore-product.svg" }
 
 [skills.marketing-measurement]
-version = "0.1.0"
+version = "0.1.1"
 description = { readme = "docs/marketing-measurement.md", logo = "assets/lore-product.svg" }
 
 # The channel set: eight skills and no rule, because no file glob reaches a

@@ -1,3 +1,61 @@
+# Telemetry program (LANDED 2026-12-04)
+
+`/research-lang telemetry` (cross-language domain: OpenTelemetry-first observability plus opt-in usage
+telemetry, for CLIs, CI pipelines, build tools, services, libraries, desktop apps and AI agents). Frame
+`.agents/research/telemetry-frame.md`; map `.agents/research/telemetry-topic-map.md`; nine consolidations
+`.agents/research/telemetry-{correlation,usage,schema,runtime,languages,analysis,build-tools,use-cases,pipeline}.md`;
+artifact plan `.agents/research/telemetry-topic-map/scratch/artifact-plan.md`.
+
+## What shipped
+- rules/telemetry-quality (index) with skill telemetry-quality-reference: depth files for correlation, CI
+  identity, consent, privacy, crash and governance, runtime, configuration, vocabulary, signals, time,
+  pipeline, build tools, use cases, metric sets and eleven languages; self-testing checks; Collector,
+  emitter and TELEMETRY.md templates; a dated backend facts table.
+- rules/telemetry-dashboards with skill telemetry-dashboards-reference: dashboard generator, dashboard and
+  burn-rate lints, DuckDB query recipes with goldens, alert rules.
+- Skills telemetry-instrument, telemetry-correlate, telemetry-analyze, telemetry-review. Bundle
+  telemetry-essentials. 353 TEL rule IDs.
+- Revised in the same change: OBS-12, OBS-13, OBS-17, OBS-22, OBS-23 (Rust), CS-OBS-29 (C#), the Go
+  observability gap note, the marketing-measurement pointers; pointer lines in the Rust, Python,
+  TypeScript, Go and C# observability references.
+
+## Validation and convergence
+- Two dive waves (27 dives, each spot-checked), nine consolidations each attacked by two refuters.
+- Three held-out rounds on disjoint sets of public repositories (about 40 trees): 176, 164 and 157
+  findings, fixed per file. Each round still added rule rows (6, 13, 15). Round 3 rows are long-tail
+  mechanisms (browser page-exit delivery, provider reload, consent baked into generated artifacts, shared
+  vendor consent files); the core CLI, CI and service classes produced no new row in round 3. The loop was
+  stopped there by judgment, not by a dry round. Reports: `.agents/research/telemetry-audit/heldout-round-{1,2,3}.md`.
+- Not measured: Windows and macOS (the host is Linux and has no Windows side), PowerShell runtime rows,
+  promtool, pint and Sloth gates (binaries absent; rows ship as "did not run").
+- A clean clone was red once: `csv.writer` wrote CRLF into a committed fixture that git normalises to LF.
+  `grim build` rejected one description containing `: ` that `check-artifacts.py` accepted.
+
+## Open, for the owner (other repositories were read-only; nothing was changed there)
+- conventions `.github/actions/setup/action.yml:150-151` writes the collector endpoint and credential into
+  `$GITHUB_ENV`; every later step of seven repositories inherits them.
+- ocx: the ADR rejecting `TRACEPARENT` rests on an expired premise (the env-carrier spec is Stable); the
+  usage record sends `host.name` and private registry names, accepts an unknown `DO_NOT_TRACK` value as on,
+  carries the installation id together with the CI run id, has no dedup id and no run attempt; 0.6.8
+  forwards the telemetry headers to children of `ocx exec`.
+- grim: still sends under `OTEL_LOGS_EXPORTER=none`; DNS lookup and shutdown sit outside the exit
+  deadline; export headers reach child processes; private repository names leave in clear.
+- `bep_to_otlp.py` (ocx, ocx-mirror): uses the Bazel invocation id as trace id so builds never join the
+  job trace, emits zero-width spans, 30 s timeout. JUnit route has zero-width test spans.
+- 21 dispatch hops and 6 `workflow_run` consumers carry no link to the triggering run.
+- The VS Code extension ignores the editor's telemetry setting.
+- Decisions: deploy the GitHub receiver or keep the closing job (never both); a backend for alerts;
+  Weaver as a CI gate; one reverse-domain attribute prefix for the fleet.
+- Catalog: four conflicting CI-detection definitions across sets; 30 shell `checks/` scripts have no
+  self-test gate; TEL-RUN-22 and TEL-SVC-13 state the same reload rule and should merge.
+- The global CLAUDE.md says this machine is WSL2 with a Windows host; it is native Linux.
+
+## Environment and cleanup
+- Held-out clones under `~/.cache/research-lang/exemplars/telemetry-heldout*`: deleted on landing.
+  Tool cache `~/.cache/research-lang/telemetry-tools` kept for re-runs.
+
+---
+
 # Shell program (LANDED 2026-10-11)
 
 `/research-lang` shell portability (POSIX sh implementations, bash 3.2-5.3, zsh, ksh, fish, nushell,

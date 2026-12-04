@@ -205,4 +205,4 @@ the reference fleet (`ocx`, `OCX_SDK_EXE`, `OcxSDK`) are examples an adopter ren
   carries only a never-matching glob and never loads on `*.swift`.
 - **`swift-upgrade`, `swift-diagnose` and `swift-release`**: procedures that cite
   these IDs by number and never restate them. The `swift-essentials` bundle ships
-  all of them together with `swift-package` and `code-docs`.
+  all of them together with `swift-package` and `code-docs`. Exporting telemetry, reading `OTEL_*` or `TRACEPARENT`, or adding a telemetry opt-out? The `telemetry-quality` set governs it; install it beside this one.

@@ -15,7 +15,17 @@ line-length = 100
 # code and none of it is published, so the gate neither lints nor reformats
 # it. Reformatting a quoted script would change the evidence.
 # `skills/code-docs-reference/checks/fixtures/` holds planted violations by design; a fix breaks the tests.
-exclude = ["node_modules", "dist", ".index-*", ".agents/research", "skills/code-docs-reference/checks/fixtures"]
+# The telemetry reference skills carry planted violations under `checks/fixtures/` too.
+exclude = [
+    "node_modules",
+    "dist",
+    ".index-*",
+    ".agents/research",
+    "skills/code-docs-reference/checks/fixtures",
+    "skills/telemetry-quality-reference/checks/fixtures",
+    "skills/telemetry-dashboards-reference/checks/fixtures",
+    "skills/telemetry-correlate/checks/fixtures",
+]
 
 [lint]
 select = [

@@ -26,6 +26,13 @@ on:
       - ocx.toml
       - ocx.lock
       - .github/workflows/python.yml
+      # The telemetry set: an edit that touches no .py still has to run the
+      # dashboard emit --check, the lints' self-tests, the golden diff, the leak
+      # scan and check-artifacts, all of which `task ci` runs.
+      - "rules/telemetry-*.md"
+      - "skills/telemetry-*/**"
+      - "bundles/telemetry-*.toml"
+      - "docs/telemetry-*.md"
   push:
     branches: [main]
     paths:
@@ -35,6 +42,13 @@ on:
       - ocx.toml
       - ocx.lock
       - .github/workflows/python.yml
+      # The telemetry set: an edit that touches no .py still has to run the
+      # dashboard emit --check, the lints' self-tests, the golden diff, the leak
+      # scan and check-artifacts, all of which `task ci` runs.
+      - "rules/telemetry-*.md"
+      - "skills/telemetry-*/**"
+      - "bundles/telemetry-*.toml"
+      - "docs/telemetry-*.md"
 
 permissions: {}
 

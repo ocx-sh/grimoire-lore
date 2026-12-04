@@ -194,7 +194,7 @@ Overriding one is a recorded decision, and re-arguing one in a pull request is n
   A PowerShell `run:` step is checked by the SH-CI-11 and SH-CI-12 copies in `ci.md`, because a workflow edit loads this rule and not that one.
 - **`code-docs`** and the `code-docs-cleanup` skill: comments and header blocks in every language, including the `# Kind:` and `# Exit:` headers this rule asks for.
 - **`shell-integration`, `installer-script`, `shell-port` and `shell-diagnose`**: procedures that cite these IDs by number and never restate them.
-  The `shell-essentials` bundle ships all of them with this rule, `powershell-quality`, `code-docs` and `code-docs-cleanup`.
+  The `shell-essentials` bundle ships all of them with this rule, `powershell-quality`, `code-docs` and `code-docs-cleanup`. Exporting telemetry, reading `OTEL_*` or `TRACEPARENT`, or adding a telemetry opt-out? The `telemetry-quality` set governs it; install it beside this one.
 
 **Dates.** Version claims in this rule set are dated 2026-10-11, re-checked against upstream releases on 2026-11-27, and were measured on ShellCheck 0.11.0, shfmt 3.13.1, bash 3.2.57 to 5.3, dash 0.5.12, busybox 1.37, zsh 5.0.8 to 5.9, fish 3.6.0 to 4.9.3,
 nu 0.105.1 to 0.116.1 (the nu gate and hang check also on 0.117.0) and elvish 0.21.0. macOS and BSD rows are unverified: read only. Dated end points: pwsh 7.4 and 7.5 left support on 2026-11-10 (7.6 LTS is supported until 2028-11-14), `ubuntu-latest` has been 26.04 since 2026-11-24 (SH-CI-15), and the fish 3.6.0 floor holds until 2028-06-30.

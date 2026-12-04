@@ -87,4 +87,4 @@ Every law, vendor and platform fact lives in `references/facts.md` with its sour
 
 ## Siblings
 
-- `marketing-quality` rule: head tags, robots.txt, claims on copy surfaces. `github-presence`: stars, clones, downloads and the traffic archive (CH-GH-23, 25, 26). `docs-instrument` and `docs-quality` (DOC-OBS-16): a page-analytics script or the search beacon clears MKT-MEAS-01 to 04 first. `ux-cli`: CLI telemetry consent flows.
+- `marketing-quality` rule: head tags, robots.txt, claims on copy surfaces. `github-presence`: stars, clones, downloads and the traffic archive (CH-GH-23, 25, 26). `docs-instrument` and `docs-quality` (DOC-OBS-16): a page-analytics script or the search beacon clears MKT-MEAS-01 to 04 first. `telemetry-quality` (TEL-USE rows) and the `telemetry-instrument` skill: consent and opt-out for CLI and tool telemetry.

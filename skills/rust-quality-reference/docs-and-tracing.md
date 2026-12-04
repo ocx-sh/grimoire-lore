@@ -5,6 +5,8 @@ Rustdoc as a checkable contract, comments as two distinct registers, and
 fail the same way: they compile, they look done, and nothing checks them.
 Every rule here attaches a machine check to a claim.
 
+Exporting telemetry, reading `OTEL_*` or `TRACEPARENT`, or adding a telemetry opt-out? The `telemetry-quality` set governs it; install it beside this one.
+
 Contents: [Rustdoc Contract](#rustdoc-contract) · [Comments: Two Registers](#comments-two-registers) ·
 [Tracing and Log Levels](#tracing-and-log-levels) ·
 [Spans for Concurrent Registry I/O](#spans-for-concurrent-registry-io) ·
@@ -17,9 +19,9 @@ Two layers, and the difference matters when adopting this elsewhere:
 - **The pinned decisions** are this family's, already shipped and not
   re-litigated: `missing_docs` on library crates only (binaries owe a `//!`
   per module instead); the error chain funnels through *one* logging seam
-  because that seam is where terminal sanitization lives; no OpenTelemetry
-  *crates* in a process measured in seconds, but its field-name vocabulary
-  adopted anyway; the machine-readable JSON envelope is built
+  because that seam is where terminal sanitization lives; OpenTelemetry
+  *crates* in a process measured in seconds only through the OBS-12 gate, and
+  its field-name vocabulary adopted regardless; the machine-readable JSON envelope is built
   by project code, never scraped from `tracing`'s fmt layer.
 
 ## Rustdoc Contract
@@ -130,8 +132,8 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(excl
 | OBS-09 | Never inline an `"Error:"`/`"error:"` prefix at a `tracing::error!` site — the level already categorizes the line. | see block OBS-09, which must be empty | MUST |
 | OBS-10 | Untrusted text — registry-sourced names, digests, error chains quoting wire documents — passes through the terminal sanitizer before reaching stderr/stdout. `tracing-subscriber` (0.3.20+) escapes ESC, BEL, BS, FF, DEL and C1 controls by default but still forwards `\n`, `\r`, NUL and the whole `Cf` bidi set straight to the terminal (CWE-150), so an escaped ESC is not evidence the log path is safe. The sanitizer itself and its test corpus are defined once, by `security.md` SEC-31; this rule only says the log path must not bypass it. | A structural test pins the sanitizer call at the error boundary | MUST |
 | OBS-11 | `tracing-subscriber`'s JSON formatter output is unversioned internal debugging; it documents no schema stability. Any JSON promised to consumers is a separately constructed, versioned envelope. | No doc text promising a stable log-JSON shape; `--format json` output is built by project code, not scraped from a fmt layer | MUST |
-| OBS-12 | No `opentelemetry*` dependency in a short-lived CLI — provider setup plus flush-on-shutdown for a process that runs for seconds is pure cost, against a crate whose own docs warn of ongoing breaking changes. Admissible only in a daemon mode, pinned, with the justification written down. This bans the *crates*, not the semantic-convention *names*, which OBS-20 requires. | Any new `opentelemetry*` line in `Cargo.toml` needs an accompanying daemon-mode rationale | MUST |
-| OBS-13 | Panic handling makes zero network calls by default (`human_panic::setup_panic!()` writes a local report). Remote crash reporting is opt-in behind explicit runtime consent — this is a package manager holding registry credentials. | see block OBS-13 → gated by a runtime config read, never unconditional in `main` | MUST |
+| OBS-12 | A short-lived CLI never runs an unbounded `opentelemetry_sdk` pipeline at exit. `opentelemetry*` crates are admissible only through the `telemetry-quality` gate (`TEL-RS-11`). This governs the *crates*, not the semantic-convention *names*, which OBS-20 requires. Mechanics (deadline, pins, processor, flush, panic hook, one signal per run, failed export): `TEL-RUN-01`, `TEL-RUN-04` to `TEL-RUN-06`, `TEL-RS-01` to `TEL-RS-05`. | see block OBS-12 → pin and features print nothing, simple processors only in in-memory test fixtures, every `force_flush` call read for a `#[cfg(test)]` scope; the `exit_budget.py` check of the `telemetry-quality` set against a black-hole endpoint passes at budget plus 250 ms | MUST |
+| OBS-13 | Panic handling makes zero network calls by default (`human_panic::setup_panic!()` writes a local report). Remote crash reporting sits behind its own consent switch (`TEL-PRIV-12`): usage consent never implies it, and `DO_NOT_TRACK` and the usage opt-out override it. A crash record is a log record with `exception.type`, own-code frames with remapped paths (`--remap-path-prefix`), version, OS and arch; it never carries `exception.message`, the panic payload, arguments or environment (`TEL-ATTR-08`). | see block OBS-13 → every reporter init sits behind the crash-consent read, never unconditional in `main`; test-only: a panic with planted canaries exports none | MUST |
 | OBS-14 | Bridge `log`→`tracing` in one direction only, via `tracing_log::LogTracer::init()`. Both directions together recurse infinitely. | see block OBS-14 — at most one direction configured | SHOULD |
 | OBS-15 | `--version` embeds the git SHA, dirty flag, and build timestamp (vergen or equivalent). A bug report against a prebuilt binary is untriageable without it. | `--version` output contains a SHA; see block OBS-15 | SHOULD |
 | OBS-16 | Behaviour that depends on a log line being emitted is asserted with `#[tracing_test::traced_test]` + `logs_contain(...)`, not by eyeballing output. | see block OBS-16 | CONSIDER |
@@ -150,8 +152,16 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(excl
 git ls-files -z --cached --others --exclude-standard -- '.' | xargs -0 -r grep -H -n -E -e 'non_blocking\(' --
 # OBS-09
 git ls-files -z --cached --others --exclude-standard -- '.' | xargs -0 -r grep -H -n -E -e 'error!\("Error' --
+# OBS-12 (a): crate lines not pinned =X.Y.Z. Prints nothing (a workspace = true line is checked at the workspace root)
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/Cargo.toml' ':(exclude,glob)external/**' | xargs -0 -r grep -H -n -E -e '^opentelemetry' -- | grep -v -E -e '"=[0-9]+\.[0-9]+\.[0-9]+"' -e 'workspace *= *true'
+# OBS-12 (b): crate lines without default-features = false. Prints nothing
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/Cargo.toml' ':(exclude,glob)external/**' | xargs -0 -r grep -H -n -E -e '^opentelemetry' -- | grep -v -E -e 'default-features *= *false' -e 'workspace *= *true'
+# OBS-12 (c): simple processors. Prints only in-memory test fixtures
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(exclude,glob)external/**' | xargs -0 -r grep -H -n -E -e 'with_simple_exporter' -e 'SimpleSpanProcessor' --
+# OBS-12 (d): every hit is read for a #[cfg(test)] scope
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(exclude,glob)external/**' | xargs -0 -r grep -H -n -E -e '\.force_flush\(' --
 # OBS-13
-git ls-files -z --cached --others --exclude-standard -- '.' | xargs -0 -r grep -H -n -E -e 'sentry::init' --
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(exclude,glob)external/**' | xargs -0 -r grep -H -n -E -e 'human_panic' -e 'sentry' -e 'panic::set_hook' --
 # OBS-14
 git ls-files -z --cached --others --exclude-standard -- '.' | xargs -0 -r grep -H -n -E -e 'LogTracer' -e 'log-always' --
 # OBS-15
@@ -164,13 +174,13 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(excl
 
 | ID | Rule | Verification | Severity |
 |---|---|---|---|
-| OBS-17 | Exactly one root span per command invocation (`grim_add`, `ocx_install`), created at subcommand dispatch and carrying `run_id` plus the subcommand; every other span descends from it. Without it a capture is a flat interleave and "which lines are my run" is unanswerable. | see block OBS-17 — the dispatch fn is instrumented, and no other instrumented entry point runs with no ambient span | MUST |
+| OBS-17 | Exactly one root span per command invocation, named after the executable and created at subcommand dispatch; the subcommand is the `<reverse-domain>.command.name` attribute, and the invocation id of OBS-23 sits on the resource. Its parent follows `TEL-CORR-02`. Every other span descends from it. Without it a capture is a flat interleave and "which lines are my run" is unanswerable. | see block OBS-17 — the dispatch fn is instrumented, and no other instrumented entry point runs with no ambient span | MUST |
 | OBS-18 | Every retryable network unit of work is its own span with a **constant** name (`pull_layer`, one per layer, N concurrent) — never one bulk span with N log lines, never a digest in the name. Digest, URL and size are fields; transfer-progress ticks are not tracing events at all. 200 short-lived spans is normal, 200 span *names* breaks every group-by-name view. | see block OBS-18 — every span name is a literal, never a `format!`; the trace alone answers "which layer was slow" | MUST |
 | OBS-19 | Every future handed to `tokio::spawn` from inside an instrumented call chain is `.instrument(Span::current())` or `.in_current_span()` before spawning. `tokio::spawn` inherits no span, so the plain form compiles, runs, passes review, and silently orphans its whole subtree. | see block OBS-19 — every argument is wrapped, or the binary creates no spans at all | MUST |
 | OBS-20 | Field names come from OpenTelemetry semantic conventions where one exists — `error.type`, `url.full`, `server.address`, `http.response.status_code`, `http.request.resend_count`, `oci.manifest.digest`. OCI concepts OTel has not standardized take one `oci.*` name each (`oci.repository`, `oci.layer.digest`, `oci.layer.size`), declared once in a shared constants module and never re-spelled at a call site. | Diff every `fields(...)`/`%name` identifier against the constants module; a name used at exactly one site is a suspected synonym | MUST |
 | OBS-21 | `#[instrument(err)]` appears once per failure, on the span nearest the origin. Never re-`err` a hop that only `?`-propagates the same `Result`, and never also `error!` it at the top-level handler — `err`/`ret` each emit their own event, so every extra hop double-reports one user-visible failure. | For one error type, count `#[instrument(err` plus `error!(` sites on its path to the exit code; more than one firing is the defect | MUST |
-| OBS-22 | Any URL recorded as a field, log line, or error message passes a redaction function stripping `user:pass@` userinfo and signed-URL parameters (`X-Amz-Signature`, `X-Amz-Credential`, `AWSAccessKeyId`, `sig`, `Signature`), key names preserved. Never `%url` on a raw `Url` — blob fetches are exactly the presigned case, and OTel makes a credential-free `url.full` a MUST. | The redactor exists and has a unit test; every `url` at a `fields(`/`#[instrument]` site goes through it, not the raw value | MUST |
-| OBS-23 | One `run_id` (UUID or ULID) generated per invocation and recorded on the root span. A registry-returned request ID is a *different* identifier: logged at `debug`, under its own field name, labelled as the registry's, never merged into `run_id`. The distribution spec defines no request-ID header, so the two ends genuinely differ. | Root span and bug-report output carry `run_id`; see block OBS-23 — a distinct field name | SHOULD |
+| OBS-22 | Any URL recorded as a local field, log line, error message, bridged log body or an operator's own `url.full` span attribute passes a redaction function stripping `user:pass@` userinfo and signed-URL parameters (`X-Amz-Signature`, `X-Amz-Credential`, `AWSAccessKeyId`, `sig`, `Signature`), key names preserved. Never `%url` on a raw `Url`. A URL never appears in a span name, in `error.type` or as a metric dimension (`TEL-SIG-03`, `TEL-SIG-08`), and exported usage attributes are an allow-list, not a redacted free set (`TEL-PRIV-07`). | The redactor exists and has a unit test; every `url` at a `fields(`/`#[instrument]` site goes through it; see block OBS-22 → matches `url` or `uri` as a whole word in a span name argument only, not a `url = ` field, `security` or `curl` | MUST |
+| OBS-23 | One invocation id per process: a random UUID v4 generated at startup, exported as the resource attribute `service.instance.id` (`TEL-ATTR-03`) and shown as `run_id` in bug-report output (the field name only; in prose this is the invocation id). Never derive it from the installation id, machine, host or user; never substitute the trace id, which every step of one CI attempt shares (`TEL-CORR-02`); never use it as a metric dimension (`TEL-SIG-03`). The root span's parent follows `TEL-CORR-02`. A registry-returned request ID is a different identifier: logged at `debug` under its own field name, labelled as the registry's, never merged into the invocation id. | see block OBS-23 → no `instance.id` line mentions machine, host, install, device or user; every non-test file naming `service.instance.id` also calls `Uuid::new_v4`. Test-only: two runs give two distinct v4 values; bug-report output and the exported resource carry the same value | MUST |
 | OBS-24 | Exactly one component owns the terminal and the fmt writer follows it: a file while a raw-mode TUI holds the alt-screen, a progress-aware writer while bars are live, plain stderr otherwise. The switch is named in one place, not branched per call site. `tracing-indicatif` is an acceptable implementation, not a required one. | see block OBS-24 — never a bare stderr writer in a binary where a TUI or progress manager can take the screen | MUST |
 | OBS-25 | If a `max_level_*`/`release_max_level_*` feature is set, the compiled ceiling is at least the highest level the verbosity flag advertises in `--help`. Those features strip call sites from the binary, so a mismatch makes `--log-level trace` emit nothing and read as a broken flag with no error. | see block OBS-25 — a bare `Cargo.toml` operand misses every workspace member — cross-checked against every level the flag's help text names | SHOULD |
 | OBS-26 | The interactive `--debug`/`-v` path and a bug-report bundle are separate outputs with separate budgets: human-formatted to the terminal under OBS-24, structured JSON to a file. Both apply the identical OBS-05/OBS-22 redaction — a bundle pasted into a public tracker is the worse leak vector, not the excusable one. | The bundle writer and the fmt layer share one redaction path; read the bundle code for a direct token/URL write | MUST |
@@ -182,7 +192,13 @@ git ls-files -z --cached --others --exclude-standard -- '.' | xargs -0 -r grep -
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(exclude,glob)external/**' | xargs -0 -r grep -H -n -E -e 'span!' -e '#\[instrument' --
 # OBS-19
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(exclude,glob)external/**' | xargs -0 -r grep -H -n -E -e 'tokio::spawn\(' --
-# OBS-23
+# OBS-22: a url or uri as a whole word in a span name argument. Prints nothing
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(exclude,glob)external/**' | xargs -0 -r grep -H -n -E -e '_?span!\((Level::[A-Z]+, *)?("([^"]*[^A-Za-z"])?(url|uri)([^A-Za-z"][^"]*)?"|&?format!\([^)]*[^A-Za-z](url|uri)([^A-Za-z]|$))' --
+# OBS-23 (a): an instance.id line naming machine, host, install, device or user. Prints nothing
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(exclude,glob)external/**' | xargs -0 -r grep -H -n -i -E -e 'instance\.id[^;]*(machine|host[^a-z]|install|device|user)' -e '(machine|host[^a-z]|install|device|user)[^;]*instance\.id' --
+# OBS-23 (b): files naming service.instance.id; each listed file also lists a new_v4 line
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(exclude,glob)external/**' | xargs -0 -r grep -H -n -E -e 'service\.instance\.id' -e 'new_v4' --
+# OBS-23 (c): the registry's request id, a separate field
 git ls-files -z --cached --others --exclude-standard -- '.' | xargs -0 -r grep -H -n -E -e 'request.id' --
 # OBS-24
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(exclude,glob)external/**' | xargs -0 -r grep -H -n -E -e 'fmt::layer' -e 'with_writer' --
@@ -214,7 +230,7 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/Cargo.toml' '
    translating a sync tracing pattern into an async fn.
 10. Inventing a field name per call site — `repo` here, `repository` there —
     because nothing cross-checks spelling between two functions.
-11. Reaching for OpenTelemetry when asked to "add observability".
+11. Reaching for the default OpenTelemetry pipeline (simple processor, `force_flush` at exit, an endpoint that arms reporting) when asked to "add observability", instead of the OBS-12 gate.
 12. Putting the digest in the span *name* via `format!`, so every
     group-by-name view degenerates into N groups of one.
 13. A bare `fmt().init()` in a binary that also runs a TUI, writing to stderr
