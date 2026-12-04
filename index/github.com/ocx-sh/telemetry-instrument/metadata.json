@@ -1,0 +1,33 @@
+{
+  "created": "2026-12-04T06:25:40+01:00",
+  "description": "Procedure for adding or extending telemetry in a CLI, CI step, build wrapper, batch job, service, library, desktop app or AI agent, covering the signal shape, OpenTelemetry SDK or a hand-built request, the OTEL_* configuration contract, the consent and opt-out ladder, the field allow-list, crash reporting, Bazel or Gradle build traces, a Collector config, the exit flush and TELEMETRY.md. Use when someone asks to add telemetry, distributed tracing, OpenTelemetry or OTLP export, usage analytics, service metrics or PostHog, Segment or Sentry events in a CLI, desktop app or backend, crash reporting, to get build traces into a Collector, to write a Collector config, to add an opt-out or DO_NOT_TRACK support, or to stop telemetry export slowing or breaking exit. Not for linking processes or CI jobs into one trace (telemetry-correlate), dashboards or queries (telemetry-analyze), debug logging with slog or the Rust tracing crate, or web, docs-site or campaign analytics (marketing-measurement, docs-instrument).",
+  "keywords": [
+    "telemetry",
+    "opentelemetry",
+    "otel",
+    "otlp",
+    "instrumentation",
+    "usage-analytics",
+    "opt-out",
+    "do-not-track",
+    "consent",
+    "privacy",
+    "crash-reporting",
+    "exit-flush",
+    "cli",
+    "service",
+    "library",
+    "batch-job",
+    "telemetry-instrument"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "telemetry-instrument",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/telemetry-instrument",
+  "schema": 1,
+  "summary": "Nine steps from classifying the process to running the telemetry Gate, with a stop for the owner's consent, destination and data decisions before any code"
+}

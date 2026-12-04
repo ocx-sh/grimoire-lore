@@ -1,0 +1,35 @@
+{
+  "created": "2026-12-04T06:25:40+01:00",
+  "description": "Telemetry Dashboards",
+  "keywords": [
+    "dashboards",
+    "grafana",
+    "dashboards-as-code",
+    "prometheus",
+    "promql",
+    "alerting",
+    "burn-rate",
+    "slo",
+    "sloth",
+    "pint",
+    "promtool",
+    "duckdb",
+    "sql",
+    "logql",
+    "traceql",
+    "histogram-quantile",
+    "otlp-json",
+    "telemetry"
+  ],
+  "kind": "rule",
+  "license": "Apache-2.0",
+  "name": "telemetry-dashboards",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/telemetry-dashboards",
+  "repository": "https://github.com/ocx-sh/grimoire-lore",
+  "schema": 1,
+  "summary": "The telemetry analysis index for dashboards as code, Prometheus alert and recording rules, Sloth SLOs and queries over exported telemetry - the gate, the non-negotiables, and the dashboards, alerts and queries depth"
+}
