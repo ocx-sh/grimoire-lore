@@ -168,11 +168,13 @@ def main(argv: list[str]) -> int:
     )
     ap.add_argument("derive", nargs="*", help="github|circleci|azure and its arguments")
     args = ap.parse_args(argv)
+    compared: list[str] = []
     try:
         if args.self_test:
             failures = self_test()
         elif args.check_script:
             failures = check_script(Path(args.check_script))
+            compared = [c["name"] for c in load_vectors()["script_cases"]]
         elif args.derive:
             provider, *rest = args.derive
             if provider == "github" and len(rest) in (2, 3):
@@ -192,7 +194,7 @@ def main(argv: list[str]) -> int:
     for line in failures:
         print(f"FAIL {line}")
     if not failures:
-        print("ok")
+        print(f"ok: {'; '.join(compared)}" if compared else "ok")
     return 1 if failures else 0
 
 

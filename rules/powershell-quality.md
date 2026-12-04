@@ -156,6 +156,7 @@ Overriding one is a recorded decision, and re-arguing one in a pull request is n
 - **`code-docs`** and the `code-docs-cleanup` skill: comments and header blocks in every language. It already loads on `*.ps1`, and PS-SEC-08 reads an `irm | iex` script's usage header.
 - **`installer-script`, `shell-integration`, `shell-diagnose` and `shell-port`**: procedures that cite these IDs by number and never restate them.
   The `shell-essentials` bundle ships all of them with this rule, `shell-quality`, `code-docs` and `code-docs-cleanup`.
+- **`telemetry-quality`**: Exporting telemetry, reading `OTEL_*` or `TRACEPARENT`, or adding a telemetry opt-out? The `telemetry-quality` set governs it; install it beside this one.
 
 ## Dates
 

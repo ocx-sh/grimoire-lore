@@ -40,8 +40,8 @@ The skills define no rows. They cite the rule IDs and never restate them.
 Each language set owns logging and stream discipline: which stream carries the
 answer, what a catch keeps, what a library configures. Exporting telemetry is
 this set. The Rust, Python, TypeScript, Go and C# observability files carry a
-one-line pointer here, and the Rust, C# and Go rows that touched OpenTelemetry
-now defer to its rows.
+one-line pointer here. The Rust, C# and Go rows that touched OpenTelemetry
+keep only their crate or package gate and name the rows here for the mechanics.
 
 ## What is not in it
 

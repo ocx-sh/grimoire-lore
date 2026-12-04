@@ -29,7 +29,7 @@ Read 2026-12-04, against Collector contrib v0.166.0 (published 2026-11-24). "Mea
 | `spanmetrics` default unit is `ms`; the gate that flips it has been Alpha since v0.137.0 | TEL-F72 | 12 | each release |
 | `count` connector is stateless per batch: one delta monotonic sum per batch, full resource copied (measured; the README says otherwise) | TEL-F74 | 12 | each release |
 | githubreceiver is alpha; `UseCheckRunID` is on by default (Beta, measured from `featuregate`); the run id is written as an INT; committer name and email are exported | TEL-F68, TEL-F78 | 15, 16 | each release |
-| Internal metric names carry no `_total` suffix on the 0.166.0 Prometheus endpoint (measured) | TEL-F79 | 11 | each release |
+| Internal metric names carry no `_total` suffix on the 0.166.0 Prometheus pull endpoint (measured); on an OTLP push into Prometheus monotonic sums get `_total` (TEL-F07) | TEL-F79, TEL-F07 | 11 | each release |
 | GitLab built-in export is Beta and unauthenticated by default; it exports user names and the commit message | TEL-F59, TEL-F60, TEL-F62 | 09, 16 | 30 days |
 | Datadog metrics intake accepts only delta; its traces intake refuses gRPC; Sentry drops span events | TEL-F40, TEL-F41, TEL-F46 | 19 | 30 days |
 | Derived-metric run: 30 one-span processes gave 30 `span_metrics` streams of 1 by default, and 1 stream of 30 with `resource_metrics_key_attributes`, still stamped with the first process's `service.instance.id` until a `transform` deleted it (measured) | this file | 12 | each release |
@@ -75,7 +75,7 @@ test -f "$CHECKS"/file_gate.awk || echo "canary: $CHECKS/file_gate.awk not found
 
 | ID | Rule | Rationale | Verification | Severity |
 |---|---|---|---|---|
-| TEL-PIPE-11 | Scrape the Collector's own metrics from outside the pipeline they describe (`service.telemetry.metrics.readers` with a `pull` reader on `127.0.0.1` or a private address). Alert on `otelcol_receiver_refused_*`, `otelcol_exporter_send_failed_*`, `otelcol_exporter_enqueue_failed_*`, and `otelcol_exporter_queue_size` over `otelcol_exporter_queue_capacity` above 0.8, with series names read from the running version's metrics endpoint. | A failing pipeline cannot report its own failure. Measured on 0.166.0: the counters carry no `_total` suffix, so queries copied from older posts return nothing (TEL-F79). The alert list itself is TEL-RUN-10's. | See block TEL-PIPE-11 (a `_total` name on an `otelcol_` series). CI-only: the metrics endpoint on port 8888 lists each alerted name at least once. | SHOULD |
+| TEL-PIPE-11 | Scrape the Collector's own metrics from outside the pipeline they describe (`service.telemetry.metrics.readers` with a `pull` reader on `127.0.0.1` or a private address, not a `periodic` reader that exports through the Collector's own pipeline). Alert on `otelcol_receiver_refused_*`, `otelcol_exporter_send_failed_*`, `otelcol_exporter_enqueue_failed_*`, and `otelcol_exporter_queue_size` over `otelcol_exporter_queue_capacity` above 0.8, with series names read from the metrics the backend actually stores. | A failing pipeline cannot report its own failure. Measured on 0.166.0: the pull endpoint serves the counters with no `_total` suffix, while an OTLP push into Prometheus adds `_total` to monotonic sums (TEL-F79, TEL-F07). The suffix depends on the ingestion path, so queries copied from another path return nothing. The alert list itself is TEL-RUN-10's. | See block TEL-PIPE-11: a `periodic` reader (self-reporting through its own pipeline), a `pull` reader with no loopback host, and a `_total` series name as a review list tied to the ingestion path. CI-only: the metrics endpoint on port 8888 lists each alerted name at least once. | SHOULD |
 | TEL-PIPE-12 | When a Collector derives metrics from short-lived producers (`count`, `span_metrics`, `signal_to_metrics`), remove per-process and per-person resource identity in the METRICS pipeline after the connector: `delete_key` for `service.instance.id`, installation ids and CI run ids, or `keep_matching_keys` for a bounded set. Set `resource_metrics_key_attributes` on `span_metrics`. Feed a cumulative backend through `delta_to_cumulative` placed after that drop, on one instance. | Measured: default `span_metrics` made 30 streams of 1 for 30 processes. Keyed, it made 1 stream of 30 stamped with the first process's id. `count` emitted delta points that copied each process's resource. With the drop, both gave one `service.name` stream of 30. This is the mechanism behind the resource clause of TEL-SIG-03; TEL-SIG-06 keeps the dimension and `default_value` parts. | See block TEL-PIPE-12. CI-only: send N single-span requests with distinct `service.instance.id`; the derived-metrics file holds one resource per `service.name` with calls equal to N. Other per-process keys and the `context: resource` placement are reviewed by hand. | MUST |
 
 ## Hand-Off and CI-Native Tracing
@@ -92,7 +92,7 @@ test -f "$CHECKS"/file_gate.awk || echo "canary: $CHECKS/file_gate.awk not found
 | ID | Rule | Rationale | Verification | Severity |
 |---|---|---|---|---|
 | TEL-PIPE-19 | Choose each backend's protocol and temporality from the facts table, never by symmetry. `http/protobuf` is the portable default. Datadog's metrics intake gets delta (SDK preference or `cumulativetodelta`). Prometheus and Mimir stay cumulative. When Sentry is a target, never store a fact only as a span event or rely on link search. | Datadog's traces intake refuses gRPC and its metrics intake rejects cumulative. Sentry drops span events. Prometheus delta is experimental (TEL-F26, TEL-F40, TEL-F41, TEL-F46, TEL-F47). | See block TEL-PIPE-19 (delta outside a Datadog profile). The per-profile protocol is reviewed against the facts row. | SHOULD |
-| TEL-PIPE-20 | Cite every backend limit, price, default, stability level or gate stage as a `TEL-F` row in `references/facts.md` in the catalog grammar: `refresh_days` 30 for pricing, quotas, Beta features and gate stages, 90 for limits, 180 for endpoint shapes; `source_date` a full date or `none`; an `expect` regex. Never copy a value into a rule or skill body. | These values moved within months during the research: batching, renames, gate stages, the GitLab Beta, Buildkite plans. The checker rejects other intervals and month-only dates. | See block TEL-PIPE-20: the facts checker prints nothing. It gates only where `skills/channel-publishing/checks/facts_check.py` is installed; elsewhere it prints `TEL-PIPE-20: facts_check.py not installed`. | MUST |
+| TEL-PIPE-20 | Cite every backend limit, price, default, stability level or gate stage as a `TEL-F` row in `references/facts.md` in the catalog grammar: `refresh_days` 30 for pricing, quotas, Beta features and gate stages, 90 for limits, 180 for endpoint shapes; `source_date` a full date or `none`; an `expect` regex. Never copy a value into a rule or skill body. | These values moved within months during the research: batching, renames, gate stages, the GitLab Beta, Buildkite plans. The checker rejects other intervals and month-only dates. | An authoring-time rule for this catalog's own `references/facts.md`, not for an adopter repository. See block TEL-PIPE-20: the facts checker prints nothing. It runs only where `skills/channel-publishing/checks/facts_check.py` exists (this catalog's source repository); elsewhere it prints nothing and the row is not enforced. | SHOULD |
 
 ### Check blocks
 
@@ -110,13 +110,13 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glo
   | xargs -0 -r grep -H -n -E -e '^[[:space:]]+(-[[:space:]]+)?(otlphttp|spanmetrics|deltatocumulative|basicauth)(/[A-Za-z0-9_-]+)?:?[[:space:]]*$' -e '(receivers|processors|exporters|connectors|extensions):[[:space:]]*[[][^]]*(otlphttp|spanmetrics|deltatocumulative|basicauth)' -e 'authenticator:[[:space:]]*basicauth' --
 # TEL-PIPE-03: files with pipelines and no memory_limiter first entry
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
-  | HAS='^[[:space:]]+pipelines:' LACKS='processors[:][[:space:]]*[[][[:space:]]*memory_limiter|^[[:space:]]+-[[:space:]]+memory_limiter[[:space:]]*$' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
+  | HAS='^[[:space:]]+pipelines:' ALSO='^(receivers|exporters|connectors):' LACKS='processors[:][[:space:]]*[[][[:space:]]*memory_limiter|^[[:space:]]+-[[:space:]]+memory_limiter[[:space:]]*$' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-PIPE-03: flow lists whose first entry is not memory_limiter
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
   | xargs -0 -r grep -H -n -E -e 'processors[:][[:space:]]*[[]' -- | grep -v -E -e 'processors[:][[:space:]]*[[][[:space:]]*memory_limiter'
 # TEL-PIPE-03: block lists whose first entry is not memory_limiter
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
-  | xargs -0 -r awk -- 'FNR == 1 { p = 0 } p && $0 !~ /memory_limiter/ { print FILENAME ":" FNR ": " $0 } { p = ($0 ~ /^[[:space:]]+processors[:][[:space:]]*$/) }'
+  | xargs -0 -r awk -- 'FNR == 1 { p = 0 } p && $0 !~ /memory_limiter/ && $0 !~ /^[[:space:]]+-[[:space:]]+[A-Za-z_0-9-]+(\/[A-Za-z_0-9-]+)?:/ { print FILENAME ":" FNR ": " $0 } { p = ($0 ~ /^[[:space:]]+processors[:][[:space:]]*$/) }'
 # TEL-PIPE-04: a file with more sending_queue blocks than file_storage references
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
   | xargs -0 -r awk -- 'FNR == 1 { if (f != "" && q > s) print f; f = FILENAME; q = s = 0 } /sending_queue:/ { q++ } /storage:[[:space:]]*file_storage/ { s++ } END { if (f != "" && q > s) print f }'
@@ -125,7 +125,7 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glo
   | xargs -0 -r awk -- 'FNR == 1 { if (f != "" && (z < q || n < q)) print f; f = FILENAME; q = z = n = 0 } /sending_queue:/ { q++ } /^[[:space:]]+sizer:/ { z++ } /^[[:space:]]+queue_size:/ { n++ } END { if (f != "" && (z < q || n < q)) print f }'
 # TEL-PIPE-06: a batch processor definition, block-list use or flow-list use
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
-  | xargs -0 -r grep -H -n -E -e '^[[:space:]]{1,3}batch(/[A-Za-z0-9_-]+)?:' -e '^[[:space:]]+-[[:space:]]+batch(/[A-Za-z0-9_-]+)?[[:space:]]*$' -e 'processors[:][[:space:]]*[[]([^]]*[[:space:],])?batch(/[A-Za-z0-9_-]+)?[[:space:]]*[],]' --
+  | xargs -0 -r grep -H -n -E -e '^[[:space:]]{1,3}batch(/[A-Za-z0-9_-]+)?:[[:space:]]*([{][}])?[[:space:]]*(#.*)?$' -e '^[[:space:]]+-[[:space:]]+batch(/[A-Za-z0-9_-]+)?[[:space:]]*$' -e 'processors[:][[:space:]]*[[]([^]]*[[:space:],])?batch(/[A-Za-z0-9_-]+)?[[:space:]]*[],]' --
 # TEL-PIPE-07: a redaction processor without allow_all_keys false, silent summary, service.name or the resource keep-list
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
   | HAS='^[[:space:]]+redaction(/[A-Za-z0-9_-]+)?:[[:space:]]*$' LACKS='allow_all_keys:[[:space:]]*false' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
@@ -138,20 +138,26 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glo
 # TEL-PIPE-07: an OTTL regex with a single backslash before the dot
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.md' ':(glob)**/*.mdx' \
   | xargs -0 -r grep -H -n -E -e 'keep_matching_keys[(].*[^\\][\\][.]' --
-# TEL-PIPE-08: an exporting config that no canary file namesgit ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*canary*' \
+# TEL-PIPE-08: an exporting config that no canary file names
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*canary*' \
   | xargs -0 -r awk -- 'FILENAME ~ /canary/ { c = c "\n" $0; next } /^[[:space:]]+(otlp_http|otlphttp|otlp_grpc)(\/[A-Za-z0-9_-]+)?:[[:space:]]*$/ { cfg[FILENAME] = 1 } END { for (f in cfg) { n = split(f, p, "/"); if (index(c, p[n]) == 0) print f } }'
 # TEL-PIPE-09: OTLP bound on all interfaces with no auth line, then with no tls line (this skill's own text is excluded)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.alloy' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/telemetry-quality-reference/**' \
   | HAS='(0[.]0[.]0[.]0|[[]::[]]|endpoint:[[:space:]]*"?):?(4317|4318)' LACKS='^[[:space:]]+auth[[:space:]]*[:={]' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.alloy' ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob)**/telemetry-quality-reference/**' \
   | HAS='(0[.]0[.]0[.]0|[[]::[]]|endpoint:[[:space:]]*"?):?(4317|4318)' LACKS='^[[:space:]]+tls[[:space:]]*[:{]' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
-# TEL-PIPE-09: an inline token value
+# TEL-PIPE-09: an inline token value inside a bearertokenauth section
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.alloy' ':(glob)**/*.toml' ':(glob)**/*.env' \
-  | xargs -0 -r grep -H -n -E -e '^[[:space:]]+tokens?[[:space:]]*[:=][[:space:]]*"?[A-Za-z0-9_-]{16,}"?[[:space:]]*$' --
+  | xargs -0 -r awk -- 'FNR == 1 { b = 0 } /bearertokenauth/ { b = 1 } b && /^[[:space:]]+tokens?[[:space:]]*[:=][[:space:]]*"?[A-Za-z0-9_-]{16,}"?[[:space:]]*$/ { print FILENAME ":" FNR ": " $0 }'
 # TEL-PIPE-10: files that route on request metadata and also use a persistent queue (a review list)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
   | HAS='include_metadata:[[:space:]]*true|metadata_keys' ALSO='storage:[[:space:]]*file_storage' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
-# TEL-PIPE-11: a _total suffix on an otelcol_ series name
+# TEL-PIPE-11: a Collector that reports through its own pipeline (a periodic reader), then a pull reader with no loopback host
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
+  | HAS='^[[:space:]]+-[[:space:]]+periodic:' ALSO='^[[:space:]]*readers:' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
+  | HAS='^[[:space:]]+-[[:space:]]+pull:' ALSO='^[[:space:]]*readers:' LACKS='host:[[:space:]]*"?(127[.]0[.]0[.]1|localhost|[[]::1[]]|10[.]|192[.]168[.]|172[.](1[6-9]|2[0-9]|3[01])[.])' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
+# TEL-PIPE-11: a _total suffix on an otelcol_ series name (a review list: correct on an OTLP-to-Prometheus path, wrong on the pull endpoint)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.json' ':(glob)**/*.rules' ':(glob)**/*.md' ':(glob)**/*.mdx' \
   | xargs -0 -r grep -H -n -E -e 'otelcol_[a-z_]+_total' --
 # TEL-PIPE-12: a connector file with no identity drop, then a span_metrics file with no key attributes
@@ -186,7 +192,6 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.env' ':(glo
   | HAS='OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE[=:][[:space:]]*"?delta' LACKS='[Dd][Aa][Tt][Aa][Dd][Oo][Gg]' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-PIPE-20: the facts grammar and refresh dates
 F=skills/channel-publishing/checks/facts_check.py
-test -f "$F" || echo 'TEL-PIPE-20: facts_check.py not installed'
 test ! -f "$F" || python3 -I "$F" "$CHECKS"/../references/facts.md
 ```
 

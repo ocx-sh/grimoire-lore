@@ -30,9 +30,8 @@ file name. These globs bind it:
 The `otel` globs are left-bounded on purpose. A substring `*otel*` matches
 `hotel`, `motel` and `notelist`. Measured 2026-12-04 over three repositories
 that carry `otel` in paths, the left-bounded forms kept all 35 of 35 substring
-hits. Zero paths on the workstation's source tree contain `hotel`, `motel` or
-`notel`, so the false-positive rate on a travel or booking codebase is argued
-from the words and not measured.
+hits. The false-positive rate on a travel or booking codebase is argued from the
+words and not measured.
 
 Measured 2026-12-04 on two codebases that emit telemetry, files that import an
 SDK or read `OTEL_*`, `TRACEPARENT` or `DO_NOT_TRACK` were 31 and 18. A path
@@ -89,5 +88,5 @@ Windows, macOS and PowerShell 5.1 behaviour is recorded as not measured.
 
 ## Siblings
 
-`telemetry-instrument`, `telemetry-correlate` and `telemetry-review` cite these
+`telemetry-instrument`, `telemetry-correlate`, `telemetry-analyze` and `telemetry-review` cite these
 row IDs and never restate them. Bundled as `telemetry-essentials`.

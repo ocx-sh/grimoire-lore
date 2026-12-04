@@ -5,7 +5,7 @@ summary: The nine metric tables (CLI, CI pipeline, build tool, batch job, long-r
 
 # Metric Sets per Use Case
 
-Owns the shipped decision of which metrics each kind of process defines, so a metric is chosen from a written row and never from habit. The rules that bind these rows are TEL-MET-01 to TEL-MET-10 (`metrics.md`), TEL-SIG-02 to TEL-SIG-04 (`signals.md`) and TEL-ATTR-04 and TEL-ATTR-08 (`vocabulary.md`). A new metric starts by copying the nearest row here, and a row that does not exist yet is written before the instrument (TEL-MET-01).
+Owns the shipped decision of which metrics each kind of process defines, so a metric is chosen from a written row and never from habit. The rules that bind these rows are TEL-MET-01 to TEL-MET-10 (`metrics.md`), TEL-SIG-02 to TEL-SIG-04 (`signals.md`) and TEL-ATTR-04 and TEL-ATTR-08 (`vocabulary.md`). The DSK, LIB and TST tables are a reference set that no run has exercised (UNVERIFIED, 2026-12-04). A new metric starts by copying the nearest row here, and a row that does not exist yet is written before the instrument (TEL-MET-01).
 
 Contents: [Dates and Versions](#dates-and-versions) · [Index](#index-use-case-to-table-to-dashboard) ·
 [Definitions](#definitions) · [CLI](#cli) · [CI Pipeline](#ci-pipeline) · [Build Tool](#build-tool) ·
@@ -39,9 +39,9 @@ A use case with no shipped dashboard says why. Dashboards live in `telemetry-das
 | Batch job | BAT-1 to BAT-6 | `batch` |
 | Long-running service | SVC-1 to SVC-8 | `service-red` |
 | AI agent | AGT-1 to AGT-9 | `agent` |
-| Library | LIB-1 to LIB-3 | none shipped: the host application owns the view of a library's metrics |
-| Desktop app and editor extension | DSK-1 to DSK-5 | none shipped: the questions match CLI usage plus the host switch, so reuse `cli-usage` |
-| Test run | TST-1 to TST-4 | none shipped: read test runs through `ci-pipeline` and recipe Q05 (`telemetry-dashboards-reference/queries.md`) |
+| Library | LIB-1 to LIB-3 | none shipped: the host application owns the view of a library's metrics (LIB rows unrun, 2026-12-04) |
+| Desktop app and editor extension | DSK-1 to DSK-5 | no dashboard: not designed (DSK-1 to DSK-5 are an unrun reference set, 2026-12-04); `cli-usage` does not answer startup, crash-free sessions or jank |
+| Test run | TST-1 to TST-4 | none shipped: read test runs through `ci-pipeline` and recipe Q05 (`telemetry-dashboards-reference/queries.md`); TST rows are reasoned only, unrun (UNVERIFIED, 2026-12-04) |
 
 ## Definitions
 
@@ -99,7 +99,7 @@ Bazel fields come from the Build Event Protocol (see Dates and Versions); the ma
 
 ## Batch Job
 
-A batch job keeps an in-process meter (the TEL-SIG-02 exception), delta temporality, exported in the exit flush (TEL-RUN-08).
+A batch job keeps an in-process meter (on the TEL-SIG-02 list), delta temporality, exported in the exit flush (TEL-RUN-08).
 
 | ID | Question | Metric | Instrument | Unit | Dimensions (value count) | Temporality | Buckets | Derived ratio = numerator / denominator | Source | New/derived |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -147,12 +147,12 @@ Usage-telemetry rules apply (TEL-USE, TEL-PRIV). The installation id is never a 
 
 ## AI Agent
 
-All `gen_ai.*` names are GenAI v0.1.0 (Development); the pin is TEL-AGENT-01 and TEL-MET-09 governs the names.
+All `gen_ai.*` names are GenAI v0.1.0 (Development); the pin is TEL-AGENT-01 and TEL-MET-09 governs the names. A task-scoped agent run keeps no meter: its metrics derive in the Collector from agent spans (TEL-SIG-02). Only an agent server keeps an in-process meter.
 
 | ID | Question | Metric | Instrument | Unit | Dimensions (value count) | Temporality | Buckets | Derived ratio = numerator / denominator | Source | New/derived |
 |---|---|---|---|---|---|---|---|---|---|---|
 | AGT-1 | Which agents drive my CLI? | no metric: the caller tag on the CLI record (TEL-USE-10; a multi-agent match collapses to `multiple`) | n/a | n/a | closed set (at most 7) | n/a | n/a | agent share = agent commands / commands | command record | derived |
-| AGT-2 | How long does an agent invocation take? | `gen_ai.invoke_agent.duration` (in-process) or `gen_ai.client.invoke_agent.duration` (remote) | Histogram | `s` | `gen_ai.operation.name` (2), `gen_ai.agent.name` (at most 10), `error.type` (at most 5) = 100 | delta per task, cum for a server | `B_long` | error ratio = count{`error.type`} / count | agent spans or SDK | new |
+| AGT-2 | How long does an agent invocation take? | `gen_ai.invoke_agent.duration` (in-process) or `gen_ai.client.invoke_agent.duration` (remote) | Histogram | `s` | `gen_ai.operation.name` (2), `gen_ai.agent.name` (at most 10), `error.type` (at most 5) = 100 | derived for a task-scoped run, cum for a server | `B_long` | error ratio = count{`error.type`} / count | agent spans or SDK | new |
 | AGT-3 | How much model and tool work per invocation? | `gen_ai.invoke_agent.inference_calls`, `.tool_calls` | Histogram | `{inference_call}`, `{tool_call}` | `gen_ai.agent.name` (at most 10) | as AGT-2 | 1, 2, 5, 10, 20, 50, 100, 200 (program choice) | none | agent SDK | new |
 | AGT-4 | Which tool is slow or failing? | `gen_ai.execute_tool.duration` | Histogram | `s` | `gen_ai.tool.name` (at most 20, only if bounded), `error.type` (at most 5) = 100 | as AGT-2 | `B_fast` | tool error ratio = count{`error.type`} / count | tool spans | derived |
 | AGT-5 | How slow is the model? | `gen_ai.client.inference.duration`, `.time_to_first_chunk` | Histogram | `s` | `gen_ai.operation.name` (at most 2), `gen_ai.provider.name` (at most 2), `gen_ai.request.model` (at most 5), `error.type` (at most 5) = 100 | as AGT-2 | `B_fast` | none | model-call spans | derived |
@@ -176,7 +176,7 @@ Per TEL-SIG-02 a test run keeps no in-process meter: metrics are derived from pe
 
 1. **Applying RED to a CLI.** A request-rate panel for a process that lives 300 ms. The CLI table is a per-invocation record with derived histograms (CLI-1, TEL-MET-01).
 2. **An attempt, run id or caller label on a metric.** It looks useful for debugging and multiplies series without bound. Use the record store (TEL-SIG-03, TEL-CI-09, TEL-MET-08).
-3. **Delta from a process that is not allowed a meter.** CLIs, CI steps and test runs derive in the Collector (TEL-SIG-02); only batch jobs, services, desktop and agent runs keep a meter (TEL-MET-03).
+3. **Delta from a process that is not allowed a meter.** CLIs, CI steps and test runs derive in the Collector (TEL-SIG-02); only batch jobs, services, the desktop main process and agent servers keep a meter (TEL-SIG-02, TEL-MET-03).
 4. **HTTP buckets on a CI duration, or a boundary missing from an SLO threshold** (TEL-MET-04, TEL-MET-05).
 5. **Build-wide cache ratio from one counter**, or a cache result with two values when the executor reports `uncacheable` (BLD-3).
 6. **Inventing GenAI cost and turn metric names.** Cost and turn latency are query-time derivations (AGT-8, AGT-9, TEL-MET-09).

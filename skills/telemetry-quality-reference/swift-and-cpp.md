@@ -5,7 +5,7 @@ summary: The TEL-SW and TEL-CPP rows, owning the Swift package choice, bootstrap
 
 # Telemetry in Swift and C++
 
-Owns what is specific to the OpenTelemetry packages of Swift and C++: which package to pick, the exact exit sequence, the extract and inject code, linkage and fork hazards. No Swift or C++ code existed in the surveyed codebases when this was written, so every row binds new code. Cross-language rules stay with their owners: the exit deadline (TEL-RUN-01, -03), the kill switch (TEL-USE-06, TEL-CFG-04), precedence (TEL-CFG-07), carrier and trust (TEL-CORR), the CI sampling flag (TEL-CI-08). Swift logging and bootstrap rows stay in `swift-quality` (SW-CLI-15, SW-API-07). Tracing a CMake build is TEL-CMK.
+Owns what is specific to the OpenTelemetry packages of Swift and C++: which package to pick, the exact exit sequence, the extract and inject code, linkage and fork hazards. No Swift or C++ code existed in the surveyed codebases when this was written, so every row binds new code. Cross-language rules stay with their owners: the exit deadline (TEL-RUN-01, -03), the upload transport (TLS floor, no redirect: TEL-RUN-17), the kill switch (TEL-USE-06, TEL-CFG-04), precedence (TEL-CFG-07), carrier and trust (TEL-CORR), the CI sampling flag (TEL-CI-08). Swift logging and bootstrap rows stay in `swift-quality` (SW-CLI-15, SW-API-07). Tracing a CMake build is TEL-CMK.
 
 Contents: [Dates and Versions](#dates-and-versions) · [Source Lists](#source-lists) · [Swift](#swift) · [C++](#c) · [What Agents Get Wrong Here](#what-agents-get-wrong-here)
 
@@ -48,22 +48,22 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.swift' \
   | HAS='^import OpenTelemetry(Sdk|Api)' ALSO='^import OTel *$' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-SW-01: the retired core package (read: a hit is a violation where opentelemetry-swift is 3.x)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/Package.swift' ':(glob)**/Package.resolved' \
-  | xargs -0 -r grep -H -n 'opentelemetry-swift-core' --
+  | xargs -0 -r grep -s -H -n 'opentelemetry-swift-core' --
 # TEL-SW-02: a file that bootstraps and never runs or shuts down the service prints its name
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.swift' \
   | HAS='OTel\.bootstrap' LACKS='triggerGracefulShutdown|ServiceGroup' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-SW-03: a unit suffix on an OTEL duration prints nothing (quoted-key JSON form included)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.sh' ':(glob)**/*.env' ':(glob)**/*.json' \
-  | xargs -0 -r grep -H -n -E 'OTEL_[A-Z_]*(TIMEOUT|DELAY|INTERVAL)[^[:alnum:]]{1,5}[0-9]+[a-z]+' --
+  | xargs -0 -r grep -s -H -n -E 'OTEL_[A-Z_]*(TIMEOUT|DELAY|INTERVAL)[^[:alnum:]]{1,5}[0-9]+[a-z]+' --
 # TEL-SW-04: bootstrap sites, executable target entry files only (review list)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.swift' \
-  | xargs -0 -r grep -H -n -E '(LoggingSystem|MetricsSystem|InstrumentationSystem|OTel)\.bootstrap' --
+  | xargs -0 -r grep -s -H -n -E '(LoggingSystem|MetricsSystem|InstrumentationSystem|OTel)\.bootstrap' --
 # TEL-SW-04: the live-environment form in a CLI that bootstraps LoggingSystem prints nothing
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.swift' \
-  | xargs -0 -r grep -H -n -E 'OTel\.bootstrap\((configuration: *[A-Za-z_.]+)? *\)' --
+  | xargs -0 -r grep -s -H -n -E 'OTel\.bootstrap\((configuration: *[A-Za-z_.]+)? *\)' --
 # TEL-SW-06: setenv, putenv or a lowercase environment key prints nothing
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.swift' \
-  | xargs -0 -r grep -H -n -E '(setenv|putenv)\(|env\["traceparent"\]' --
+  | xargs -0 -r grep -s -H -n -E '(setenv|putenv)\(|env\["traceparent"\]' --
 ```
 
 | ID | Rule | Rationale | Verification | Severity |
@@ -103,32 +103,32 @@ try await ServiceContext.withValue(ctx) { try await withSpan("run") { _ in
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.cc' ':(glob)**/*.cpp' ':(glob)**/*.cxx' ':(glob)**/*.h' ':(glob)**/*.hpp' \
   | HAS='(->|\.)(Shutdown|ForceFlush)\(\)' ALSO='opentelemetry/' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-CPP-01: a hard exit in a traced tool prints nothing
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.cc' ':(glob)**/*.cpp' ':(glob)**/*.cxx' \
-  | xargs -0 -r grep -H -n -E '(_Exit|quick_exit)\(' --
-# TEL-CPP-02: the API-level provider setter prints nothing (a namespace alias is a false positive: review)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.cc' ':(glob)**/*.cpp' ':(glob)**/*.cxx' ':(glob)**/*.h' ':(glob)**/*.hpp' \
-  | xargs -0 -r grep -H -n -E 'Provider::Set(Tracer|Meter|Logger)Provider' -- | grep -v -E 'sdk::(trace|metrics|logs)::Provider'
+  | xargs -0 -r grep -s -H -n -E '(_Exit|quick_exit)\(' --
+# TEL-CPP-02: the API-level provider setter prints nothing (an alias of `opentelemetry::sdk::*`, for example `namespace metric_sdk = opentelemetry::sdk::metrics`, is a false positive; an alias of `opentelemetry::metrics` is a hit)
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.cc' ':(glob)**/*.cpp' ':(glob)**/*.cxx' ':(glob)**/*.h' ':(glob)**/*.hpp' \
+  | xargs -0 -r grep -s -H -n -E 'Provider::Set(Tracer|Meter|Logger)Provider' -- | grep -v -E 'sdk::(trace|metrics|logs)::Provider'
 # TEL-CPP-03: each call passes a sampler (review list)
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.cc' ':(glob)**/*.cpp' ':(glob)**/*.cxx' \
-  | xargs -0 -r grep -H -n -E 'TracerProviderFactory::Create\(' --
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.cc' ':(glob)**/*.cpp' ':(glob)**/*.cxx' ':(glob)**/*.h' ':(glob)**/*.hpp' \
+  | xargs -0 -r grep -s -H -n -E 'TracerProviderFactory::Create\(' --
 # TEL-CPP-04: a version at or below 1.26 prints nothing; any conanfile hit is a review item
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*conanfile*' ':(glob)**/MODULE.bazel' ':(glob)**/vcpkg.json' \
-  | xargs -0 -r grep -H -n -E 'opentelemetry-cpp' -- | grep -E '(/|version[^0-9]*)1\.(1?[0-9]|2[0-6])\.'
+  | xargs -0 -r grep -s -H -n -E 'opentelemetry-cpp' -- | grep -E '(/|version[^0-9]*)1\.(1?[0-9]|2[0-6])\.'
 # TEL-CPP-05: propagating through setenv or putenv prints nothing
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.cc' ':(glob)**/*.cpp' ':(glob)**/*.cxx' ':(glob)**/*.h' ':(glob)**/*.hpp' \
-  | xargs -0 -r grep -H -n -E '(setenv|putenv|_putenv)\(.*(TRACEPARENT|TRACESTATE|BAGGAGE|traceparent)' --
+  | xargs -0 -r grep -s -H -n -E '(setenv|putenv|_putenv)\(.*(TRACEPARENT|TRACESTATE|BAGGAGE|traceparent)' --
 # TEL-CPP-06: every fork() with five lines of context (review list: each child branch reaches exec before any telemetry call)
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.cc' ':(glob)**/*.cpp' ':(glob)**/*.cxx' \
-  | xargs -0 -r grep -H -n -A5 -E '(^|[^_[:alnum:]])fork\(\)' --
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.cc' ':(glob)**/*.cpp' ':(glob)**/*.cxx' ':(glob)**/*.h' ':(glob)**/*.hpp' \
+  | xargs -0 -r grep -s -H -n -A5 -E '(^|[^_[:alnum:]])fork\(\)' --
 # TEL-CPP-07: SDK targets linked from non-executable targets (review list)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/CMakeLists.txt' ':(glob)**/*.cmake' \
-  | xargs -0 -r grep -H -n -E 'opentelemetry-cpp::(trace|metrics|logs|otlp|sdk|ext)|opentelemetry_(trace|exporter)' --
+  | xargs -0 -r grep -s -H -n -E 'opentelemetry-cpp::(trace|metrics|logs|otlp|sdk|ext)|opentelemetry_(trace|exporter)' --
 # TEL-CPP-07: provider setup outside the application's setup files (review list)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.cc' ':(glob)**/*.cpp' ':(glob)**/*.h' ':(glob)**/*.hpp' \
-  | xargs -0 -r grep -l -E 'SetTracerProvider|TracerProviderFactory' --
+  | xargs -0 -r grep -s -l -E 'SetTracerProvider|TracerProviderFactory' --
 # TEL-CPP-08: bare WITH_ option names print nothing
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/CMakeLists.txt' ':(glob)**/*.cmake' ':(glob)**/CMakePresets.json' ':(glob)**/*.yml' ':(glob)**/*.yaml' \
-  | xargs -0 -r grep -H -n -E -e '-DWITH_(OTLP|ABI|STL)' -e '"WITH_(OTLP|ABI|STL)' --
+  | xargs -0 -r grep -s -H -n -E -e '-DWITH_(OTLP|ABI|STL)' -e '"WITH_(OTLP|ABI|STL)' --
 ```
 
 | ID | Rule | Rationale | Verification | Severity |

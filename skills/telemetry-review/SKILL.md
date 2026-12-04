@@ -34,9 +34,18 @@ its scope, and name what it did not cover.
 
 ## Before you start
 
-- `QREF` is `.claude/skills/telemetry-quality-reference`, `DREF` is
-  `.claude/skills/telemetry-dashboards-reference` (`~/.claude/skills/` when installed globally).
-  `CHECKS` is `QREF/checks`. A missing rule or skill means the set is not installed: say
+- Find the two reference skills in this order: `.claude/skills/<name>` in the repository,
+  `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/<name>` when installed globally, then `skills/<name>` in a source checkout of
+  the rule set. Export the result; the commands below read these variables, and an unset one makes
+  a command fail:
+
+  ```sh
+  export QREF=.claude/skills/telemetry-quality-reference DREF=.claude/skills/telemetry-dashboards-reference
+  export CHECKS="$QREF"/checks
+  ```
+
+  Depth files are `QREF/<file>.md` (for example `QREF/consent.md`), not under `references/`. When
+  none of the three places holds the skill, the set is not installed: say
   `grim add ghcr.io/ocx-sh/lore/telemetry-quality` (and `telemetry-dashboards` for dashboard
   files) and stop.
 - Tools: `python3` 3.11 or newer (standard library only), POSIX `sh`, `bash`. `promtool`,
@@ -53,10 +62,14 @@ touched families.
 
 - Named paths or a pull request: use them as given.
 - Nothing named: the branch diff.
+- Nothing named and the diff is empty (a clean clone on the trunk): list the files the
+  `telemetry-quality` rule loads on and review those, or ask which paths to review. Stop with
+  `nothing in scope` when neither gives a file.
 
 ```sh
 git diff --name-only --diff-filter=d --merge-base origin/HEAD
 git diff --numstat --merge-base origin/HEAD | awk '{n+=$1+$2} END{print n+0}'
+git ls-files -z -- ':(glob)**/*[Tt]elemetry*' ':(glob)**/*[Oo][Tt][Ee][Ll]*' ':(glob)**/*[Oo][Tt][Ll][Pp]*' ':(glob)**/*[Oo]bservability*' ':(glob).github/workflows/*' | tr '\0' '\n'   # the empty-diff fallback
 ```
 
 Drop agent config (`CLAUDE.md`, `AGENTS.md`, `SKILL.md`, `.claude/`), vendored copies and
@@ -67,7 +80,7 @@ scope.
 
 ## 2. Load the rules
 
-The 21 Non-Negotiables below are a copy of `rules/telemetry-quality.md`; when the installed rule
+The 20 Non-Negotiables below are a copy of `rules/telemetry-quality.md`; when the installed rule
 differs, the installed rule wins. When dashboard, alert or query files are in scope, also load
 the dashboard list below, copied from `rules/telemetry-dashboards.md`. Then read only the depth
 files the rule's routing table names for the touched files, plus the language file for each
@@ -82,15 +95,42 @@ Gate on output, never on the exit code alone. A zero counts only because the sel
 script printing on a planted violation; run the self-test first when you have not seen the script
 red. A stderr line ending `unset` means the scan did not run: file it under `did not run:`.
 
+Set the scope variables of `telemetry-lint.sh` first (table: `QREF/verification.md`, Setup):
+`LIB_PATHS`, `CLI_PATHS`, `REGISTRY_PATHS`, `PREFIX` (an ERE, single-quoted), `APPS` and
+`TEL_DOCS`. They default to a Rust layout (`crates/*`, `com.example`); on another layout the
+default run reads almost nothing and looks clean. A project with no reverse-domain prefix sets
+`PREFIX` to the nearest name it ships and lists that under `did not run:` as a limit on
+`TEL-ATTR-04`. Before you trust a zero, plant a positive control: copy one line from
+`QREF/checks/fixtures/lint/bad` into a scratch file under a scoped path, confirm the scan prints
+it, then remove the file. A scan silent on the plant did not read the target tree.
+
 ```sh
 sh "$CHECKS"/telemetry-lint.sh                    # TEL-ATTR, TEL-SIG, TEL-TIME
-bash "$CHECKS"/use-cases-lint.sh                  # TEL-SVC, TEL-LIB, TEL-DESK, TEL-AGENT, TEL-TEST; set the scope variables it names
+bash "$CHECKS"/use-cases-lint.sh v_test_01 v_test_02   # name the checks for the use case, table below
 python3 -I "$DREF"/checks/dashboard_lint.py "$DASH_DIR"    # TEL-DASH-02 to 04, dashboards in scope only
 python3 -I "$DREF"/checks/burn_lint.py "$RULES_DIR"        # TEL-DASH-08, 09, 11, alert rules in scope only
 ```
 
-Also run each language file's verification blocks for the language touched, and `pipeline.md`'s
-blocks for a Collector config. A script whose input is absent goes under `did not run:`.
+`DASH_DIR` is the directory of rendered dashboard JSON in scope (files with a top-level `panels`),
+`RULES_DIR` the Prometheus rule files (YAML with `groups:`); take both from the scoped file list.
+Run `use-cases-lint.sh` with check names, never bare: unscoped it runs every desktop, agent and
+library check on a tree that is none of those and prints false positives. Pick by use case:
+
+| Use case | Checks and scope variables |
+|---|---|
+| CLI | none from this script; `telemetry-lint.sh` is its static step. Add `v_test_01 v_test_02` with `TOOL_RE` set when the repository ships a test-run exporter |
+| Service | `v_svc_01` to `v_svc_10`; `v_svc_07_lead` needs `SVC_SRC` |
+| Library | `v_lib_01` to `v_lib_06` with `LIB_SRC` set to the library's directories |
+| Desktop app or extension | `v_desk_01` to `v_desk_06`; `v_desk_04` needs `RENDERER_SRC`, `v_desk_05` needs `APP_STATE_DIR` |
+| AI agent | `v_agent_01` to `v_agent_07_lead`; `AGENT_TURN_SRC` for the turn-link check |
+
+A check whose variable is unset prints `X unset` on stderr and exits 2: that check did not run.
+
+For each language touched, copy each fenced `sh` block of the language file's verification
+section verbatim into a shell with `CHECKS` exported, run from the repository root, and file
+the output per row. Do the same for the blocks of `QREF/pipeline.md` on a Collector config. The
+blocks are not rows of the table above them; never feed table text to the shell. A script
+whose input is absent goes under `did not run:`.
 
 How to file each result:
 
@@ -106,14 +146,24 @@ Done: each script has an exit code and its output under `ran:` or a reason under
 
 When a binary builds from the branch, run the Gate of the `telemetry-quality` rule. Set `BIN`,
 `CMD`, `TOOL_VAR` and `SPAWN_CMD` for the tool; a bulk exporter also sets `N` and `EXPORT_DIR`.
+Build with the project's own toolchain; when it is absent on the host, put every step under
+`did not run:` with that reason and never install one from the network. The commands arm the
+tool: a compliant tool is off by default, so an unarmed run never connects, and the check then
+reports a failed positive control or `VACUOUS`. Never file that output against the tool until the
+arming flag is on the command line.
 
 ```sh
-python3 -I "$CHECKS"/exit_budget.py --budget-ms 500 -- "$BIN" "$CMD"           # TEL-RUN-01 to 03
-python3 -I "$CHECKS"/optout_matrix.py --var "$TOOL_VAR" -- "$BIN" "$CMD"  # TEL-USE, TEL-PRIV-03
-python3 -I "$CHECKS"/canary_payload.py -- "$BIN" "$CMD"                        # TEL-PRIV-07, 09, 11
-python3 -I "$CHECKS"/carrier_continuity.py -- "$BIN" "$SPAWN_CMD"              # TEL-CORR-12, a tool that spawns
-python3 -I "$CHECKS"/count_check.py --expected "$N" "$EXPORT_DIR"              # TEL-RUN-09, a bulk exporter
+python3 -I "$CHECKS"/exit_budget.py --budget-ms 500 --tool-var "$TOOL_VAR" -- "$BIN" "$CMD"   # TEL-RUN-01 to 03
+python3 -I "$CHECKS"/optout_matrix.py --var "$TOOL_VAR" -- "$BIN" "$CMD"                         # TEL-USE, TEL-PRIV-03
+python3 -I "$CHECKS"/canary_payload.py --arm "$TOOL_VAR=1" -- "$BIN" "$CMD"                      # TEL-PRIV-07, 09, 11
+python3 -I "$CHECKS"/carrier_continuity.py --env "$TOOL_VAR=1" -- "$BIN" "$SPAWN_CMD"            # TEL-CORR-12, a tool that spawns
+python3 -I "$CHECKS"/count_check.py --expected "$N" "$EXPORT_DIR"                                # TEL-RUN-09, a bulk exporter
 ```
+
+These sinks speak OTLP. A tool with its own endpoint and wire format (for example a detached
+child that posts protobuf to a tool-specific URL) runs them only when it has an endpoint override
+variable to point at the sink; pass it with the arming flags. Without one, list the steps under
+`did not run:` with that reason and cover the payload by the code read.
 
 A binary that does not build, a tool that spawns nothing and a tool with no bulk export put the
 matching step under `did not run:` with that reason. A failing run is a finding with the output
@@ -144,8 +194,12 @@ Done: each dimension in scope has findings or `clean`.
 
 ## 6. The consent and privacy checklist
 
-Each item is yes or no. A "no" is a finding and names the rule to fix. Items cite rule IDs from
-the `telemetry-quality` set.
+Each item is yes, no or `not decided`. A "no" is a finding and names the rule to fix. Items 1, 2,
+5 and 6 need a run; when the binary did not build, answer `not decided (did not run)` and list the
+step under `did not run:`. Items 12 to 14 read the telemetry page. A tool with no page, or one
+whose documentation sits only in help text, answers "no" at the severity of the `TEL-GOV-01` item
+it lacks (MUST for items 1 to 6 and 14, SHOULD for 7 to 13) when the tool collects usage data,
+and `not in scope` when it sends nothing. Items cite rule IDs from the `telemetry-quality` set.
 
 1. No byte, no id file and no marker before arming; the positive control row connects (TEL-USE-01).
 2. Any off source beats any on source, `OTEL_<SIGNAL>_EXPORTER=none` included; one matrix row per
@@ -178,14 +232,16 @@ the `telemetry-quality` set.
     (TEL-GOV-01 item 13); the Omnibus is written as a proposal; EDPB 2/2023 is cited as
     Version 2.0, never "draft" (TEL-USE-01, TEL-PRIV-16).
 
-Done: every item has yes, a finding or `not in scope`.
+Done: every item has yes, a finding, `not decided (did not run)` or `not in scope`.
 
 ## 7. Try to refute each finding
 
 Before you report, try to show the code is safe. This is where false positives die.
 
 1. Quote check: `grep -qF -- "QUOTE" FILE` succeeds, or the finding is invented.
-2. Rule check: the cited ID exists in the installed rule set and its severity is the row's.
+2. Rule check: the cited ID exists in the installed rule set and its severity is the row's. Look
+   it up: `grep -h "^| TEL-USE-05 " "$QREF"/*.md "$DREF"/*.md` prints the row; its last column
+   is the severity.
 3. One defect, one finding: deduplicate by `file:line` and quote.
 4. Hedged wording ("may", "might", "potentially", "could") means the finding is not established:
    move it to Needs owner decision.
@@ -196,7 +252,9 @@ Before you report, try to show the code is safe. This is where false positives d
 
 ## 8. Report
 
-One document. Order Findings by severity, then by file.
+One document, written to `telemetry-review-report.md` in the scratch directory and given to the
+owner in chat as the same text; the claim scan below reads that file. Order Findings by severity,
+then by file.
 
 ```
 # Telemetry review: TARGET
@@ -207,7 +265,7 @@ did not run: carrier_continuity.py (tool spawns no children), Windows (not measu
 ## Findings
 - file: src/telemetry/gate.rs:42
   quote: if env::var("DO_NOT_TRACK").as_deref() == Ok("1")
-  rule: TEL-USE-04
+  rule: TEL-USE-05
   evidence: read
   severity: MUST
   scenario: DO_NOT_TRACK=true is set; the gate does not match, the run is sent
@@ -216,22 +274,26 @@ did not run: carrier_continuity.py (tool spawns no children), Windows (not measu
 ## Needs owner decision
 - topic: consent default
   observed: the gate defaults on when the config file is absent
-  decision: TEL-USE-02 needs the owner's recorded decision
-  blocking: yes
+  decision: TEL-USE-02 (SHOULD) needs the owner's recorded decision on the page
+  blocking: no
 
 ## Counts
-2 Findings (1 MUST, 1 SHOULD), 1 Needs owner decision, 5 dimensions clean
+1 Finding (1 MUST), 1 Needs owner decision, 5 dimensions clean
 ```
+
+`blocking: yes` means the decision gates the merge: the row is MUST, or a MUST row cannot be
+graded until the owner answers. `blocking: no` means the owner may answer after the merge.
 
 Per finding: `file:line`, a verbatim `quote` of at most 120 characters, `rule` (a TEL ID),
 `evidence` (`ran` for a script or runtime result, `read` for the code), `severity` inherited from
-the row, a `scenario` with the input and the wrong outcome, and a one-line `fix`. Code-read
+the row (a row that splits severity by item, such as `TEL-GOV-01`, gives the severity of the item
+the finding names), a `scenario` with the input and the wrong outcome, and a one-line `fix`. Code-read
 findings use "the source shows". A `ran` finding names the script and the line of output.
 
 Run the claim scan on your own report before you hand it over; it prints nothing on a pass:
 
 ```sh
-grep -nEi 'is (fully )?(private|compliant|gdpr[- ]compliant|anonymous)|no personal data|privacy[- ]safe|complies with' report.md
+grep -nEi 'is (fully )?(private|compliant|gdpr[- ]compliant|anonymous)|no personal data|privacy[- ]safe|complies with' telemetry-review-report.md
 ```
 
 ## Non-Negotiables (copy)
@@ -259,9 +321,8 @@ loaded. The installed rule wins on any difference.
 | 16 | Mint a random UUID v4 `service.instance.id` per process (the invocation id), never derived from the installation id, host or pid. Prefix project names with a reverse domain you control. Never hard-rename, delete or retype a shipped name: rename in the four steps. | TEL-ATTR-03, TEL-ATTR-04, TEL-ATTR-09 |
 | 17 | Declare one primary signal per tool; without an SDK trace pipeline that is one event record per invocation. Never put an identifier or free value on any metric dimension, including View attributes and `spanmetrics` or `count` dimensions. | TEL-SIG-01, TEL-SIG-03 |
 | 18 | Resolve the parent with the five-step ladder: ignore switch, valid inherited `TRACEPARENT`, valid provider-named context such as `CI_TRACEPARENT`, CI derivation, random root. A derived id never overrides a valid carrier. | TEL-CORR-02 |
-| 19 | Give every exporter that leaves the host a persistent `sending_queue` on a durable volume. Ship a canary test, naming the config it loads, with every config that exports to a shared backend. Metrics derived from short-lived producers drop per-process and per-person identity. The githubreceiver gets the run-id string transform. | TEL-PIPE-04, TEL-PIPE-08, TEL-PIPE-12, TEL-PIPE-16 |
-| 20 | Never put a per-run value into a build cache-key input. A converter resolves its parent from the build's recorded carrier before its own `TRACEPARENT`, reads build events through a per-field allow-list, takes every timestamp from the source record, and classifies cache truth from the executor record as `hit`, `miss` or `uncacheable`. | TEL-BUILD-01, TEL-BUILD-02, TEL-BUILD-04, TEL-BUILD-05, TEL-BUILD-06, TEL-TIME-02 |
-| 21 | GenAI prompt and completion content capture stays off unless explicitly enabled. | TEL-AGENT-03 |
+| 19 | Give every exporter that leaves the host a persistent `sending_queue` on a durable volume. Ship a canary test, naming the config it loads, with every config that exports to a shared backend. | TEL-PIPE-04, TEL-PIPE-08 |
+| 20 | Never put a per-run value into a build cache-key input. | TEL-BUILD-01 |
 
 ## Dashboard Non-Negotiables (copy)
 
@@ -270,16 +331,16 @@ files only. The installed rule wins on any difference.
 
 | # | Rule | ID |
 |---|---|---|
-| 1 | Dashboards are Classic JSON rendered from a committed spec, never hand-edited. | TEL-DASH-01 |
-| 2 | Use a `$ds` datasource variable, never a datasource uid. | TEL-DASH-02 |
-| 3 | Every panel has a unit and a one-question description. | TEL-DASH-03 |
-| 4 | `histogram_quantile` runs over `sum by (le, ...)` only. | TEL-DASH-04 |
-| 5 | A burn-rate alert joins two windows with `and` and has no `for:`. Staleness uses `last_over_time(...[7d])`. | TEL-DASH-08, TEL-DASH-10 |
-| 6 | Run promtool, pint and the seeded negative on every rule file. | TEL-DASH-12 |
-| 7 | Read Collector JSON with an explicit schema and `$.` paths, deduplicate on `(trace_id, span_id)`, and group reruns by the run id of the CI run. | TEL-QRY-02, TEL-QRY-03, TEL-QRY-05, TEL-QRY-06 |
-| 8 | No bare instant selector on short-process metrics; promote resource attributes instead of joining `target_info`. | TEL-QRY-08, TEL-QRY-09 |
-| 9 | Ship a recipe only with its fixture, command, engine version and golden output; the `otlp` extension only under 100 MB. | TEL-QRY-11, TEL-QRY-04 |
-| 10 | A Foundation SDK is used only pinned. | TEL-DASH-07 |
+| 1 | Ship dashboards as Classic JSON rendered from a committed data spec. Never hand-edit the JSON, and never author in Jsonnet or grafonnet. | TEL-DASH-01 |
+| 2 | Make the data source a `$ds` variable. Never write a data source uid or leave an exported `DS_` input. | TEL-DASH-02 |
+| 3 | Give every panel a unit (`percentunit` for a ratio) and a description that is the one question it answers. | TEL-DASH-03 |
+| 4 | Take quantiles only as `histogram_quantile(q, sum by (le, ...) (rate(...)))`. Never average or sum quantiles. | TEL-DASH-04 |
+| 5 | A burn-rate alert joins a long and a short window with `and` and sets no `for:`. | TEL-DASH-08 |
+| 6 | Read last-success staleness through `last_over_time(...[7d])`, never on the raw gauge. | TEL-DASH-10 |
+| 7 | Pass promtool and pint with the policy config, and prove pint on the seeded negative, which must fail. | TEL-DASH-12 |
+| 8 | Read Collector JSON with an explicit schema and `$.` paths. Dedup spans on `(trace_id, span_id)` and group reruns by run id. | TEL-QRY-02, TEL-QRY-03, TEL-QRY-05, TEL-QRY-06 |
+| 9 | Never use a bare instant selector on a metric from a short-lived process. Promote `service.version` and the environment instead of joining `target_info`. | TEL-QRY-08, TEL-QRY-09 |
+| 10 | Ship a recipe only with its fixture, command, engine version and golden output. Use the DuckDB `otlp` extension only on files under 100 MB. Use a Foundation SDK only pinned. | TEL-QRY-11, TEL-QRY-04, TEL-DASH-07 |
 
 ## What agents get wrong here
 
@@ -318,7 +379,8 @@ carries; look for each by ID, and cite the row, not this list.
   dropped `le`, an alert with no volume guard, a recipe with no golden (TEL-DASH-01, 03, 04, 08,
   TEL-QRY-11).
 - **The review itself**: reporting a lint that scanned nothing as clean, and a runtime check as
-  run when the binary did not build (TEL-ATTR-06).
+  run when the binary did not build (`QREF/verification.md`: positive control; a Weaver run on
+  zero input is the same defect, TEL-ATTR-06).
 
 ## Dates and versions
 

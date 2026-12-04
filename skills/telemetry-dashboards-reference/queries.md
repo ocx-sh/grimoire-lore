@@ -153,7 +153,7 @@ duckdb -csv -init /dev/null -cmd "SET VARIABLE data_dir='$DATA';" -cmd ".read $Q
 | Q06 | Step regression between two commits (interquartile ranges do not overlap, n at least 5). Report `ratio` beside the flag: a small regression with a wide spread may not flag | DuckDB | `q06-regression.sql` | run, golden |
 | Q07 | Rerun and flake rate by failing step, a lower bound named by its denominator (runs) | DuckDB | `q07-rerun-flake.sql` | run, golden |
 | Q08 | Cache hit against miss duration, joined by the invocation id (TEL-ATTR-03). Optional: needs package records or build spans | DuckDB | `q08-cache-hit-vs-miss.sql` | run, golden |
-| Q09 | CI against human split. A `CASE` per tool because the two tools name the flag differently | DuckDB | `q09-ci-vs-human.sql` | run, golden |
+| Q09 | CI against human split on one tool's CI marker; the adopter parameterises the names | DuckDB | `q09-ci-vs-human.sql` | run, golden |
 | Q10 | Expected-count check against `fixture/manifest.csv` and the duplicate-span check | DuckDB | `q10-expected-count.sql` | run, golden |
 | Q11 | p95 from delta histogram buckets, interpolated like Prometheus (compare Q03) | DuckDB | `q11-histogram-p95.sql` | run, golden |
 | Q12 | Join CI spans to usage records by run id, attempt and job, no trace id | DuckDB | `q12-run-id-join.sql` | run, golden |

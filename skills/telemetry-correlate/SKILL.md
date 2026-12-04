@@ -1,6 +1,6 @@
 ---
 name: telemetry-correlate
-description: Procedure for carrying trace and run identity across processes, CI steps, jobs, reruns, dispatch hops, containers and machines with OpenTelemetry, covering TRACEPARENT and BAGGAGE through a per-child environment copy, the parent ladder, CI run, attempt and job ids, derived GitHub Actions trace ids, adopting GitLab, Buildkite and Jenkins context, the closing job, sampling that agrees across processes, and the continuity test. Use when someone asks to link CI steps or jobs into one trace, propagate TRACEPARENT or trace context to a subprocess, container or child tool, make reruns or workflow_dispatch hops show up as linked traces, tag telemetry with the CI run id or attempt, or asks why a child process starts a new trace. Not for adding telemetry to a tool that emits none, which is telemetry-instrument, and not for querying the result, which is telemetry-analyze.
+description: Procedure for carrying trace and run identity across processes, CI steps, jobs, reruns, dispatch hops, containers and machines with OpenTelemetry, covering TRACEPARENT and BAGGAGE through a per-child environment copy, the parent ladder, CI run, attempt and job ids, derived GitHub Actions trace ids, adopting GitLab, Buildkite and Jenkins context, the closing job, sampling that agrees across processes, and the continuity test. Use when someone asks to link CI steps or jobs into one trace, propagate TRACEPARENT or trace context to a subprocess, container or child tool, make reruns or workflow_dispatch hops show up as linked traces, tag telemetry with the CI run id or attempt, or asks why a child process starts a new trace. Not for adding telemetry to a tool that emits none, which is telemetry-instrument, not for HTTP or message-queue propagation between services, which SDK instrumentation does, and not for querying the result, which is telemetry-analyze.
 license: Apache-2.0
 metadata:
   summary: Maps every process and CI hop of a run, resolves each tool's parent, installs the derived-id step or the adopt step, picks one root emitter, and proves continuity with a stub child and a recomputed id
@@ -30,15 +30,22 @@ secret to cross, and on the choice of root emitter (step 3). Done when every hop
 one status from [step 8](#8-report) and the continuity check of [step 7](#7-prove-it) passes for
 every tool that spawns a child. A check that did not execute goes under `did not run:` with the
 reason. Never report a derivation as proven because the script ran: report what it was compared
-with.
+with (the case names `--check-script` prints). While the root-source question of step 3 is open,
+install the derive step anyway (it does not depend on the answer), report the root source as
+`pending owner: root source`, and close step 8 with that line: an unattended run ends there, not
+stuck.
 
 ## Before you start
 
-- `QUALITY` is the `telemetry-quality-reference` skill directory. Use
-  `.claude/skills/telemetry-quality-reference`, or find it:
+- `QUALITY` is the `telemetry-quality-reference` skill directory, a sibling of this skill. Use
+  `.claude/skills/telemetry-quality-reference` in the target repository, or run the `find` from the
+  skills checkout or install root, not the target repository (it holds no such skill):
   `find . -path '*telemetry-quality-reference' -type d -not -path '*/node_modules/*'`. Under a global
-  install it is `$CLAUDE_CONFIG_DIR/skills/telemetry-quality-reference`. `HERE` is this skill's
-  directory. Tools: `python3` 3.11 or newer (standard library only) and `bash`.
+  install it is `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/telemetry-quality-reference`.
+  If `QUALITY` cannot be located, stop and ask for the path. `HERE` is this skill's directory.
+  Export both as absolute paths (`export HERE=... QUALITY=...`) before any later command; shell
+  state does not persist between calls, so repeat the export in each command. Tools: `python3` 3.11
+  or newer (standard library only) and `bash`.
 - Read `QUALITY/correlation.md` (boundary decision table, parent ladder) and
   `QUALITY/ci-identity.md` (provider table, TEL-CI rows). Read `QUALITY/pipeline.md` only when a
   Collector or the closing job is in play, and the language file of each tool that spawns.
@@ -53,11 +60,23 @@ with the matching row of the decision table in `QUALITY/correlation.md`.
 List every boundary a trace could cross: parent and child process, step to step, job to job,
 matrix legs, reusable workflows, reruns, `workflow_dispatch` and `repository_dispatch` and
 `workflow_run` hops, containers, `sudo`, `env -i`, ssh, services started from CI, and the usage
-telemetry module (which crosses nothing, TEL-CORR-11). Find the CI sites:
+telemetry module (which crosses nothing, TEL-CORR-11). Run from the repository root. Write one
+line per hop: `<from> -> <to> | <boundary> | <TEL-CORR row>`. Find the CI sites:
 
 ```sh
 git ls-files -z --cached --others --exclude-standard -- ':(glob).github/workflows/*.yml' ':(glob).github/actions/*/action.yml' '.gitlab-ci.yml' 'Jenkinsfile*' ':(glob).buildkite/*' ':(glob).circleci/*' 'azure-pipelines*.yml' | xargs -0 -r grep -H -n -E -e 'docker run' -e 'sudo ' -e 'ssh ' -e 'workflow run' -e 'repository_dispatch' -e 'workflow_run' --
 ```
+
+The pattern finds only container, sudo, ssh and dispatch sites. Find the structural edges with a
+second locator, then read the YAML of each hit; spawn sites (`script/release`, `go run`,
+`gh release create`, a tool run in a `run:` step) come from reading the steps:
+
+```sh
+git ls-files -z --cached --others --exclude-standard -- ':(glob).github/workflows/*.yml' ':(glob).github/actions/*/action.yml' | xargs -0 -r grep -H -n -E -e 'workflow_call' -e 'uses: \./' -e '^[[:space:]]+needs:' -e 'matrix:' --
+```
+
+A generated file (a `*.lock.yml` compiled from a markdown source) is a finding against its
+generator: record the hop, report the fix against the source, never hand-edit the output.
 
 Done: no spawn, container or dispatch site in the repository is missing from the map.
 
@@ -78,6 +97,11 @@ then a valid provider-named context (`CI_TRACEPARENT` on GitLab, as of 2026-12),
 - A long-running service links to its startup context and never parents to it (TEL-CORR-08).
 - Pin the env-carrier package exactly, or write the carrier by hand in Rust (TEL-CORR-13).
 
+A tool that emits no spans and has no SDK wired in (an `// indirect` dependency does not count)
+has no extract or inject site: status `no extract or inject: emits no spans`. Only the CI steps of
+step 3 apply to it; step 7 item 3 goes under `did not run:` with that reason, and adding spans is a
+hand-off to `telemetry-instrument`.
+
 Done: each tool has an extract site and an inject site, or a reason it has neither.
 
 ## 3. CI identity
@@ -86,8 +110,10 @@ Input: the provider of each CI file. Output: the derive or adopt step in each tr
 
 Take the provider row from `QUALITY/ci-identity.md`, then:
 
-- **GitHub: derive.** Install `HERE/templates/ci-trace-context.sh` as the first step of each
-  traced job and pass `CI_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}` (TEL-CI-02, 06, 11). It writes
+- **GitHub: derive.** A traced job is every job that runs a tool from the map. Copy
+  `HERE/templates/ci-trace-context.sh` to `.github/scripts/ci-trace-context.sh` and run it as the
+  first step after `actions/checkout`, with `shell: bash` (the default on Windows is pwsh). A job
+  without a checkout has no repository file: inline the script body in a `run:` step instead. Pass `CI_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}` (TEL-CI-02, 06, 11). It writes
   `TRACEPARENT`, `OTEL_RESOURCE_ATTRIBUTES` and `OTEL_TRACES_SAMPLER` to `$GITHUB_ENV`; the values
   are visible from the next step on, never in the writing step. Every job re-derives from the run
   id and attempt and never reads a minted id from job `outputs:` (TEL-CI-04).
@@ -108,14 +134,23 @@ With the receiver, add the Collector transform of TEL-PIPE-16 and its webhook se
 (TEL-PIPE-15). Never both. In-step tools use a derived id only as a parent reference and never
 export a span carrying it.
 
-Done: each traced job has its step, one root source is named, and the owner has picked it.
+Windows jobs get the same step with `shell: bash`; mark their hops `not measured (Windows)` in the
+report, since the templates are measured on Linux only. `DOMAIN` is the reverse domain of the
+repository owner (for `github.com/acme/tool`, `com.acme`); with no domain to derive it from, ask
+the owner.
+
+Done: each traced job has its step, and one root source is named by the owner or reported as
+`pending owner: root source`. The derive step does not wait for that answer.
 
 ## 4. Dispatch and trigger hops
 
 A dispatch or trigger hop passes the dispatcher's `TRACEPARENT` as one input, payload field or
 trigger variable named `parent_traceparent`. The child derives or adopts its own trace and puts a
 **link** to that value on the first span it emits. It never exports the value as `TRACEPARENT`
-(TEL-CI-07). For `workflow_run`, build the target from `github.event.workflow_run.id` and
+(TEL-CI-07). The link goes on the first span the receiving workflow emits: the closing job's root
+span or the receiver's root span when one of them is the root source. Add `parent_traceparent` as
+an optional input to the receiving workflow and read it in that job. A manual or UI dispatch has no
+dispatcher: report it `not crossed: no dispatcher`. For `workflow_run`, build the target from `github.event.workflow_run.id` and
 `github.event.workflow_run.run_attempt`. GitLab parent-child pipelines share one trace: adopt, no
 link. A rerun starts a new trace whose root links to the previous attempt's trace id, with no span
 id on the link (TEL-CI-01). After "re-run failed jobs", a job that did not run again has no
@@ -127,6 +162,10 @@ Done: every dispatch site in the map passes `parent_traceparent`, and no hop par
 
 - Exporter headers never cross a hop: not into a child in another trust domain, `$GITHUB_ENV`, a
   dotenv, meta-data, an Azure output variable, `docker run -e`, or a log (TEL-CORR-06).
+- Find header sites with
+  `git ls-files -z | xargs -0 -r grep -H -n -E 'OTEL_EXPORTER_OTLP[A-Z_]*HEADERS'`. A sidecar or
+  gateway container is another trust domain unless it is the exporter itself: a header passed to
+  it by `docker run -e` is a finding. In a generated file, report it against the generator source.
 - Baggage uses a fixed key allow-list and stays under 1 KiB (TEL-CORR-07).
 - Crossing containers, ssh, `sudo` and `env -i` is explicit, and each crossing is tested
   (TEL-CORR-10).
@@ -143,25 +182,33 @@ own flags.
 
 ## 7. Prove it
 
-Run each, from the repository root. A tool that cannot run here goes under `did not run:`.
+Run each, from the repository root. `TOOL_VAR` is the tool's own telemetry variable; the third
+command arms the tool with it, because a tool that is off by default never emits otherwise. A
+tool that cannot run here goes under `did not run:`.
 
 ```sh
 python3 -I "$HERE"/checks/derive_ids.py --self-test
 python3 -I "$HERE"/checks/derive_ids.py --check-script .github/scripts/ci-trace-context.sh
-python3 -I "$QUALITY"/checks/carrier_continuity.py --emits-span -- TOOL ARGS
+python3 -I "$QUALITY"/checks/carrier_continuity.py --emits-span --env "$TOOL_VAR=1" -- TOOL ARGS
 ```
 
 1. `--self-test` checks the formulas against the receiver's own test ids (see
    [Shipped files](#shipped-files)). It proves the checker, not your workflow.
 2. `--check-script` runs the installed step with three environments and compares its
    `$GITHUB_ENV` output with expected values: job span parent, root span parent, and a non-numeric
-   GitHub run id that must write nothing. It also fails on any exporter header in the output. Run it on
-   the copy in the repository, not on the template.
-3. `carrier_continuity.py` runs once per tool that spawns children. Pass the tool's ignore switch
-   with `--ignore-env` or `--ignore-arg` (TEL-CORR-09, 12).
+   GitHub run id that must write nothing. It also fails on any exporter header in the output. On
+   success it prints `ok:` and the case names it compared; quote them in `ran:`. Run it on the copy
+   in the repository, not on the template.
+3. `carrier_continuity.py` runs once per tool that spawns children. Pass a TOOL ARGS that makes the
+   tool spawn a child, and the tool's ignore switch with `--ignore-env` or `--ignore-arg`
+   (TEL-CORR-09, 12). A tool that is not built, is a stub, or does not trace makes the harness
+   print a TEL-CORR-12 finding and exit 1: that is not a finding about your code. Record
+   `did not run: carrier_continuity <tool>: <reason>`.
 4. One real run read back from the backend: one trace per attempt, one root per trace, a link from
-   attempt N to attempt N-1, and the in-step spans under the job span. A recompute on the runner
-   settles a doubt about the id:
+   attempt N to attempt N-1, and the in-step spans under the job span. Without a CI run, name it
+   under `did not run:`. A recompute settles a doubt about the id; run it in a later step of the
+   same job as the derive step (locally, set `TRACEPARENT`, `GITHUB_RUN_ID` and
+   `GITHUB_RUN_ATTEMPT` by hand):
 
 ```sh
 test "$(printf %s "${TRACEPARENT}" | cut -c4-35)" = "$(printf %s "${GITHUB_RUN_ID}${GITHUB_RUN_ATTEMPT}t" | sha256sum | cut -c1-32)"
@@ -173,8 +220,11 @@ Done: items 2 and 3 pass, and item 4 ran or is named under `did not run:`.
 
 One line per hop, with exactly one status: **linked** (parent), **adopted** (CI context taken
 unchanged), **linked by span link** (dispatch, service, rerun), **deliberate new root** (with the
-reason and the row), or **not crossed** (with the reason). End with `ran:` and `did not run:`
-lines and the owner decisions taken.
+reason and the row), or **not crossed** (with the reason). Two more statuses: **derived, child
+not instrumented** (the CI step sets the context, the tool emits no spans) and **pending owner**
+(with the open question). End with `ran:` and `did not run:` lines and the owner decisions taken.
+Print the report in the reply; write it to a file or the pull request description only when the
+task names one.
 
 ## Shipped files
 

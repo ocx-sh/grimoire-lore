@@ -35,9 +35,11 @@ A grep over a list that is empty prints nothing, which reads as a pass. Define t
 ```sh
 CHECKS=.claude/skills/telemetry-dashboards-reference/checks
 GEN=.claude/skills/telemetry-dashboards-reference/generator
-dash_files() { git ls-files -z --cached --others --exclude-standard -- ':(glob)**/dashboards/**/*.json' ':(exclude,glob)**/fixtures/**' "$@"; }
+dash_files() { git ls-files -z --cached --others --exclude-standard -- ':(glob)**/dashboards/**/*.json' ':(glob)**/*dashboard*.json' ':(exclude,glob)**/fixtures/**' "$@"; }
 # canary: any output means the list is empty
 dash_files | tr '\0' '\n' | awk 'END { if (NR == 0) print "canary: dash_files lists nothing" }'
+# when the list is empty, count Grafana-shaped JSON anywhere: a nonzero count is a layout miss, not a pass
+git ls-files -z -- '*.json' | xargs -0 -r grep -l '"panels"' | wc -l
 ```
 
 ## Delivery Route
@@ -63,7 +65,7 @@ All six: a `$ds` data source variable, tags `telemetry` plus the use case, defau
 | AI agent (`tel-agent`) | `$env`, `$agent` | Runs per minute (opm); Error ratio; Run duration p50 and p95 (s); Tokens per second by type; Tokens per run; Tool-call error ratio; Tool-call p95 (s). The description names `semantic-conventions-genai v0.1.0` (TEL-MET-09) | AGT-2, AGT-4, AGT-6 |
 | Batch jobs (`tel-batch`) | `$env`, `$job` | Seconds since last success (s, bar gauge); Last-success age over time; Run duration p90 by job; Items by result; Item failure ratio by job. The age is `time() - max by (job) (last_over_time(<ns>_job_last_success_timestamp_seconds[7d]))` (TEL-DASH-10), the panel behind the staleness alert in `alerts.md` | BAT-1, BAT-2, BAT-3 |
 
-Use cases with no shipped dashboard, matching the index in `metric-sets.md`: a library (the host application owns the view and the series), a desktop app or editor extension (read `tel-cli-usage` plus the host's telemetry switch), a test run (read through `tel-ci-pipeline` and the SQL recipe Q05).
+Use cases with no shipped dashboard, matching the index in `metric-sets.md`: a library (the host application owns the view and the series), a desktop app or editor extension (no dashboard: not designed; `tel-cli-usage` has no startup, crash-free or jank panel), a test run (read through `tel-ci-pipeline` and the SQL recipe Q05).
 
 The service dashboard assumes Sloth generated the `slo:*` rules from `slo/example-api.sloth.yml` with `sloth_service` equal to `example-api`. Do not panel `slo:period_error_budget_remaining:ratio` until the SLO period has full history (TEL-DASH-14).
 
@@ -86,11 +88,12 @@ Block `TEL-DASH-NN` follows the table that cites it. `DASH_DIR` is the directory
 | ID | Rule | Rationale | Verification | Severity |
 |---|---|---|---|---|
 | TEL-DASH-01 | Ship dashboards as Classic JSON rendered from a committed data spec by a generator (Grafana 13.x). Set `schemaVersion` to the value the pinned Grafana writes on export; the shipped generator writes 41. Emit a v2 resource only as a second render, for teams on the resource APIs or Git Sync. Never hand-edit the JSON. Never author in Jsonnet or grafonnet. | Classic was the only format all three ingresses accepted on 13.3.1. Hand-edited JSON churns `id`, `version` and `gridPos`. Grafonnet is "not officially supported". | See block TEL-DASH-01: the render check exits 0, and the two lists print nothing. | MUST |
-| TEL-DASH-02 | Make the data source a dashboard variable (`$ds`) and reference it from every panel and query. Never write a data source uid and never leave an exported `DS_` input. | The same file then loads in any Grafana. Exports carry `__inputs` and hard-coded uids. | See block TEL-DASH-02: `dashboard_lint.py` prints nothing and the input grep prints nothing. | MUST |
-| TEL-DASH-03 | Give every panel a unit (`percentunit` for a ratio, `s` for a duration) and a `description` that states the one question the panel answers. | A unitless ratio reads `0.043` for 4.3 percent. A panel with no question has no owner and rots. | See block TEL-DASH-03: `dashboard_lint.py`. Review: each description is one question and ends with `?`. | MUST |
+| TEL-DASH-02 | Make the data source a dashboard variable (`$ds`) and reference it from every panel and query. A dashboard with a second data source type adds a second datasource variable (for example `$ds_logs`); the lint accepts any variable of type `datasource`. Never write a data source uid and never leave an exported `DS_` input. | The same file then loads in any Grafana. Exports carry `__inputs` and hard-coded uids. | See block TEL-DASH-02: `dashboard_lint.py` prints nothing and the input grep prints nothing. | MUST |
+| TEL-DASH-03 | Give every panel a unit (`percentunit` for a ratio, `s` for a duration) and a `description` that states the one question the panel answers. | A unitless ratio reads `0.043` for 4.3 percent. A panel with no question has no owner and rots. | See block TEL-DASH-03: `dashboard_lint.py`. Review: each description is one question and ends with `?`, and says which statistic the panel shows. | MUST |
 | TEL-DASH-04 | Take quantiles only as `histogram_quantile(q, sum by (le, ...) (rate(x_bucket[...])))`. Never average, sum or take the max of quantiles. | Without `le` the quantile is undefined, and an aggregate over quantiles is meaningless. Copied single-series examples drop `sum by (le)`. | See block TEL-DASH-04: the lint and the aggregate grep print nothing. | MUST |
 | TEL-DASH-06 | Before merge, load every dashboard into a throwaway Grafana fed by the fixture generator, and run every panel and variable query through `POST /api/ds/query`. Fail on any empty or error result. | Grafana v2 accepted a dangling reference, an unknown plugin and an unknown unit with HTTP 201. A panel can be well formed and return nothing. | See block TEL-DASH-06: needs a live Grafana; prints `ok N not-ok 0` with N equal to the panel plus variable count. | SHOULD |
 | TEL-DASH-07 | If the Grafana Foundation SDK is used, pin it exactly (`grafana-foundation-sdk==0.0.22` as of 2026-12) and set the data source variable on every query. | An unpinned install resolved to the epoch-versioned Grafana 10.1.0 bindings. The SDK's `QueryV2` emitted no data source reference. | See block TEL-DASH-07: prints nothing. | MUST |
+| TEL-DASH-15 | A panel title or legend that names a statistic must match its query. `avg`, `average` and `mean` need `avg(...)`, `avg_over_time` or `_sum` divided by `_count`. `pNN`, `quantileNN` and `median` need `histogram_quantile` at that quantile. A panel that runs several quantiles names each one in its legend. | The OpenTelemetry demo dashboards title `histogram_quantile(0.50, ...)` "Average Duration", and run quantiles 0.50, 0.95, 0.99 and 0.999 under one "quantile95" title with the 0.50 series labelled by service only. Readers take the median for p95. TEL-DASH-03 passes both. | See block TEL-DASH-15: the lint prints nothing. Review: a statistic the lint cannot parse (wording such as "typical", a recorded `slo:` series) is read by hand. | MUST |
 
 ```sh
 # TEL-DASH-01 (a): the committed render equals the spec. Exits 0
@@ -107,13 +110,15 @@ python3 -I "$CHECKS"/dashboard_lint.py "$DASH_DIR"
 # TEL-DASH-04: an aggregate over histogram_quantile, then the lint. Both print nothing
 dash_files | xargs -0 -r grep -n -H -E -e '(avg|sum|min|max|quantile)(_over_time)?( +(by|without) *\([^)]*\))? *\( *([0-9.]+ *, *)?histogram_quantile' --
 python3 -I "$CHECKS"/dashboard_lint.py "$DASH_DIR"
+# TEL-DASH-15: a title or legend whose statistic its query does not compute. Prints nothing
+python3 -I "$CHECKS"/dashboard_lint.py "$DASH_DIR"
 # TEL-DASH-06: all panel and variable queries against a live Grafana (see Live Verification)
 python3 -I "$CHECKS"/verify_dashboards.py --url "$GRAFANA_URL" "$DASH_DIR"
 # TEL-DASH-07: a Foundation SDK line that is not an exact pin. Prints nothing
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*requirements*.txt' ':(glob)**/pyproject.toml' ':(glob)**/package.json' ':(glob)**/go.mod' | xargs -0 -r grep -n -H -F -e grafana-foundation-sdk -- | grep -v -E -e '==|"[0-9]| v[0-9]'
 ```
 
-`dashboard_lint.py` reads Classic JSON, the v1 resource wrapper and the v2 form. It reports TEL-DASH-02 (no `ds` variable, a hard-coded data source), TEL-DASH-03 (no unit, no question, a ratio whose unit is `short` or `none`), TEL-DASH-04 (an aggregate over a quantile, a `histogram_quantile` argument that is not `sum` grouped by `le`, `sum without (le)` included) and `rate-interval` (a fixed window; a stat panel that also holds `$__range` is exempt). `python3 -I "$CHECKS"/dashboard_lint.py --self-test` proves it over `checks/fixtures/dashboards/`.
+`dashboard_lint.py` reads Classic JSON, the v1 resource wrapper and the v2 form. It reports TEL-DASH-02 (no `ds` variable, a hard-coded data source), TEL-DASH-03 (no unit, no question, a ratio whose unit is `short`, `none` or `percent` without `* 100`, a `_milliseconds_` metric under unit `s` without `/ 1000`; a table takes its unit from a column override, and nodeGraph, logs, alertlist, news, dashlist and traces panels need none), TEL-DASH-15 (a title or legend names a mean, a pNN, quantileNN or median that no query computes; with more than one quantile in a panel, a legend that does not name its own), TEL-DASH-04 (an aggregate over a quantile, a `histogram_quantile` argument that is not `sum` grouped by `le`, `sum without (le)` included) and `rate-interval` (a fixed window; a stat panel that also holds `$__range` is exempt). It prints one line per panel and problem with the panel id and grid position, skips a Perses file with a note, and reports any other non-dashboard JSON as `not a dashboard JSON`. `python3 -I "$CHECKS"/dashboard_lint.py --self-test` proves it over `checks/fixtures/dashboards/`.
 
 ## Live Verification
 
@@ -133,4 +138,5 @@ The script imports each dashboard, reads it back, substitutes `$__rate_interval`
 3. **A unit that looks fine.** A ratio in `short` reads `0.043`; a question-less panel nobody owns (TEL-DASH-03).
 4. **Reading "imported" as "works".** A dashboard that Grafana accepts with HTTP 200 or 201 and whose panels return nothing, because a metric name drifted from the instrument (TEL-DASH-06).
 5. **Old vocabulary.** `cli.invocation.duration`, an outcome label, an OS or caller label, an attempt dimension, a `gen_ai.client.token.usage` metric. The names in `metric-sets.md` are the ones (TEL-SIG-03, TEL-SIG-04, TEL-MET-09).
-6. **An unpinned Foundation SDK or a Jsonnet reach.** Both resolve to something that does not match the docs (TEL-DASH-07, TEL-DASH-01).
+6. **A title that names the wrong statistic.** "Average" over a median, or one "p95" title over four quantiles with unlabelled series (TEL-DASH-15).
+7. **An unpinned Foundation SDK or a Jsonnet reach.** Both resolve to something that does not match the docs (TEL-DASH-07, TEL-DASH-01).

@@ -7,10 +7,14 @@
 Reads rule files with a small built-in YAML subset reader (block maps and
 sequences, flow maps on one line, quoted scalars, | and > block scalars), so it
 needs no PyYAML. Prints one line per finding and nothing on a clean run.
-Exit 0 clean, 1 findings (unreadable files count), 2 usage error (missing path, no files).
+A leading --- and a trailing ... document marker are skipped.
+Exit 0 clean, 1 findings, 2 usage error (missing path, no files) or a file it cannot read
+("unsupported YAML construct": the lint did not run on it, so the exit is not a finding).
 
-TEL-DASH-08  a burn alert (name has Burn, or two ratio windows) sets for:, or two distinct
-             windows are not in operands joined only by and
+TEL-DASH-08  a burn alert sets for:, or two distinct windows are not in operands joined only by and.
+             Burn alert: name has Burn, or its expr has two distinct windows (ratio_rate<window> names,
+             rate<window> suffixes, [window] ranges) in and-joined comparisons, or a burn multiplier
+             (14.4, 6, 3, 1) times a decimal or parenthesised threshold
 TEL-DASH-09  a hand-written ratio alert has no minimum-volume guard (increase >= N)
 TEL-DASH-11  severity is not page or ticket, or summary or runbook_question is missing
 A group whose name contains "sloth" is generated and exempt from TEL-DASH-09.
@@ -23,6 +27,7 @@ import io
 import json
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 BLOCK_HEADS = ("|", "|-", "|+", ">", ">-", ">+")
@@ -84,9 +89,20 @@ def scalar(text):
     return text
 
 
+class Unsupported(ValueError):
+    pass
+
+
 class Reader:
     def __init__(self, text):
         self.raw = text.splitlines()
+        # shortcut: only a leading --- and a trailing ... are skipped, a multi-document file stops at the second ---
+        while self.raw and (
+            not strip_comment(self.raw[0]).strip() or strip_comment(self.raw[0]) == "---"
+        ):
+            self.raw.pop(0)
+        while self.raw and strip_comment(self.raw[-1]) in ("", "..."):
+            self.raw.pop()
         self.i = 0
 
     def peek(self):
@@ -125,7 +141,7 @@ class Reader:
         while (nxt := self.peek()) and nxt[0] == ind and not is_dash(nxt[1]):
             pair = split_key(nxt[1])
             if pair is None:
-                raise ValueError(f"line {self.i + 1}: cannot read {nxt[1]!r}")
+                raise Unsupported(f"line {self.i + 1}: cannot read {nxt[1]!r}")
             key, val = pair
             self.i += 1
             if val in BLOCK_HEADS:
@@ -160,8 +176,24 @@ def load(path):
 
 
 def windows(expr):
-    found = re.findall(r"ratio_rate(\w+)|\[(\d+[smhd])\]", expr)
-    return {a or b for a, b in found}
+    found = re.findall(r"ratio_rate(\w+)|(?<=[_:])rate(\d+[smhd])\b|\[(\d+[smhd])\]", expr)
+    return {a or b or c for a, b, c in found}
+
+
+def is_burn(name, expr):
+    if "Burn" in name or re.search(
+        r"(?<![\w.])(?:14\.4|[631])\s*\*\s*(?:\(|\d*\.\d)|(?:\d*\.\d+|\))\s*\*\s*(?:14\.4|[631])(?![\w.])",
+        expr,
+    ):
+        return True
+    # two windows held by and-joined comparisons; a volume guard (increase) is not a window
+    for chain in split_ops(expr, ("or", "unless")):
+        ops = [
+            o for o in split_ops(chain, ("and",)) if re.search(r"[<>]", o) and "increase" not in o
+        ]
+        if len(set().union(*(windows(o) for o in ops))) >= 2 and len(ops) >= 2:
+            return True
+    return False
 
 
 def split_ops(text, ops):
@@ -201,7 +233,7 @@ def check_rule(group, rule):
     name, expr = rule["alert"], str(rule.get("expr", ""))
     labels, notes = rule.get("labels") or {}, rule.get("annotations") or {}
     out = []
-    if "Burn" in name or len(set(re.findall(r"ratio_rate(\w+)", expr))) >= 2:
+    if is_burn(name, expr):
         if str(rule.get("for", "0")) not in ("0", "0s", "0m"):
             out.append(
                 "TEL-DASH-08 burn-rate alert sets for:, drop it (the short window is the reset)"
@@ -247,16 +279,18 @@ def run(args):
     if missing or not files:
         print(f"burn_lint: no such path {missing}" if missing else f"burn_lint: no rule files under {args}")  # fmt: skip
         return 2
-    bad = 0
+    bad = unread = 0
     for f in files:
         try:
             found = [f"{f}:{line}" for line in lint(f)]
         except (ValueError, AttributeError, TypeError, OSError) as e:
-            found = [f"{f}: unreadable ({e})"]
+            print(f"{f}: unsupported YAML construct, not linted ({e})")
+            unread += 1
+            continue
         for line in found:
             print(line)
         bad += len(found)
-    return 1 if bad else 0
+    return 2 if unread else 1 if bad else 0
 
 
 def expect(cond, msg):
@@ -290,6 +324,23 @@ def self_test():
         expect(
             run([str(fixtures.parent / "recipes")]) == 2,
             "a directory with no rule files must exit 2",
+        )
+    for name, needles in {
+        "neg5.rules.yml": ("ErrorBudgetFast: TEL-DASH-08 burn-rate alert sets for:",),
+        "marker.rules.yml": ("MarkerBurn: TEL-DASH-08 burn-rate alert sets for:",),
+    }.items():
+        found = lint(fixtures / name)
+        for needle in needles:
+            expect(
+                any(line.startswith(needle) for line in found),
+                f"{name} must report {needle!r}, got {found}",
+            )
+    with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as out:
+        bad = Path(tmp) / "x.rules.yml"
+        bad.write_text("groups:\n  ???\n", encoding="utf-8")
+        expect(
+            run([str(bad)]) == 2 and "unsupported YAML construct" in out.getvalue(),
+            "unreadable file must exit 2",
         )
     print("burn_lint self-test ok")
     return 0

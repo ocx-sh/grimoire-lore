@@ -47,7 +47,8 @@ A grep over a pathspec that lists nothing prints nothing, which reads as a pass.
 
 ```sh
 CHECKS=.claude/skills/telemetry-quality-reference/checks
-CONV=path/to/converter.py
+# set CONV to the converter path before the converter checks, e.g. CONV=path/to/converter.py
+: "${CONV:?set CONV to the converter path}"
 NC='^[^:]+:[0-9]+:[[:space:]]*(#|//)'
 # canary: any output means the converter path lists nothing
 git ls-files -z -- "$CONV" | tr '\0' '\n' | awk 'END { if (NR == 0) print "canary: no converter at CONV" }'
@@ -65,8 +66,9 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.gradle' ':(
   | xargs -0 -r grep -H -n -s -E -e '(^|[ "])-[PD](TRACEPARENT|TRACESTATE|BAGGAGE|OTEL_|GITHUB_RUN_)' --
 # TEL-BUILD-02: every trace-id assignment in the converter, then read each (reading heuristic)
 git ls-files -z -- "$CONV" | xargs -0 -r grep -H -n -s -i -E -e 'trace_?id *[=:]' -- | grep -v -E -e "$NC"
-# TEL-BUILD-04: Collector configs that mention Maven or Gradle and neither delete a key nor name the stack-trace attribute
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*collector*.yaml' ':(glob)**/*collector*.yml' \
+# TEL-BUILD-04: Collector configs (found by content, any file name) that mention Maven or Gradle and neither delete a key nor name the stack-trace attribute
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yaml' ':(glob)**/*.yml' \
+  | HAS='^receivers:' ALSO='^exporters:' xargs -0 -r awk -f "$CHECKS"/file_gate.awk -- | tr '\n' '\0' \
   | HAS='maven|gradle' LACKS='delete_key|exception[.]stacktrace' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-BUILD-05: clock reads in the converter; each hit is the wrapper anchor or a live receipt stamper (reading heuristic)
 git ls-files -z -- "$CONV" | xargs -0 -r grep -H -n -s -E -e 'time[.]time[(]' -e 'datetime[.]now' -e 'Date[.]now[(]' -e 'Instant::now' -- | grep -v -E -e "$NC"
@@ -133,9 +135,11 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.py' ':(glob
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.py' ':(glob)**/*.sh' ':(glob)**/*.yml' ':(glob)**/*.yaml' \
   | HAS='show-stats' LACKS='zero-stats' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 git ls-files -z -- "$CONV" | xargs -0 -r grep -H -n -s -E -e 'compiler-artifact|"fresh"' -- | grep -v -E -e "$NC"
-# TEL-CARGO-03: flaky-fail-status success hides flaky tests, then nextest configs with no retries
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*nextest.toml' | xargs -0 -r grep -H -n -s -E -e 'flaky-fail-status *= *"success"' --
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*nextest.toml' | xargs -0 -r grep -L -s -E -e '^retries *= *[1-9]' --
+# TEL-CARGO-03: flaky-fail-status success hides flaky tests, then nextest configs with no retries (fixture and test-data trees excluded)
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*nextest.toml' ':(exclude,glob)**/fixtures/**' ':(exclude,glob)**/testdata/**' \
+  | xargs -0 -r grep -H -n -s -E -e 'flaky-fail-status *= *"success"' --
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*nextest.toml' ':(exclude,glob)**/fixtures/**' ':(exclude,glob)**/testdata/**' \
+  | xargs -0 -r grep -L -s -E -e '^retries *= *[1-9]' --
 ```
 
 | ID | Rule | Rationale | Verification | Severity |
@@ -160,10 +164,10 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.gradle' ':(
   | xargs -0 -r grep -H -n -s -E -e 'id[ (]+.io[.]opentelemetry' --
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.gradle' ':(glob)**/*.gradle.kts' ':(glob)**/*.toml' \
   | xargs -0 -r grep -H -n -s -F -e 'atkinsondev.opentelemetry-build' -- | grep -v -E -e '[0-9]+[.][0-9]+[.][0-9]+([^0-9.]|$)'
-# TEL-GRADLE-04: a committed terms agreement, then files that run Gradle without --no-scan
+# TEL-GRADLE-04: a committed terms agreement, then files that run a Gradle build, test, check, assemble or publish task without --no-scan
 git ls-files -z --cached --others --exclude-standard | xargs -0 -r grep -H -n -s -F -e 'termsOfUseAgree' --
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.sh' \
-  | HAS='gradlew?([[:space:]]|$)' LACKS='--no-scan' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
+  | HAS='(^|[^A-Za-z0-9_-])gradlew?[[:space:]]+(-[^[:space:]]+[[:space:]]+)*(build|test|check|assemble|publish|[A-Za-z]*[Tt]est)([[:space:]]|$)' LACKS='--no-scan' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 ```
 
 | ID | Rule | Rationale | Verification | Severity |
@@ -176,11 +180,11 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glo
 ## Maven
 
 ```sh
-# TEL-MVN-01: CI files that run Maven with a generic OTLP endpoint but miss one of the three companion variables (the loop prints which)
+# TEL-MVN-01: CI files that run Maven with a generic OTLP endpoint but miss one of the three companion variables (each hit prints the variable and the file; silent otherwise)
 for v in OTEL_METRICS_EXPORTER OTEL_LOGS_EXPORTER OTEL_EXPORTER_OTLP_TIMEOUT; do
-  echo "== $v"
   git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.sh' \
-    | HAS='mvnw?([[:space:]]|$)' ALSO='OTEL_EXPORTER_OTLP_(TRACES_)?ENDPOINT' LACKS="$v" xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
+    | HAS='mvnw?([[:space:]]|$)' ALSO='OTEL_EXPORTER_OTLP_(TRACES_)?ENDPOINT' LACKS="$v" xargs -0 -r awk -f "$CHECKS"/file_gate.awk -- \
+    | awk -v v="$v" '{ print v " missing in " $0 }'
 done
 # TEL-MVN-02: an unpinned extension version (the grep reads the line after the artifact, so check the version element by eye if the file nests it deeper)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.mvn/extensions.xml' \
@@ -192,7 +196,7 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glo
 
 | ID | Rule | Rationale | Verification | Severity |
 |---|---|---|---|---|
-| TEL-MVN-01 | When tracing Maven with `opentelemetry-maven-extension`, set together: `OTEL_TRACES_EXPORTER=otlp`, the endpoint, `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_METRICS_EXPORTER=none`, `OTEL_LOGS_EXPORTER=none`, and `OTEL_EXPORTER_OTLP_TIMEOUT` of 2000 or less. Know that any generic `OTEL_EXPORTER_OTLP_ENDPOINT` in the job arms all three signals. | The README's "MUST define the exporter" is wrong: source v1.63.0 forces `none` only when no generic endpoint is set (probed). An endpoint alone exported 10 spans and 4 SDK self-metrics. Shutdown waits up to 10 s against a dead Collector, against the CI budget of TEL-RUN-02. | See block TEL-MVN-01: a file listed under a variable lacks it. | MUST |
+| TEL-MVN-01 | When tracing Maven with `opentelemetry-maven-extension`, set together: `OTEL_TRACES_EXPORTER=otlp`, the endpoint, `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_METRICS_EXPORTER=none`, `OTEL_LOGS_EXPORTER=none`, and `OTEL_EXPORTER_OTLP_TIMEOUT` of 2000 or less. Know that any generic `OTEL_EXPORTER_OTLP_ENDPOINT` in the job arms all three signals. | The README's "MUST define the exporter" is wrong: source v1.63.0 forces `none` only when no generic endpoint is set (probed). An endpoint alone exported 10 spans and 4 SDK self-metrics. Shutdown waits up to 10 s against a dead Collector, against the CI budget of TEL-RUN-02. | See block TEL-MVN-01: each printed line names a variable and a file that lacks it; no output is a pass. | MUST |
 | TEL-MVN-02 | Pin `io.opentelemetry.contrib:opentelemetry-maven-extension` exactly (`1.63.0-alpha` as of 2026-12) in `.mvn/extensions.xml`. | Contrib stability is `alpha`, and the README and the source disagree on defaults. | See block TEL-MVN-02 (fixture flags `LATEST`). | SHOULD |
 | TEL-MVN-03 | Derive the Maven build outcome from project spans (any `ERROR`), never from the session span. Keep transfer spans off in CI. Expect no per-test spans: ingest Surefire XML instead. | The session span's status is never set (source `sessionEnded`). Transfer spans gave 196 spans and 83 orphan root traces for one small build (probed). `surefire:test` is one mojo span. | See block TEL-MVN-03 (fixture: YAML `KEY: true` and `key=true` both hit). Reading heuristic: no query filters `Build:` spans on status. | SHOULD |
 
@@ -222,21 +226,21 @@ git ls-files -z -- "$CONV" | xargs -0 -r grep -H -n -s -E -e 'ninja log v([[]|[0
 # TEL-NIX-01: a Nix file that mentions telemetry, then any exporter name inside a derivation (TEL-BUILD-01's Nix grep is the first check)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.nix' \
   | xargs -0 -r grep -H -n -s -E -e 'OTEL_|:4318|/v1/traces|opentelemetry' --
-# TEL-NIX-02: files that run nix build without the log channel
+# TEL-NIX-02: files with a nix build command (line start, run: or sudo; prose and data values do not count) and no log channel
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.sh' \
-  | HAS='nix build' LACKS='json-log-path|internal-json' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
-# TEL-NIX-03: installer and Nix steps without the Determinate switches (upstream Nix needs no variable: reading heuristic)
+  | HAS='(^[[:space:]]*|run:[[:space:]]*|sudo[[:space:]]+(-[^[:space:]]+[[:space:]]+)*)nix[[:space:]]+build([[:space:]]|$)' LACKS='json-log-path|internal-json' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
+# TEL-NIX-03: Determinate installer and action steps without the switches (a plain nix command is not a trigger: upstream Nix needs no variable)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.github/**' ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.sh' \
   | HAS='nix-installer|install[.]determinate[.]systems' LACKS='NIX_INSTALLER_DIAGNOSTIC_ENDPOINT' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.github/**' ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.sh' \
-  | HAS='nix-installer|install[.]determinate[.]systems|determinate-nix-action|nix (build|develop|flake|run)' LACKS='DETSYS_IDS_TELEMETRY.*disabled' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
+  | HAS='nix-installer|install[.]determinate[.]systems|determinate-nix-action' LACKS='DETSYS_IDS_TELEMETRY.*disabled' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 ```
 
 | ID | Rule | Rationale | Verification | Severity |
 |---|---|---|---|---|
 | TEL-NIX-01 | Never instrument or export from inside a derivation. Instrument the process that runs `nix build`. | Observed on Nix 2.36.0: no `TRACEPARENT`, `OTEL_*` or client variable reached the builder, with the sandbox on or off. With the sandbox on: `Network is unreachable`. | TEL-BUILD-01's `*.nix` grep and block TEL-NIX-01 both print nothing. | MUST |
 | TEL-NIX-02 | Read `--json-log-path` (a file or socket), not `@nix `-prefixed stderr. Keep activity types 100, 101, 102, 105, 108 and 112. Drop 113 `fetchToStore`, `resProgress` (105) and build-log lines. Count `substitute` (108) as a kind `remote` hit and `build` (105) as a miss. Never count 109 query-path-info as a hit. Pin the Nix version beside the type table. | 148 type-113 starts and 4,804 progress results made up most of 5,599 lines in one `nixpkgs#hello` run. The enum is source-only (an "internal" format). | Converter count test: spans equal the independent start and stop count (4 and 25 measured). See block TEL-NIX-02. | SHOULD |
-| TEL-NIX-03 | A step that runs the Determinate nix-installer sets `NIX_INSTALLER_DIAGNOSTIC_ENDPOINT=""`. A step that runs Determinate Nix sets `DETSYS_IDS_TELEMETRY=disabled`. Each carries a dated comment. `flake-checker --no-telemetry` stays with `NIX-INP-06`. | Both default on. The installer variable is documented only in the nix-installer README ("set the diagnostics URL to an empty string"); the Nix variable only on the Determinate telemetry page. Both checked 2026-12-04. | See block TEL-NIX-03: both gates print nothing where the Nix is Determinate. | SHOULD |
+| TEL-NIX-03 | A step that runs the Determinate nix-installer sets `NIX_INSTALLER_DIAGNOSTIC_ENDPOINT=""`. A step that runs Determinate Nix sets `DETSYS_IDS_TELEMETRY=disabled`. Each carries a dated comment. `flake-checker --no-telemetry` stays with `NIX-INP-06`. | Both default on. The installer variable is documented only in the nix-installer README ("set the diagnostics URL to an empty string"); the Nix variable only on the Determinate telemetry page. Both checked 2026-12-04. | See block TEL-NIX-03: both gates print nothing. A file that installs Determinate Nix by another route is outside the gate (reading heuristic). | SHOULD |
 
 ## Per-Build Metric Set
 

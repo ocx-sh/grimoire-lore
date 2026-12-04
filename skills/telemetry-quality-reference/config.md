@@ -22,7 +22,7 @@ Read 2026-12-04. Re-check a row when an SDK named below ships a minor release, o
 | Default protocol and scheme | The spec defaults to `http/protobuf` on 4318. Probed: JS and Rust use HTTP 4318, Go uses `https://localhost:4318`. Java and .NET default to gRPC (docs). Python: the class defaults differ from the distro (matrix) | [exporter spec](https://raw.githubusercontent.com/open-telemetry/opentelemetry-specification/main/specification/protocol/exporter.md), 2026-12-04 | 02 |
 | Declarative config | `configuration/sdk.md` is Stable except where marked (the resolved `Resource` and `ConfigProvider` parts are Development). `OTEL_CONFIG_FILE` carries no marker in the spec. The 2026-03-05 blog lists `OTEL_CONFIG_FILE`, `Parse` and `Create` as stable. The configuration README is Development. Schema releases v1.0.0 (2026-02-27), v1.1.0, v1.2.0 (2026-09-11). Implemented: Python 1.43.0+ (separate package), JS `startNodeSdk()` only, Java `otel.config.file`, Go contrib `otelconf`, C++. Rust 0.33.1 ignores the file (probed). Swift 3.0.0 reads no such variable (code read). .NET has an experimental, unreleased `OpenTelemetry.Configuration.Declarative` package. The status page tracks cpp, go, java, js, php and python only | [spec](https://raw.githubusercontent.com/open-telemetry/opentelemetry-specification/main/specification/configuration/sdk.md); [blog](https://raw.githubusercontent.com/open-telemetry/opentelemetry.io/main/content/en/blog/2026/stable-declarative-config.md); [status page](https://raw.githubusercontent.com/open-telemetry/opentelemetry-configuration/main/language-support-status.md), 2026-12-04 | 08, 11 |
 | Code beats env | Decided 2025-03-17 for Rust, probed on otlp 0.33.1 | [issue 1225](https://github.com/open-telemetry/opentelemetry-rust/issues/1225), 2025-03-17 | 07 |
-| Deprecated values | The Zipkin exporter, the `logging` exporter value (the spec says new implementations SHOULD NOT support it), the `jaeger` and `ottrace` propagators and any `OTEL_EXPERIMENTAL_*` name are removed or deprecated | env spec, 2026-12-04 | the deprecated-values check below |
+| Deprecated values | The Zipkin exporter, the `logging` exporter value (the spec says new implementations SHOULD NOT support it), the `jaeger` and `ottrace` propagators and the `OTEL_EXPERIMENTAL_CONFIG_FILE` name are removed or deprecated | env spec, 2026-12-04 | the deprecated-values check below |
 
 TEL-CFG-10 is retired, not reused. Its subject, deprecated values, is covered by the deprecated-values check below.
 
@@ -49,8 +49,8 @@ ci_files | tr '\0' '\n' | awk 'END { if (NR == 0) print "canary: ci_files lists 
 | TEL-CFG-09 | Wrap SDK initialisation so that an invalid protocol, sampler, exporter or enum value warns and falls back. It never aborts the host program and never changes its exit code. | The spec says warn and ignore. Python raised `RuntimeError` on `OTEL_EXPORTER_OTLP_PROTOCOL=bogus` and left the SDK unconfigured. | See block TEL-CFG-09: the two exit codes are equal. | MUST |
 
 ```sh
-# TEL-CFG-01: URL construction sites (full literal URLs filtered out); expect one per hand-built exporter
-src_files | xargs -0 -r grep -n -H -E -e '(format!\("|f"\{|[+] *")[^"]*/v1/(traces|metrics|logs)' -- | grep -v -E -e 'https?://'
+# TEL-CFG-01: URL construction sites (full literal URLs and Go test code filtered out); expect one per hand-built exporter
+src_files ':(exclude,glob)**/*_test.go' ':(exclude,glob)**/*test*/**' | xargs -0 -r grep -n -H -E -e '(format!\("|f"\{|[+] *")[^"]*/v1/(traces|metrics|logs)' -- | grep -v -E -e 'https?://'
 # TEL-CFG-02: files that write an endpoint and never name the protocol. Prints nothing
 ci_files | HAS='OTEL_EXPORTER_OTLP(_[A-Z]+)?_ENDPOINT(:[[:space:]]|=)' LACKS='OTEL_EXPORTER_OTLP_PROTOCOL' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-CFG-03: numeric timeouts exported in CI or shell. Prints nothing where jobs run Python
@@ -87,8 +87,8 @@ ci_files | xargs -0 -r grep -n -H -F -e 'OTEL_EXPERIMENTAL_CONFIG_FILE' --
 # TEL-CFG-08 (b): does the tool read the file variable at all
 src_files | xargs -0 -r grep -n -H -F -e 'OTEL_CONFIG_FILE' --
 # deprecated values in any config form. Prints nothing
-src_files | xargs -0 -r grep -n -H -E -e 'OTEL_(TRACES|LOGS|METRICS)_EXPORTER[^a-z]{1,6}(zipkin|logging)' -e 'OTEL_PROPAGATORS[^a-z]{1,6}[^"]*(jaeger|ottrace)' -e 'OTEL_EXPERIMENTAL_' --
-ci_files | xargs -0 -r grep -n -H -E -e 'OTEL_(TRACES|LOGS|METRICS)_EXPORTER[^a-z]{1,6}(zipkin|logging)' -e 'OTEL_PROPAGATORS[^a-z]{1,6}[^"]*(jaeger|ottrace)' -e 'OTEL_EXPERIMENTAL_' --
+src_files | xargs -0 -r grep -n -H -E -e 'OTEL_(TRACES|LOGS|METRICS)_EXPORTER[^a-z]{1,6}(zipkin|logging)' -e 'OTEL_PROPAGATORS[^a-z]{1,6}[^"]*(jaeger|ottrace)' --
+ci_files | xargs -0 -r grep -n -H -E -e 'OTEL_(TRACES|LOGS|METRICS)_EXPORTER[^a-z]{1,6}(zipkin|logging)' -e 'OTEL_PROPAGATORS[^a-z]{1,6}[^"]*(jaeger|ottrace)' --
 ```
 
 ## Cross-Language Matrix

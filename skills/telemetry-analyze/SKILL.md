@@ -32,30 +32,41 @@ never invent one.
 ## Before you start
 
 - `QREF` is `.claude/skills/telemetry-quality-reference`, `DREF` is
-  `.claude/skills/telemetry-dashboards-reference` (`~/.claude/skills/` when installed globally).
-  A missing skill means the set is not installed: say
+  `.claude/skills/telemetry-dashboards-reference` (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/` when installed globally).
+  Neither path exists: the skills may sit elsewhere (a source checkout, another client's
+  directory). Look for them first, point `QREF` and `DREF` at where they are, and say so in the
+  report. Only when they are nowhere is the set not installed: say
   `grim add ghcr.io/ocx-sh/lore/telemetry-quality` and
   `grim add ghcr.io/ocx-sh/lore/telemetry-dashboards`, and stop.
-- Set the adopter's paths: `NS` (the project's Prometheus-form prefix), `DASH_DIR` (rendered
-  dashboards), `RULES_DIR` and `RULES_FILE` (alert rules), `DUCKDB` (the binary), `GRAFANA_URL`
-  (a throwaway Grafana, when one exists).
+- Set the adopter's paths, with these defaults when the project has none:
+  `NS` (the project's Prometheus-form metric prefix; no default, read it from the project's own
+  instruments, and ask the owner when there are none), `DASH_DIR=dashboards` (rendered
+  dashboards), `RULES_DIR=alerting` (the directory of alert and recording rule files),
+  `RULES_FILE=$RULES_DIR/alerts.rules.yml` (one rule file, the argument `promtool check rules`
+  takes; the directory form is for `burn_lint` and `pint`), `DUCKDB=duckdb` (the binary on `PATH`;
+  use a full path when the repository pins one), `GRAFANA_URL` (a throwaway Grafana; none means
+  the live check is `did not run:`). A project with no rules yet creates `RULES_DIR` in step 6.
 - Tools: `python3` 3.11 or newer (standard library only). `duckdb`, `promtool`, `pint` and
   `sloth` are external binaries at the versions `DREF/SKILL.md` pins. A missing binary goes
   under `did not run:`. Never install one from the network during the run.
+- DuckDB version: the repository's toolchain file when it has one, else 1.5.6, the pin in
+  `DREF/queries.md`.
 - Put a recipe, a dashboard spec and its rules under the directory layout the
   `telemetry-dashboards` rule loads by, or the rule will not load on your edit.
 
 ## 1. Write the questions
 
 One line per question: what is asked, who acts on the answer, and what they do differently.
-A question nobody acts on is not measured (TEL-MET-01). Done: each question has an owner and
+Keep the list in the report (step 7), as `question | owner | action`, and in the PR or issue
+when there is one. A question nobody acts on is not measured (TEL-MET-01). Done: each question has an owner and
 an action.
 
 ## 2. Pick the metric set
 
 Take the rows from `QREF/metric-sets.md` for the use case: CLI, CI pipeline, build, batch job,
 service, library, desktop app, AI agent or test run. Write a new row first when none fits, with
-its source, dimensions and the question it answers (TEL-MET-01). Rules for the instrument itself:
+its source, dimensions and the question it answers (TEL-MET-01). Put that row in the
+project's own metric list or docs, never in the installed skill's `QREF/metric-sets.md`. Rules for the instrument itself:
 one histogram per family, temporality, bucket sets, thresholds on boundaries (`QREF/metrics.md`,
 TEL-MET). Never put an identifier or a free value on a dimension (TEL-SIG-03). The owner signs
 off every threshold and SLO target. Done: every metric traces to a question from step 1.
@@ -65,7 +76,7 @@ off every threshold and SLO target. Done: every metric traces to a question from
 Use the ladder in `DREF/queries.md` (TEL-QRY-01). Default rung 1: the Collector file exporter
 (`QREF/templates/collector/file-handoff.yaml`) plus DuckDB, which needs no backend. Move up a
 rung only when a question needs live data, long retention or alerting. Done: the rung is named
-with the reason, and the reason is not "Grafana is nicer".
+with the reason in the report, and the reason is not "Grafana is nicer".
 
 ## 4. Queries
 
@@ -73,29 +84,49 @@ with the reason, and the reason is not "Grafana is nicer".
    explicit schema and `$.` paths, never auto-detect (TEL-QRY-02, TEL-QRY-03).
 2. Deduplicate on `(trace_id, span_id)` before counting. Group reruns by the run id and the
    attempt of the CI run (TEL-QRY-05, TEL-QRY-06).
-3. Regenerate the fixture with seed 42, run the recipes, keep the golden diff clean
-   (TEL-QRY-11):
+3. Run the recipes and keep the golden diff clean (TEL-QRY-11). The seed (42) is built into
+   `queries/fixture/gen.py` and the clock into `run_recipes.py`; neither takes a flag:
 
    ```sh
    python3 -I "$DREF"/checks/run_recipes.py --duckdb "$DUCKDB" "$DREF"/queries
    ```
 
    `DUCKDB` is the binary at the pinned version. Absent, the script prints
-   `did not run: duckdb absent`; copy that line into the report.
+   `did not run: duckdb absent` and exits 0; copy that line into the report. With no DuckDB
+   there is no query rung: generate the fixture by hand (below), report its row counts, and
+   stop. Do not substitute `jq` or an ad-hoc script for a recipe: it has no golden output and
+   its numbers are unverified. To analyse the project's own files with no DuckDB, name that as
+   the blocker and ask the owner for one at the pinned version.
+
+   ```sh
+   DATA=$(mktemp -d); python3 -I "$DREF"/queries/fixture/gen.py --out "$DATA" --end-epoch 1796342400
+   ```
 4. Report every percentile with its provenance, exact or interpolated (TEL-QRY-07).
 5. Short-lived producers: no bare instant selector, and promote resource attributes instead of
    joining `target_info` (TEL-QRY-08, TEL-QRY-09). The `otlp` DuckDB extension only under
    100 MB (TEL-QRY-04).
 6. CI queue time, rerun and flake rates come from the provider's jobs API
-   (`DREF/queries/ci-github-api.sql`, TEL-MET-07, TEL-MET-08), never from spans alone.
+   (`DREF/queries/ci-github-api.sql`, TEL-MET-07, TEL-MET-08), never from spans alone. Fetch
+   each run attempt with `python3 -I "$DREF"/queries/fetch_jobs.py OWNER/REPO RUN_ID ATTEMPT OUT_DIR`
+   (needs the `gh` CLI, a logged-in token and network). No token or no network: the queue,
+   rerun and flake numbers are `did not run:`; never estimate them from spans. The recipe has
+   only run on three synthetic rows, so say that beside any real figure.
+7. A number you did not produce (read from a doc, a dashboard, the owner) is reported as
+   quoted, with its source named and the mark `not reproduced`.
 
 Done: each recipe has a fixture, a command, an engine version and a golden output.
 
 ## 5. Dashboards
 
-1. Edit the data spec `DREF/generator/dashboard_specs.py` (set `--namespace` to the project's
-   prefix). Never hand-edit a rendered JSON file (TEL-DASH-01).
-2. Render and check the committed output:
+1. Copy `DREF/generator/` into the adopter repo and edit the copy's `dashboard_specs.py`, not
+   the installed skill. Never hand-edit a rendered JSON file (TEL-DASH-01).
+2. Check every panel's metric against the project's own instruments (`NS` plus the metric
+   name). The six shipped boards (`cli-usage`, `ci-pipeline`, `build`, `batch`, `service-red`,
+   `agent`) are examples over `example_*` names. Drop each board whose use case does not
+   apply, and rewrite or drop each panel whose metric the project does not emit. `--check` and
+   `dashboard_lint.py` pass on a board over metrics that do not exist: they prove the render
+   and the structure, never that the metric exists.
+3. Render and check the committed output:
 
    ```sh
    python3 -I "$DREF"/generator/dashboard_emit.py --namespace "$NS" --out "$DASH_DIR"
@@ -103,10 +134,10 @@ Done: each recipe has a fixture, a command, an engine version and a golden outpu
    python3 -I "$DREF"/checks/dashboard_lint.py "$DASH_DIR"
    ```
 
-3. When a throwaway Grafana is available, run
+4. When a throwaway Grafana is available, run
    `python3 -I "$DREF"/checks/verify_dashboards.py --url "$GRAFANA_URL" "$DASH_DIR"` (TEL-DASH-06).
    A dashboard never run against a live Grafana is unverified: say so.
-4. Route per `DREF/dashboards.md`. A use case with no shipped dashboard has its reason in
+5. Route per `DREF/dashboards.md`. A use case with no shipped dashboard has its reason in
    `QREF/metric-sets.md`; do not invent a panel set for it.
 
 Done: the lint is clean, the render matches the spec, and the live check ran or is named under
@@ -114,12 +145,18 @@ Done: the lint is clean, the render matches the spec, and the live check ran or 
 
 ## 6. Alerts and SLOs
 
+0. No alert or SLO asked for: step 6 is n/a, say so in the report and go to step 7. Thresholds
+   and targets come from the owner, so with none given write no rule file; ask.
 1. Recording rules, then alert rules with a volume guard and a staleness alert for batch jobs
    (`DREF/alerts.md`, TEL-DASH-08 to 13). Burn-rate alerts join two windows with `and` and carry
    no `for:`.
 2. Every alert carries a `summary` and a `runbook_question`, and a severity.
 3. Write the cases in `tests.yml`, including a low-traffic case and an early-ending series.
-4. Sloth only for service SLOs (TEL-DASH-14): generate the rules in CI, never commit them.
+4. Sloth only for service SLOs (TEL-DASH-14): generate the rules in CI, never commit them:
+   `sloth validate -i slo/` then `sloth generate -i slo/ -o rules/generated/`. `burn_lint` over
+   `slo/` exits 2 (`no rule files`): that is expected, it reads rule files only. The shipped
+   `DREF/alerting/` files are for the `example` namespace: running `burn_lint` on them proves
+   nothing about the project, so run every command on the project's own files.
 5. Run, each against the files you changed:
 
    ```sh
@@ -129,8 +166,11 @@ Done: the lint is clean, the render matches the spec, and the live check ran or 
    promtool test rules "$RULES_DIR"/tests.yml
    ```
 
-   pint also runs once on the seeded negative fixture, which must fail (TEL-DASH-12). A pint that
-   passes the negative is not checking.
+   pint also runs once on the seeded negative fixture
+   `DREF/checks/fixtures/alerts/neg2.rules.yml`, which must fail (TEL-DASH-12). A pint that
+   passes the negative is not checking. When `promtool` or `pint` is absent, `burn_lint` alone
+   is not enough to call the alerts checked: report the rest as `did not run:` and say the
+   rules are unverified beyond the burn-rate structure.
 
 Done: every rule file has a pass or a named `did not run:`.
 
@@ -138,7 +178,16 @@ Done: every rule file has a pass or a named `did not run:`.
 
 Every number carries its provenance: the query, the window, the engine and its version, exact or
 interpolated. Every usage figure is labelled "opted-in cohort", never "users" (TEL-MET-10).
-List `ran:` and `did not run:` with reasons. End with the owner decisions still open.
+List `ran:` and `did not run:` with reasons. End with the owner decisions still open. Shape:
+
+```text
+Questions: question | owner | action
+Rung: <rung> because <reason>
+Ran: <command> -> <result>
+Did not run: <command or step>: <reason>
+Numbers: <value> | <query, window, engine version, exact or interpolated>
+Open decisions: <thresholds, targets, retention, which boards>
+```
 
 ## Ask the owner
 
@@ -167,7 +216,7 @@ Cite the row; the fix is in the depth file.
 ## Dates and versions
 
 Read 2026-12-04. Tool pins (Grafana, Prometheus and promtool, pint, Sloth, DuckDB) are in
-`DREF/SKILL.md` with their read dates. This set installs none of promtool, pint or Sloth, and
+`DREF/SKILL.md` with their read dates. DuckDB is the repository's toolchain file pin, else 1.5.6. This set installs none of promtool, pint or Sloth, and
 their rows are verified separately; if you have none, say so.
 Not studied: real backend pricing beyond the facts rows, profiles.
 

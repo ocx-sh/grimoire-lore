@@ -51,16 +51,17 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(glob
 # TEL-CRASH-01 release, decisive: BIN is the binary built by the release job; prints 0
 grep -c -F -e "$HOME" -e "$PWD" "${BIN:?set BIN to the release binary}"
 # TEL-CRASH-02: an init site that lacks each setting; each command prints nothing
-export HAS='sentry::init|sentry_sdk[.]init|Sentry[.]init|SentrySdk[.]Init'
-git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob).claude/**' ':(glob)**/*.rs' ':(glob)**/*.py' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.cs' ':(exclude,glob).agents/**' \
-  | LACKS='server_name|ServerName' xargs -0 -r awk -f "$CHECKS"/file_gate.awk
-git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob).claude/**' ':(glob)**/*.rs' ':(glob)**/*.py' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.cs' ':(exclude,glob).agents/**' \
-  | LACKS='before_send|beforeSend|BeforeSend' xargs -0 -r awk -f "$CHECKS"/file_gate.awk
-git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob).claude/**' ':(glob)**/*.rs' ':(glob)**/*.py' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.cs' ':(exclude,glob).agents/**' \
-  | LACKS='data_collection|dataCollection|send_default_pii|sendDefaultPii|SendDefaultPii' xargs -0 -r awk -f "$CHECKS"/file_gate.awk
-# TEL-CRASH-04: every hit is reviewed for a default-off upload
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(glob)**/*.go' ':(glob)**/*.py' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.cs' ':(glob)**/*.toml' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' \
-  | xargs -0 -r grep -H -n -s -i -E -e 'crashpad' -e 'breakpad' -e 'minidump' -e 'core_?dump' --
+export HAS='sentry::init|sentry_sdk[.]init|Sentry[.]init|SentrySdk[.]Init|SentrySDK[.]start|SentryAndroid[.]init'
+sentry_files() { git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(glob)**/*.py' ':(glob)**/*.ts' ':(glob)**/*.tsx' ':(glob)**/*.js' ':(glob)**/*.mjs' ':(glob)**/*.cjs' ':(glob)**/*.vue' ':(glob)**/*.cs' ':(glob)**/*.kt' ':(glob)**/*.java' ':(glob)**/*.swift' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**'; }
+sentry_files | LACKS='server_name|[sS]erverName' xargs -0 -r awk -f "$CHECKS"/file_gate.awk
+sentry_files | LACKS='before_send|beforeSend|BeforeSend' xargs -0 -r awk -f "$CHECKS"/file_gate.awk
+sentry_files | LACKS='data_collection|dataCollection|send_default_pii|sendDefaultPii|SendDefaultPii' xargs -0 -r awk -f "$CHECKS"/file_gate.awk
+# TEL-CRASH-04: dump tool near an upload verb; every hit is reviewed for a default-off upload
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(glob)**/*.go' ':(glob)**/*.py' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.cs' ':(glob)**/*.toml' ':(exclude,glob)**/*test*' ':(exclude,glob)**/*spec*' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' \
+  | xargs -0 -r grep -H -n -s -i -E -e '(crashpad|breakpad|minidump|core_?dump).{0,60}(upload|attach|send|post|submit|dsn)' -e '(upload|attach|send|post|submit|dsn).{0,60}(crashpad|breakpad|minidump|core_?dump)' --
+# TEL-CRASH-05 locator: path-prefix flags in release builds; read whether each language that ships a crash reporter has its flag
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.sh' ':(glob)**/*.csproj' ':(glob)**/Directory.Build.props' ':(glob)**/Makefile' ':(glob)**/CMakeLists.txt' ':(glob)**/Taskfile*' ':(glob)**/.goreleaser*' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' \
+  | xargs -0 -r grep -H -n -s -E -e '-trimpath' -e 'PathMap' -e 'DeterministicSourcePaths' -e 'fdebug-prefix-map' -e '/pathmap' --
 ```
 
 ## Crash Rows
@@ -73,6 +74,7 @@ TEL-PRIV-12 sets consent and payload. These rows add the build and the SDK speci
 | TEL-CRASH-02 | If a Sentry or Sentry-compatible SDK is used, set `server_name` to a constant, set `max_breadcrumbs` to 0, set the SDK's data-collection option explicitly with every category off (JS `dataCollection`; Python 3.x `data_collection` with `stack_frame_variables=False`), and on SDKs that predate that option keep `sendDefaultPii` or `send_default_pii` false. Replace the event in `before_send` with a newly built fixed-schema event. Pin the SDK version and re-read its data-collection defaults on every major upgrade. | On JS v11, and on v10 with `dataCollection` set, the defaults collect user info, headers, bodies and frame variables, so `send_default_pii=False` alone is insufficient. Python sets `server_name` to the hostname when unset (both read 2026-12-04). | See block TEL-CRASH-02: each of the three commands prints nothing. The lockfile pins the SDK, and the option keys match the pinned version's options page. | MUST |
 | TEL-CRASH-03 | When no written crash-rate question needs a backend, write the crash report to a local file, print its path on stderr, and send nothing. The file holds the TEL-PRIV-12 fields plus what the user already saw on stderr, never environment values or credentials, and the message says "review before attaching". | No upload means no consent, no collector and no retention duty. rustc and human-panic do no automated error collection. Argued, not measured, as the better default. | Runtime: a forced panic under `strace -f -e trace=connect` shows 0 connections, stderr names a report path, and the file holds no canary from the environment. | CONSIDER |
 | TEL-CRASH-04 | Never attach a minidump, core file or memory snapshot to an uploaded report by default. If one is ever needed, it sits behind its own switch and is processed and dropped server-side. | Minidumps carry thread stacks, and Sentry native stores them off by default. | See block TEL-CRASH-04: every hit is reviewed for a default-off upload. | SHOULD |
+| TEL-CRASH-05 | Build every release binary of a tool that ships a crash or panic reporter with the builder's paths removed: Go `-trimpath -buildvcs=false`; C# `<PathMap>` with `<DeterministicSourcePaths>`; C++ `/pathmap` (MSVC) or `-fdebug-prefix-map` (GCC, Clang). Rust is TEL-CRASH-01. | Go embeds module and GOPATH paths in panic traces and build info unless built with `-trimpath`, and the other toolchains embed source paths in debug info. A path carries the builder's user name. UNVERIFIED (2026-12-04): per-toolchain leak size was not measured here. | See block TEL-CRASH-04, the TEL-CRASH-05 locator: it lists the flags in workflows, goreleaser files and project files; each release build of a crash-reporting tool has a hit. Decisive, on the binary the release job built: the release command in block TEL-CRASH-01 prints 0. | SHOULD |
 
 ## Governance Rows
 
@@ -82,13 +84,13 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.md' ':(glob
   | xargs -0 -r grep -l -i -s -e 'never collected' --
 # TEL-GOV-01 items: prints each page item with no hit, nothing when complete
 awk -v P='never collected|retention|IP address|DO_NOT_TRACK|reset|crash|update check|schema.version|contact|not legal advice|not sold' 'BEGIN { n = split(P, a, "|") } { for (i = 1; i <= n; i++) if (tolower($0) ~ tolower(a[i])) h[i] = 1 } END { for (i = 1; i <= n; i++) if (!h[i]) print "missing: " a[i] }' "${PAGE:?set PAGE to the page path}"
-# TEL-GOV-02 locator: default-endpoint constants and collector-looking URLs, reserved test hosts dropped; read each remaining hit outside test modules
-git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob).claude/**' ':(glob)**/*.rs' ':(glob)**/*.go' ':(glob)**/*.py' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.cs' ':(exclude,glob)**/*test*' ':(exclude,glob)**/tests/**' ':(exclude,glob).agents/**' \
-  | xargs -0 -r grep -H -n -s -E -e 'DEFAULT_(OTLP_)?ENDPOINT' -e 'https?://[^" ]*(otel|ingest|telemetry|collector)[^" ]*' -- \
-  | grep -v -E -e '[.](example|test|invalid|internal)([:/"]|$)' -e 'example[.](com|org|net)([:/"]|$)' -e 'localhost' -e '127[.]0[.]0[.]1' -e '\[::1\]'
-# TEL-GOV-03 anchor: must print the usage schema version
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*telemetry*' ':(glob)**/*telemetry*/**' ':(glob)**/otel*' ':(glob)**/otel*/**' ':(glob)**/*otlp*' ':(glob)**/*otlp*/**' ':(exclude,glob)**/*.md' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' \
-  | xargs -0 -r grep -H -n -s -i -E -e 'schema[._]?version' -e 'schema_url' --
+# TEL-GOV-02 locator: default-endpoint constants, collector-looking URLs and vendor ingest hosts; reserved test hosts, comment lines and doc hosts dropped; read each remaining hit (a PostHog hit can be site analytics, not product telemetry)
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob).claude/**' ':(glob)**/*.rs' ':(glob)**/*.go' ':(glob)**/*.py' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.cs' ':(exclude,glob)**/*test*' ':(exclude,glob)**/tests/**' ':(exclude,glob)**/vendor/**' ':(exclude,glob)**/node_modules/**' ':(exclude,glob)**/examples/**' ':(exclude,glob).agents/**' \
+  | xargs -0 -r grep -H -n -s -E -e 'DEFAULT_(OTLP_)?ENDPOINT' -e 'https?://[^" ]*(otel|ingest|telemetry|collector)[^" ]*' -e 'InstrumentationKey=' -e 'applicationinsights' -e 'dc[.]services[.]visualstudio' -e 'posthog' -e 'sentry[.]io' -- \
+  | grep -v -E -e '[.](example|test|invalid|internal)([:/"]|$)' -e 'example[.](com|org|net)([:/"]|$)' -e 'localhost' -e '127[.]0[.]0[.]1' -e '\[::1\]' -e ':[0-9]+:[[:space:]]*(//|#|[*]|/[*])' -e '(github[.]com|opentelemetry[.]io|aka[.]ms)/' -e 'href='
+# TEL-GOV-03 anchor: must print the usage schema version; OTLP schema_url and proto or JSON files are not it
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*telemetry*' ':(glob)**/*telemetry*/**' ':(glob)**/otel*' ':(glob)**/otel*/**' ':(glob)**/*otlp*' ':(glob)**/*otlp*/**' ':(exclude,glob)**/*.md' ':(exclude,glob)**/*.proto' ':(exclude,glob)**/*.json' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' \
+  | xargs -0 -r grep -H -n -s -i -E -e '[.]schema[.]version' -e 'schema[._]version *[:=]' --
 ```
 
 | ID | Rule | Rationale | Verification | Severity |

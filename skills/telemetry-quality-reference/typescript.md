@@ -61,7 +61,7 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/package.json'
 
 | ID | Rule | Rationale | Verification | Severity |
 |---|---|---|---|---|
-| TEL-TS-01 | Use matching lines: `@opentelemetry/sdk-node` 0.30N.x with the stable 3.N.x packages and exactly one `@opentelemetry/api` 1.10.x (as of 2026-12: 0.302.0, 3.1.2, 1.10.0; Node >=22.15.0). Import providers from `@opentelemetry/sdk-trace`. Never use `sdk-trace-base`, `sdk-trace-node`, `sdk-trace-web`, the Jaeger packages or deep `build/` imports. Pin experimental 0.x packages exactly. | 3.0.0 removed those packages. The last 2.x `sdk-trace-base` peers on `api <1.10.0`, so mixing it with the 3.x line is an ERESOLVE, while the matched line has no conflict. The README compatibility table stops at 2.0.x and is no guide. | See block TEL-TS-01; the grep prints nothing and `npm ls` shows one `api` version. | MUST |
+| TEL-TS-01 | Use matching lines: `@opentelemetry/sdk-node` 0.30N.x with the stable 3.N.x packages and exactly one `@opentelemetry/api` 1.10.x (as of 2026-12: 0.302.0, 3.1.2, 1.10.0; Node >=22.15.0). Import providers from `@opentelemetry/sdk-trace`. On the 3.x line never use `sdk-trace-base`, `sdk-trace-node`, `sdk-trace-web`, the Jaeger packages or deep `build/` imports. A tree still on the 2.x line lists them legitimately; any `package.json` that lists them next to `sdk-node` 0.30N or `sdk-trace` 3.x is the ERESOLVE case. Pin experimental 0.x packages exactly. | 3.0.0 removed those packages. The last 2.x `sdk-trace-base` peers on `api <1.10.0`, so mixing it with the 3.x line is an ERESOLVE, while the matched line has no conflict. The README compatibility table stops at 2.0.x and is no guide. | See block TEL-TS-01; the grep prints nothing and `npm ls` shows one `api` version. A hit in a file pinned to 2.x (`"^2.` or `"2.`) is not a finding; review each hit's version line. | MUST |
 | TEL-TS-04 | In a CLI, load the SDK with `await import('@opentelemetry/sdk-node')` only after the consent and kill-switch gate passes (`TEL-USE-01`, `-03`). | The import costs about 0.4 s against 44 ms for an empty Node start, paid even by a user who opted out. | See block TEL-TS-04; no hit in a CLI entry module. It catches named, side-effect and multi-line static imports and CommonJS `require` (red on `const { NodeSDK } = require('@opentelemetry/sdk-node')`). Which modules are CLI entries is review. | SHOULD |
 | TEL-TS-05 | Start the SDK with `startNodeSdk()` in new code. A service preloads it with `node --import ./telemetry.mjs` (ESM, plus `--experimental-loader=@opentelemetry/instrumentation/hook.mjs`) or `--require` (CJS), from a preload file that imports no application module. | Only `startNodeSdk()` honours `OTEL_CONFIG_FILE`, and instrumentation patches only the modules loaded after the SDK starts. | See block TEL-TS-05; it prints nothing. The allow-list names files marked for migration. | SHOULD |
 | TEL-TS-07 | Take the Logs API from `@opentelemetry/api` 1.10 or later (`import { logs } from '@opentelemetry/api'`). Never add `@opentelemetry/api-logs`. An OTel logs pipeline is not a CLI logging library: `console.*` is not routed into it (TS-OBS-02). | As of `@opentelemetry/api` 1.10.0 (2026-10-20) the Logs API lives in the stable API package, and `sdk-logs` 3.1.2 peers only on it. The status page lags the packages. | See block TEL-TS-07; it prints nothing. | SHOULD |
@@ -77,7 +77,7 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.ts' ':(glob
 python3 -I "$CHECKS"/exit_budget.py --budget-ms 500 --tool-var "$TOOL_VAR" -- "$BIN" "$CMD"
 # TEL-TS-03: a file that starts the SDK and names no log level (a launcher may set it: read)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.ts' ':(glob)**/*.mts' ':(glob)**/*.mjs' ':(glob)**/*.js' \
-  | HAS='startNodeSdk' LACKS='OTEL_LOG_LEVEL|logLevel' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
+  | HAS='startNodeSdk|new NodeSDK' LACKS='OTEL_LOG_LEVEL|logLevel' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-TS-03: gate, runtime. Armed and off runs of the same command print the same stdout (CMD is the command line; arm the tool through its own variable, TOOL_VAR=1)
 env "$TOOL_VAR=1" $CMD >out.txt 2>err.txt
 OTEL_SDK_DISABLED=true $CMD >out.off.txt 2>/dev/null
@@ -87,7 +87,7 @@ cmp out.txt out.off.txt
 | ID | Rule | Rationale | Verification | Severity |
 |---|---|---|---|---|
 | TEL-TS-02 | On every exit path of a process that started the SDK, run `await sdk.shutdown()` inside try/catch before `process.exit()`. A SIGTERM handler does the same and exits 143. Never shut down from `process.on('exit')` and never rely on `beforeExit` when `process.exit` may run. | No shutdown, or `beforeExit` followed by `process.exit`, delivered 0 requests. `shutdown()` rejects on a failed export and, uncaught, turned the exit code into 1 (measured). | See block TEL-TS-02; it prints nothing. A child's `.on('exit')` is not a hit. Red on a shutdown inside an exit hook; green on `await sdk.shutdown()` then `process.exit(0)`. Gate: a test with a failing exporter asserts the exit code is unchanged and one request arrived. | MUST |
-| TEL-TS-03 | A CLI sets `OTEL_LOG_LEVEL=none` (or `error`, or the `logLevel` option) before `startNodeSdk()`. | `startNodeSdk` logs SDK diagnostics at INFO to stdout (80 bytes on an error-free run), which breaks a CLI whose stdout is data. | See block TEL-TS-03. The locator prints nothing, or names a file whose launcher sets the variable. Gate: `cmp` succeeds; for a CLI with no stdout of its own, `test ! -s out.txt`. | MUST |
+| TEL-TS-03 | A CLI sets `OTEL_LOG_LEVEL=none` (or `error`, or the `logLevel` option) before `startNodeSdk()`. | `startNodeSdk` logs SDK diagnostics at INFO to stdout (80 bytes on an error-free run), which breaks a CLI whose stdout is data. UNVERIFIED (2026-12-04): whether `new NodeSDK()` prints the same; the locator covers both starters because real trees mostly use `new NodeSDK(`. | See block TEL-TS-03. The locator prints nothing, or names a file whose launcher sets the variable. Gate: `cmp` succeeds; for a CLI with no stdout of its own, `test ! -s out.txt`. | MUST |
 
 ## Carrier and Deno
 
@@ -97,8 +97,8 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/package.json'
   | xargs -0 -r grep -H -n -E -e '"@opentelemetry/propagator-env-carrier" *: *"' -- | grep -v -E -e '": *"[0-9]+\.[0-9]+\.[0-9]+"'
 # TEL-TS-08: OTEL_DENO outside the allow-list of service task files (an absent list is empty)
 A=.agents/telemetry-allow.txt; [ -f "$A" ] || A=/dev/null
-git ls-files -z --cached --others --exclude-standard -- . ':(exclude,glob)**/*.md' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' \
-  | xargs -0 -r grep -l -F -e 'OTEL_DENO' -- | awk 'FILENAME == ARGV[1] { a[$0]; next } !($0 in a)' "$A" -
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/deno.json*' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' \
+  | xargs -0 -r grep -s -l -F -e 'OTEL_DENO' -- | awk 'FILENAME == ARGV[1] { a[$0]; next } !($0 in a)' "$A" -
 ```
 
 The carrier of `TEL-TS-06`:

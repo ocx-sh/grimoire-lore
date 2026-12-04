@@ -11,13 +11,13 @@ Contents: [Dates and Versions](#dates-and-versions) · [Source Lists](#source-li
 
 ## Dates and Versions
 
-Read 2026-12-04. `$CHECKS` is `.claude/skills/telemetry-quality-reference/checks` (`$CLAUDE_CONFIG_DIR/skills/telemetry-quality-reference/checks` when installed globally). Measured on Linux only: dash 0.5.12, bash 5.2.15, BusyBox ash 1.37, curl 7.88.1, pwsh 7.4.2 and 7.5.0. Not measured: bash 3.2, macOS, Windows, Windows PowerShell 5.1.
+Read 2026-12-04. `$CHECKS` is `.claude/skills/telemetry-quality-reference/checks` (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/telemetry-quality-reference/checks` when installed globally). Measured on Linux only: dash 0.5.12, bash 5.2.15, BusyBox ash 1.37, curl 7.88.1, pwsh 7.4.2 and 7.5.0. Not measured: bash 3.2, macOS, Windows, Windows PowerShell 5.1.
 
 | Fact | Source and source date | Rows | Re-check |
 |---|---|---|---|
 | `OTEL_SDK_DISABLED` is a boolean that disables on case-insensitive `true` only | [SDK environment variables](https://raw.githubusercontent.com/open-telemetry/opentelemetry-specification/main/specification/configuration/sdk-environment-variables.md), read 2026-12-04 | 01, PSH-02 | 12 months |
 | W3C Trace Context Level 2 is a Candidate Recommendation Draft; the random flag is `0x02`, a SHOULD when the right-most 7 bytes are random | [W3C](https://www.w3.org/TR/trace-context-2/), 2024-03-28 | 06, PSH-03 | at Recommendation status |
-| `tobert/otel-cli` v0.6.1 is the live line; `equinix-labs/otel-cli` last release v0.4.5 (2024-04-01); `krzko/opentelemetry-shell` last release v0.0.9 (2022-10-13), last push 2023-11-11; `serkan-ozal/otel-bash` v0.0.2, last push 2023-09-19 | [tobert changelog](https://github.com/tobert/otel-cli/blob/main/CHANGELOG.md), 2026-11-09; the other three via the GitHub releases API, 2026-12-04 | 08 | 6 months (one maintainer) |
+| `tobert/otel-cli` v0.6.1 is the live line; `equinix-labs/otel-cli` last release v0.4.5 (2024-04-01; its CHANGELOG lists 0.4.6, dated 2024-05-13, with no release; the last commit, 2025-04-21, reverted a fork move to `tobert`, so the two lines are not cleanly split); `krzko/opentelemetry-shell` last release v0.0.9 (2022-10-13), last push 2023-11-11; `serkan-ozal/otel-bash` v0.0.2, last push 2023-09-19 | [tobert changelog](https://github.com/tobert/otel-cli/blob/main/CHANGELOG.md), 2026-11-09; the other three via the GitHub releases API, 2026-12-04 | 08 | 6 months (one maintainer) |
 | Thoth v5.68.0 added 3.2 to 4.1 s per script; a raw curl emitter 5 ms | [Thoth](https://github.com/plengauer/Thoth), 2026-12-03; measured | 08 | 6 months |
 | PowerShell 7.6 LTS is supported to 2028-11-14; 7.4 and 7.5 ended 2026-11-10 | [support lifecycle](https://learn.microsoft.com/en-us/powershell/scripting/install/powershell-support-lifecycle), 2026-09-09 | PSH-06 | 2027-11, or at a release |
 | On pwsh 7.4 and later `-TimeoutSec` aliases `-ConnectionTimeoutSeconds`, whose default 0 waits forever; `-TimeoutSec 2` bounded a stalled collector at 2010 ms | measured on 7.4.2 and 7.5.0, 2026-12-04 | PSH-02 | each pwsh major |
@@ -61,13 +61,13 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.sh' \
   | HAS='v1/traces' LACKS='OTEL_SDK_DISABLED' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.sh' \
   | HAS='OTEL_SDK_DISABLED' LACKS=':upper:|,,|TRUE|True|[[]Tt[]]' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
-# TEL-SH-03: an id line that takes its value from $RANDOM, uuidgen or $$
+# TEL-SH-03: an id line that takes its value from $RANDOM, uuidgen or $$ ($${ is an escaped $ in Grafana and Compose files, not a hit)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.sh' ':(glob)**/*.yml' ':(glob)**/*.yaml' \
-  | xargs -0 -r grep -s -n -H -E -e 'RANDOM|uuidgen|[$][$]' -- \
+  | xargs -0 -r grep -s -n -H -E -e 'RANDOM|uuidgen|[$][$]([^{]|$)' -- \
   | grep -E -e '^[^:]*:[0-9]+:.*(trace|span)'
-# TEL-SH-04: a file that uses %s%N and never tests the length of the result
+# TEL-SH-04: a date +%s%N call that is not a heredoc delimiter (EOF, DELIM); read each line for a length test on the result
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.sh' ':(glob)**/*.yml' ':(glob)**/*.yaml' \
-  | HAS='%s%N' LACKS='[$][{]#' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
+  | xargs -0 -r grep -s -n -H -E -e 'date [^|]*%s%N' -- | grep -v -E -e 'EOF|DELIM'
 # TEL-SH-06: a hardcoded traceparent flag; a hit on a minted root must read -03, a propagated-parent fixture is fine
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.sh' ':(glob)**/*.yml' ':(glob)**/*.yaml' \
   | xargs -0 -r grep -s -n -H -E -e 'TRACEPARENT=.?00-[^ "]*-0[0-9a-f]' --
@@ -86,6 +86,9 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.sh' ':(glob
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.sh' ':(glob)**/*.yml' ':(glob)**/*.yaml' \
   | xargs -0 -r grep -s -l -E -e 'v1/(traces|logs|metrics)' -e 'OTEL_EXPORTER_OTLP' -- | tr '\n' '\0' \
   | xargs -0 -r grep -s -n -H -i -E -e '(-H|--header)[ =]+.?([$]|[^ ]*(authorization|x-api-key|api-key))' --
+# TEL-SH-02: an OTLP header secret at workflow or job level (indent 2 or 6) instead of the emitting step's own env:; any hit fails
+git ls-files -z --cached --others --exclude-standard -- ':(glob).github/**/*.yml' ':(glob).github/**/*.yaml' \
+  | xargs -0 -r grep -s -n -H -E -e '^( {2}| {6})OTEL_EXPORTER_OTLP_([A-Z]+_)?HEADERS: *[$][{][{] *secrets' --
 # TEL-SH-08: a rejected tool anywhere outside Markdown, .agents and .claude
 git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob)**/*.md' ':(exclude).agents' ':(exclude).claude' \
   | xargs -0 -r grep -s -n -H -E -e 'equinix-labs/otel-cli|krzko/opentelemetry-shell|serkan-ozal/(otel-bash|otel-cli)|plengauer/Thoth' --
@@ -93,15 +96,15 @@ git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob)**/*.md'
 
 | ID | Rule | Rationale | Verification | Severity |
 |---|---|---|---|---|
-| TEL-SH-02 | Feed OTLP headers to curl through `-K -` from `printf` (a builtin) or a mode-0600 file. Never `-H "Authorization: ..."` with a credential, never a header held whole in a variable. The credential reaches only the emitting step's own `env:`. | A `/proc/*/cmdline` scan during a stalled call found the secret once with `curl -H` and 0 times with `-K -`. The shipped emitter writes every header, including the content type, into the `-K -` config. The `GITHUB_ENV` ban is TEL-CORR-06. | Run `emitter_check.py`: static row `argv-header`, and the `armed` row proves the credential still reaches the sink as a header. See block TEL-SH-02: the scan sees continuation lines and a header passed whole as a variable (`-H "$AUTH_HEADER"`). Scope is files that talk OTLP; a leak in a non-OTLP script is out of scope for TEL-SH-02, report it under the project's own shell-security rule. | MUST |
-| TEL-SH-08 | When a binary is wanted, pin `tobert/otel-cli` (v0.6.1 or newer) by version and checksum. Never reference `equinix-labs/otel-cli`, `krzko/opentelemetry-shell` or `serkan-ozal/otel-bash`, and never source Thoth's `otel.sh` in a step expected to run under a few seconds. | The rejected three are dormant (last releases 2024-04-01, 2022-10-13 and 2023-09-19). Thoth added 3.2 to 4.1 s per script against 5 ms for the raw emitter. | See block TEL-SH-08: any hit fails, or links a recorded decision. Research notes that name a tool to reject it are Markdown and out of scope. | SHOULD |
+| TEL-SH-02 | Feed OTLP headers to curl through `-K -` from `printf` (a builtin) or a mode-0600 file. Never `-H "Authorization: ..."` with a credential, never a header held whole in a variable. The credential reaches only the emitting step's own `env:` (step level, never workflow or job level). | A `/proc/*/cmdline` scan during a stalled call found the secret once with `curl -H` and 0 times with `-K -`. The shipped emitter writes every header, including the content type, into the `-K -` config. The `GITHUB_ENV` ban is TEL-CORR-06. | Run `emitter_check.py`: static row `argv-header`, and the `armed` row proves the credential still reaches the sink as a header. See block TEL-SH-02: the scan sees continuation lines and a header passed whole as a variable (`-H "$AUTH_HEADER"`). The workflow-level scan lists an `OTEL_EXPORTER_OTLP_*HEADERS` secret set above step level, where every step inherits it. Scope is files that talk OTLP; a leak in a non-OTLP script is out of scope for TEL-SH-02, report it under the project's own shell-security rule. | MUST |
+| TEL-SH-08 | When a binary is wanted, pin `tobert/otel-cli` (v0.6.1 or newer) by version and checksum. Never reference `equinix-labs/otel-cli`, `krzko/opentelemetry-shell` or `serkan-ozal/otel-bash`, and never source Thoth's `otel.sh` in a step expected to run under a few seconds. | The rejected three are dormant (last releases 2024-04-01, 2022-10-13 and 2023-09-19). Thoth added 3.2 to 4.1 s per script against 5 ms for the raw emitter. | See block TEL-SH-08: any hit fails, or links a recorded decision. Research notes that name a tool to reject it are Markdown and out of scope, and so are hits inside the rejected tool's own repository. | SHOULD |
 
 ## PowerShell
 
 ```sh
-# TEL-PSH-01: -match, -imatch or -notmatch on a lowercase hex grammar; any hit fails, -cmatch does not hit
+# TEL-PSH-01: -match, -imatch or -notmatch on a lowercase hex class (no A-F) with a {16} or {32} count; any hit fails, -cmatch does not hit
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.ps1' ':(glob)**/*.psm1' \
-  | xargs -0 -r grep -s -n -H -i -E -e '(^|[[:space:]])-(i|not|inot)?match[[:space:]].*(0-9a-f|a-f0-9|a-f\\d)' --
+  | xargs -0 -r awk '/(^|[[:space:]])-(i|not|inot)?match[[:space:]]/ && /0-9a-f|a-f0-9/ && !/A-F/ && /[{](16|32)[}]/ { print FILENAME ":" FNR ": " $0 }'
 # TEL-PSH-02: an emitter file (one that posts to v1/traces; installers are out of scope) with no literal -TimeoutSec 1 to 5; any listing fails
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.ps1' ':(glob)**/*.psm1' \
   | HAS='Invoke-(RestMethod|WebRequest)' ALSO='v1/traces' LACKS='-TimeoutSec +[1-5]([^0-9]|$)' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --

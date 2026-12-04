@@ -12,6 +12,16 @@ paths:
   - "**/Otel*/**"
   - "**/*otlp*"
   - "**/*otlp*/**"
+  - "**/*Telemetry*"
+  - "**/*Telemetry*/**"
+  - "**/*Otlp*"
+  - "**/*Otlp*/**"
+  - "**/*OTLP*"
+  - "**/*OTLP*/**"
+  - "**/*OTel*"
+  - "**/*OTel*/**"
+  - "**/*Observability*"
+  - "**/observability*"
   - "**/TELEMETRY.md"
   - "**/instrumentation.ts"
   - "**/instrumentation.js"
@@ -41,7 +51,7 @@ metadata:
 
 Traps, not a tutorial. Every line names a mistake generated telemetry code makes by default: an `OTEL_*` endpoint that arms usage reporting, a simple processor that blocks exit on a dead collector, a wrapper that scrubs `TRACEPARENT`, a run id used as a metric label. Scope: instrumentation code in any language the catalog covers, usage telemetry (consent, payload, crash reports), trace and run identity across processes and CI, Collector configs and build-tool traces. Logging and stream discipline stay with the language sets. Dashboards, alerts and queries are `telemetry-dashboards`.
 
-This rule loads by file name. Keep instrumentation, the attribute constants module and the gate under a path containing `telemetry`, `otel` or `otlp`; an adopter overrides that once, in its own layout note. Cost: instrumentation in `main.rs` or `app.py` gets no rule on that edit, only the language-set pointer, and a CI workflow edit loads this index even when the workflow emits nothing.
+This rule loads by file name. Keep instrumentation, the attribute constants module and the gate under a path containing `telemetry`, `otel`, `otlp` or `observability`; an adopter overrides that once, in its own layout note. Globs are case-sensitive, so the capitalised forms (`Telemetry`, `OTel`, `Otlp`, `OTLP`, `Observability`) are listed beside the lower-case ones; a name such as `Tracing` matches none of them. Cost: instrumentation in `main.rs` or `app.py` gets no rule on that edit, only the language-set pointer, and a CI workflow edit loads this index even when the workflow emits nothing.
 
 Terms, used identically in every file: **run id** is the CI run (`cicd.pipeline.run.id`). **Attempt** is the CI run attempt. **Invocation id** is one per process, `service.instance.id`. **Installation id** is the optional stable random id of TEL-PRIV-02. Never call the per-process id a run id.
 
@@ -51,7 +61,7 @@ Contents: [The Gate](#the-gate) · [Non-Negotiables](#non-negotiables) ·
 
 ## The Gate
 
-Run it after every change to instrumentation, an exporter, a Collector config or a CI file that carries trace context. The scripts ship in the `telemetry-quality-reference` skill: `CHECKS=.claude/skills/telemetry-quality-reference/checks` (`~/.claude/skills/` when installed globally). `BIN` is the tool under test and `CMD` a representative command. `TOOL_VAR` is the tool's own telemetry variable. `SPAWN_CMD` is a command that spawns a child. `N` and `EXPORT_DIR` are the expected count and the export directory of a bulk exporter.
+Run it after every change to instrumentation, an exporter, a Collector config or a CI file that carries trace context. The scripts ship in the `telemetry-quality-reference` skill: `CHECKS=.claude/skills/telemetry-quality-reference/checks` (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/` when installed globally). `BIN` is the tool under test and `CMD` a representative command. `TOOL_VAR` is the tool's own telemetry variable. `SPAWN_CMD` is a command that spawns a child. `N` and `EXPORT_DIR` are the expected count and the export directory of a bulk exporter.
 
 ```sh
 sh "$CHECKS"/telemetry-lint.sh                                                  # 1 names, signals, cardinality, units, clocks (TEL-ATTR, TEL-SIG, TEL-TIME)
@@ -88,21 +98,20 @@ Every line below blocks a merge within the scope it names. IDs resolve through [
 | 16 | Mint a random UUID v4 `service.instance.id` per process (the invocation id), never derived from the installation id, host or pid. Prefix project names with a reverse domain you control. Never hard-rename, delete or retype a shipped name: rename in the four steps. | TEL-ATTR-03, TEL-ATTR-04, TEL-ATTR-09 |
 | 17 | Declare one primary signal per tool; without an SDK trace pipeline that is one event record per invocation. Never put an identifier or free value on any metric dimension, including View attributes and `spanmetrics` or `count` dimensions. | TEL-SIG-01, TEL-SIG-03 |
 | 18 | Resolve the parent with the five-step ladder: ignore switch, valid inherited `TRACEPARENT`, valid provider-named context such as `CI_TRACEPARENT`, CI derivation, random root. A derived id never overrides a valid carrier. | TEL-CORR-02 |
-| 19 | Give every exporter that leaves the host a persistent `sending_queue` on a durable volume. Ship a canary test, naming the config it loads, with every config that exports to a shared backend. Metrics derived from short-lived producers drop per-process and per-person identity. The githubreceiver gets the run-id string transform. | TEL-PIPE-04, TEL-PIPE-08, TEL-PIPE-12, TEL-PIPE-16 |
-| 20 | Never put a per-run value into a build cache-key input. A converter resolves its parent from the build's recorded carrier before its own `TRACEPARENT`, reads build events through a per-field allow-list, takes every timestamp from the source record, and classifies cache truth from the executor record as `hit`, `miss` or `uncacheable`. | TEL-BUILD-01, TEL-BUILD-02, TEL-BUILD-04, TEL-BUILD-05, TEL-BUILD-06, TEL-TIME-02 |
-| 21 | GenAI prompt and completion content capture stays off unless explicitly enabled. | TEL-AGENT-03 |
+| 19 | Give every exporter that leaves the host a persistent `sending_queue` on a durable volume. Ship a canary test, naming the config it loads, with every config that exports to a shared backend. | TEL-PIPE-04, TEL-PIPE-08 |
+| 20 | Never put a per-run value into a build cache-key input. | TEL-BUILD-01 |
 
 ## Where the Depth Is
 
-Read the file for the work you are about to do, not for the topic it is filed under. One level deep: these files do not point at each other. Depth files, checks scripts and templates ship in the `telemetry-quality-reference` skill this rule requires; load it, or read `.claude/skills/telemetry-quality-reference/<file>` (`~/.claude/skills/` when installed globally).
+Read the file for the work you are about to do, not for the topic it is filed under. One level deep: these files do not point at each other. Depth files, checks scripts and templates ship in the `telemetry-quality-reference` skill this rule requires; load it, or read `.claude/skills/telemetry-quality-reference/<file>` (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/` when installed globally).
 
 | Doing… | Read |
 |---|---|
 | Starting telemetry in a tool, or deciding what a CLI, CI step, build, batch job, service, library, desktop app, editor extension, AI agent or test run emits (use-case table; TEL-TEST) | [telemetry-quality-reference/use-cases.md](../skills/telemetry-quality-reference/use-cases.md) |
 | Writing the arming gate, opt-out handling, `DO_NOT_TRACK`, a first-run notice, a payload preview, CI or agent caller tags, an installer, an update check, the off-source test (TEL-USE) | [telemetry-quality-reference/consent.md](../skills/telemetry-quality-reference/consent.md) |
-| Choosing an identifier, hashing a value, writing the exported field list, the never-collected list, resource detectors, a canary test, IP handling (TEL-PRIV) | [telemetry-quality-reference/privacy.md](../skills/telemetry-quality-reference/privacy.md) |
+| Choosing an identifier, hashing a value, writing the exported field list, the never-collected list, resource detectors, a canary test, IP handling, the command dimension, request headers (TEL-PRIV) | [telemetry-quality-reference/privacy.md](../skills/telemetry-quality-reference/privacy.md) |
 | Adding a crash reporter or Sentry, writing `TELEMETRY.md`, a schema version, a managed off switch, deletion by id (TEL-CRASH, TEL-GOV) | [telemetry-quality-reference/crash-and-governance.md](../skills/telemetry-quality-reference/crash-and-governance.md) |
-| Ending a process that exports: exit deadline, flush, processor choice, signals, hard exit, panic hooks, retries, queue size, spool, count check (TEL-RUN) | [telemetry-quality-reference/runtime.md](../skills/telemetry-quality-reference/runtime.md) |
+| Ending a process that exports: exit deadline, flush, processor choice, signals, hard exit, panic hooks, retries, queue size, spool, detached sender, background thread, count check (TEL-RUN) | [telemetry-quality-reference/runtime.md](../skills/telemetry-quality-reference/runtime.md) |
 | Reading or writing an `OTEL_*` variable: endpoint URL, protocol, timeout unit, the kill switch, exporter `none`, resource attributes, precedence, `OTEL_CONFIG_FILE`; the per-language behaviour matrix (TEL-CFG) | [telemetry-quality-reference/config.md](../skills/telemetry-quality-reference/config.md) |
 | Passing `TRACEPARENT` or `BAGGAGE` to or from a child, wrapper, container or service; an ignore switch; untrusted parents (TEL-CORR) | [telemetry-quality-reference/correlation.md](../skills/telemetry-quality-reference/correlation.md) |
 | Run, attempt and job ids; deriving trace ids; GitHub, GitLab, Buildkite, CircleCI, Azure or Jenkins; dispatch hops; sampling across processes (TEL-CI) | [telemetry-quality-reference/ci-identity.md](../skills/telemetry-quality-reference/ci-identity.md) |
@@ -137,6 +146,7 @@ A claim marked **UNVERIFIED (2026-12-04)** never carries a MUST. Not studied: Wi
 ## Siblings
 
 - **`rust-quality`**: OBS-03 to 26 own tracing mechanics. OBS-12 admits the OpenTelemetry crates only through this gate.
+- **`java-quality`, `kotlin-quality`, `swift-quality`, `shell-quality` and `powershell-quality`**: each carries a one-line pointer to this set. No C++ source rule exists, so a C++ source edit loads nothing here unless its path matches the globs.
 - **`python-quality`** (PY-OBS) and **`go-quality`** (GO-OBS): logging and metric naming. Exporting telemetry is this set.
 - **`typescript-quality`**: TS-OBS-02 keeps logging libraries out of CLIs. An OpenTelemetry SDK is a TEL-RUN decision.
 - **`csharp-quality`**: CS-OBS-13, 17 to 24 and 29.

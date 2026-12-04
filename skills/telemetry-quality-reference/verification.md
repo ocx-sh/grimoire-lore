@@ -28,7 +28,7 @@ Measured 2026-12-04 on a Linux host. Rows: none. Every fact below is a property 
 
 ## Setup
 
-`CHECKS` is `.claude/skills/telemetry-quality-reference/checks` (`$CLAUDE_CONFIG_DIR/skills/telemetry-quality-reference/checks` when installed globally). Run every command from the repository root. Python 3.11 is the only requirement for steps 2 to 6; step 1 needs POSIX `sh`, `git`, `grep`, `xargs`, and `jq` only for the Weaver rows.
+`CHECKS` is `.claude/skills/telemetry-quality-reference/checks` (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/telemetry-quality-reference/checks` when installed globally). Run every command from the repository root. Python 3.11 is the only requirement for steps 2 to 6; step 1 needs POSIX `sh`, `git`, `grep`, `xargs`, and `jq` only for the Weaver rows.
 
 Set the scope variables of `telemetry-lint.sh` before step 1. They default to a Rust layout, so a repository with another layout must set them or the lint reads nothing.
 
@@ -66,7 +66,7 @@ Which steps apply follows the use case. The map:
 | Build converter | 1, 4 with `--files`, 5, 6 |
 | Service | 1, 4 |
 | Library | 1 only: it emits nothing without a host SDK |
-| Desktop app, editor extension, AI agent | 1, 3, 4, and 5 when it spawns a child |
+| Desktop app, editor extension, AI agent | 1, 3, 4; 2 on the quit path (desktop app) and for a task-scoped agent run, which obeys the CLI exit rules; 5 when it spawns a child. A service-style agent skips 2 |
 
 For the language touched, run the verification blocks of that language's file. For a Collector config, run the blocks of `pipeline.md`. A block labelled `# TEL-XXX-NN` under a row table is that row's check.
 

@@ -15,7 +15,7 @@ Depth for the `telemetry-dashboards` rule, installed with it. The rule index say
 | File | Holds |
 |---|---|
 | [dashboards.md](dashboards.md) | Delivery route, the six dashboards, the spec and generator, live verification, the Foundation SDK pin (TEL-DASH-01 to 04, 06, 07; 05 is retired) |
-| [alerts.md](alerts.md) | Burn-rate rules, volume guards, staleness, severities and annotations, promtool and pint, rule tests, Sloth (TEL-DASH-08 to 14) |
+| [alerts.md](alerts.md) | Burn-rate rules, volume guards, staleness, severities and annotations, promtool and pint, rule tests, Sloth (TEL-DASH-08 to 15) |
 | [queries.md](queries.md) | Storage ladder, reading Collector JSON with DuckDB, dedup, reruns, percentile provenance, short-process PromQL, LogQL and TraceQL recipes, goldens (TEL-QRY-01 to 11) |
 
 ## Shipped files
@@ -31,7 +31,7 @@ Depth for the `telemetry-dashboards` rule, installed with it. The rule index say
 
 ## checks/
 
-Scripts the rule's Gate runs. Set `CHECKS=.claude/skills/telemetry-dashboards-reference/checks` (`$CLAUDE_CONFIG_DIR/skills/telemetry-dashboards-reference/checks` when installed globally). Python scripts need Python 3.11 and the standard library, run as `python3 -I`, take `--help` (exit 0), exit 0 clean, 1 on findings and 2 on bad usage (a missing path or an empty directory included). The lints and `verify_dashboards.py` carry `--self-test` over `checks/fixtures/`; `gen_otlp.py` and the generator do not. A clean lint prints nothing.
+Scripts the rule's Gate runs. Set `CHECKS=.claude/skills/telemetry-dashboards-reference/checks` (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/telemetry-dashboards-reference/checks` when installed globally). Python scripts need Python 3.11 and the standard library, run as `python3 -I`, take `--help` (exit 0), exit 0 clean, 1 on findings and 2 on bad usage (a missing path or an empty directory included). The lints and `verify_dashboards.py` carry `--self-test` over `checks/fixtures/`; `gen_otlp.py` and the generator do not. A clean lint prints nothing.
 
 | Script | Rules | Reads |
 |---|---|---|

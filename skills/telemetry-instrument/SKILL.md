@@ -1,6 +1,6 @@
 ---
 name: telemetry-instrument
-description: Procedure for adding or extending telemetry in a command-line tool, CI step, build wrapper, batch job, service, library, desktop app or AI agent, covering the signal shape per use case, OpenTelemetry SDK or a hand-built single request per language, the OTEL_* configuration contract, the consent and opt-out ladder, the exported field allow-list, crash reporting, the bounded exit flush and the TELEMETRY.md page. Use when someone asks to add telemetry, tracing, OpenTelemetry or OTLP export, product usage analytics in a tool, crash reporting or metrics to a codebase, to instrument a CLI or service, to add an opt-out or DO_NOT_TRACK support, or to stop telemetry export from slowing down or breaking exit. Not for linking processes or CI jobs into one trace (telemetry-correlate), dashboards or queries (telemetry-analyze), or web, docs-site or campaign analytics (marketing-measurement, docs-instrument).
+description: Procedure for adding or extending telemetry in a CLI, CI step, build wrapper, batch job, service, library, desktop app or AI agent, covering the signal shape, OpenTelemetry SDK or a hand-built single request, the OTEL_* configuration contract, the consent and opt-out ladder, the field allow-list, crash reporting, Bazel or Gradle build traces, a Collector config, the exit flush and TELEMETRY.md. Use when someone asks to add telemetry, distributed tracing, OpenTelemetry or OTLP export, usage analytics or PostHog, Segment or Sentry events in a CLI, desktop app or backend, crash reporting, to get build traces into a Collector, to write a Collector config, to add an opt-out or DO_NOT_TRACK support, or to stop telemetry export from slowing down or breaking exit. Not for linking processes or CI jobs into one trace (telemetry-correlate), dashboards or queries (telemetry-analyze), debug logging with slog or the Rust tracing crate, or web, docs-site or campaign analytics (marketing-measurement, docs-instrument).
 license: Apache-2.0
 metadata:
   summary: Nine steps from classifying the process to running the telemetry Gate, with a stop for the owner's consent, destination and data decisions before any code
@@ -27,14 +27,18 @@ live in the `telemetry-quality-reference` skill.
 
 Stop when every Gate step of the `telemetry-quality` rule has a pass, a finding or a named
 `did not run:` with its reason, and the report lists the owner decisions taken. Stop at
-[step 3](#3-ask-the-owner) until the owner answers. A green Gate proves six contracts on the
+[step 3](#3-ask-the-owner) only when it says to. Findings in files the change does not touch go
+under `pre-existing findings:` in the report and do not block. Re-run the Gate at most 3 times
+after the first run, then report what remains and stop. A green Gate proves six contracts on the
 commands run and nothing about a field nobody planted a canary in; say so.
 
 ## Before you start
 
-- `REF` is the `telemetry-quality-reference` skill: `.claude/skills/telemetry-quality-reference`
-  (`~/.claude/skills/` when installed globally). `CHECKS` is `REF/checks`, `TEMPLATES` is
-  `REF/templates`. A missing skill means the set is not installed: say
+- `REF` is the `telemetry-quality-reference` skill. Resolve it in this order:
+  `.claude/skills/telemetry-quality-reference`, `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/telemetry-quality-reference`,
+  then `../telemetry-quality-reference` beside this `SKILL.md` (a source or worktree checkout has
+  `skills/telemetry-quality-reference` and no `.claude/skills`). `CHECKS` is `REF/checks`, `TEMPLATES` is
+  `REF/templates`. If none exists the set is not installed: say
   `grim add ghcr.io/ocx-sh/lore/telemetry-quality` and stop.
 - Tools: `python3` 3.11 or newer (standard library only) and a POSIX `sh`. Windows and macOS
   behaviour was not measured (host Linux, 2026-12-04); list it under `did not run:`.
@@ -48,30 +52,54 @@ exit rule and metric set, one line each.
 
 Map the change to a row of `REF/use-cases.md`. Pick the row by process lifetime and by who
 consents, never by language: a Rust batch job is a batch job, a Python service is a service.
-Read only the depth files that row names, plus the language file for each language touched:
-`rust.md`, `python.md`, `typescript.md`, `shell.md`, `go-and-dotnet.md`, `jvm.md`,
-`swift-and-cpp.md`. Done: the five lines exist and each cites the row it came from.
+Read only the depth files for the rule-ID families the row lists, plus `metric-sets.md` for step 4
+and the language file for each language touched: `rust.md`, `python.md`, `typescript.md`,
+`shell.md`, `go-and-dotnet.md`, `jvm.md`, `swift-and-cpp.md`.
+
+| Family | File | Family | File |
+|---|---|---|---|
+| TEL-USE | `consent.md` | TEL-CFG | `config.md` |
+| TEL-PRIV | `privacy.md` | TEL-ATTR, TEL-SIG | `vocabulary.md`, `signals.md` |
+| TEL-RUN | `runtime.md` | TEL-CORR, TEL-CI | `correlation.md`, `ci-identity.md` |
+| TEL-MET | `metrics.md` | TEL-SVC, TEL-LIB | `services-and-libraries.md` |
+| TEL-DESK, TEL-AGENT | `desktop-and-agents.md` | TEL-BUILD | `build-tools.md` |
+| TEL-GOV, TEL-CRASH | `crash-and-governance.md` | TEL-TEST | `use-cases.md` |
+
+Done: the five lines exist at the head of the report and each cites the row it came from.
 
 ## 2. Inventory
 
 Locate what exists before adding anything. Run from the repository root.
 
 ```sh
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*' | xargs -0 -r grep -s -H -n -E -e 'opentelemetry|OTEL_[A-Z_]+|TRACEPARENT|DO_NOT_TRACK|otlp|sentry|posthog|segment|mixpanel|amplitude' --
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*' ':!*.min.js' ':!*lock*' | xargs -0 -r grep -s -H -n -E -e 'opentelemetry|OTEL_[A-Z_]+|TRACEPARENT|DO_NOT_TRACK|otlp|sentry|posthog|segment\.io|@segment|analytics-node|mixpanel|amplitude-js|@amplitude' -- | cut -c1-200
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/TELEMETRY.md' ':(glob)**/*telemetry*' | xargs -0 -r grep -c -H -e '' --
 ```
 
-Ignore `Binary file ... matches` lines. Look for: SDK dependencies in the manifest, `OTEL_` reads, a `DO_NOT_TRACK` read, a telemetry
+Ignore `Binary file ... matches` lines. The first output item is `telemetry module found at
+<path>` (from the second command) or `none`. Look for: SDK dependencies in the manifest, `OTEL_` reads, a `DO_NOT_TRACK` read, a telemetry
 module, an id file, a crash reporter, an update check, `TELEMETRY.md`. A vendored directory and
 a lockfile hit are noise: read the manifest instead. Done: each item is listed with `file:line`
 or `none`.
 
 ## 3. Ask the owner
 
-Stop and wait. Do not write code before these answers exist. Output: the answers, quoted.
+Stop only when the step-1 consent line says the tool sends usage telemetry or crash reports (CLI,
+desktop app, extension, agent usage). A service, library, CI step, build tool or batch job is
+operator-configured (`REF/use-cases.md`): record `consent: operator-configured`, skip questions
+1 and 4, ask only what remains unanswered, and continue.
+
+When you stop, do not write code. Stop output: list the questions that apply, each with the
+evidence found in step 2, then end the turn. With no owner reachable (a batch or workflow run),
+write the same list as a draft, label it `draft only: owner decisions pending`, write no
+instrumentation, and report it under `did not run:` for steps 4 to 9. Output after the owner
+answers: the answers, quoted.
 
 1. The consent default (TEL-USE-01, TEL-USE-02). Default off. An opt-out default needs the
-   owner's recorded decision with its reason. Never pick it yourself.
+   owner's recorded decision with its reason. Never pick it yourself. When step 2 finds consent
+   already decided in the tool (an opt-out default, a `GH_TELEMETRY`-style variable, a config
+   key), record that as the owner decision with its file and line, do not ask again, and audit it
+   against TEL-USE-01 to 14: list each failing row as a finding.
 2. The destination and its controller (TEL-GOV-02): who runs the collector, who retains the
    data, where it goes.
 3. The written questions the data answers, each with who acts on the answer (TEL-PRIV-01,
@@ -80,7 +108,8 @@ Stop and wait. Do not write code before these answers exist. Output: the answers
 5. For an adopter with a layout of its own: where instrumentation, the constants module and
    the gate live. The rule loads by a path containing `telemetry`, `otel` or `otlp`.
 
-Done: every answer is recorded in the commit body or the telemetry page.
+Done: every answer is recorded in the commit body or the telemetry page. When the task forbids a
+commit, record them in the report head under `owner decisions:`.
 
 ## 4. Write the tables before code
 
@@ -138,22 +167,43 @@ Done: each test fails on a planted violation. A test that was never seen red is 
 
 ## 8. Write TELEMETRY.md
 
-Copy `TEMPLATES/TELEMETRY.md`, fill the placeholders and set a `schema_version` (TEL-GOV-01,
-TEL-GOV-03). Every field the code can send is a row of the page; a field change bumps the
+Target path: repository-root `TELEMETRY.md`, or the page path from the layout note of step 3
+item 5. Copy `TEMPLATES/TELEMETRY.md`. Placeholders are the `[bracketed]` text plus `TOOL` and
+`TOOL_TELEMETRY`; keep every heading. Set a `schema_version` (TEL-GOV-01, TEL-GOV-03). If step 2
+found a page elsewhere, edit that page and diff its field rows against the constants module
+instead of adding a second one. Set `TEL_DOCS` (step 9) to the page path, because the default
+reads only `*TELEMETRY.md` and `*TELEMETRY.mdx`. Every field the code can send is a row of the page; a field change bumps the
 version and the page in one change. Do not write "not sold", "no IP stored" or "no crash
 reporting" unless a check backs it. Any legal statement names its jurisdiction and date and says
-it is not legal advice.
+it is not legal advice. Done: the page exists at the target path, each field row matches the
+constants module, and the page is on the `TEL_DOCS` path.
 
 ## 9. Run the Gate
 
 Run the Gate block of the `telemetry-quality` rule, then each language file's blocks for the
-language touched and `REF/pipeline.md`'s blocks for a Collector config. Set `BIN`, `CMD`,
-`TOOL_VAR`, `SPAWN_CMD`, `N` and `EXPORT_DIR` as the rule defines them. Fix and re-run until the
-first run's findings are gone. Report:
+language touched and `REF/pipeline.md`'s blocks for a Collector config. Read
+[`REF/verification.md#setup`](../telemetry-quality-reference/verification.md#setup) first. Set
+`BIN`, `CMD`, `TOOL_VAR`, `SPAWN_CMD`, `N` and `EXPORT_DIR` as the rule defines them, and the
+lint scope variables `LIB_PATHS`, `CLI_PATHS`, `REGISTRY_PATHS`, `PREFIX`, `APPS` and `TEL_DOCS`.
+The scope defaults are a Rust layout. A lint run on another layout with a scope variable unset
+reads nothing and its silence is not a pass: list `telemetry-lint.sh (scope unset for <layout>)`
+under `did not run:`.
+
+`BIN`: build from the tree; else an installed release of the same version; else
+`did not run: <script> (no build)`.
+
+`TOOL_VAR` and the arming value are the tool's own (`GH_TELEMETRY=enabled`, not literally `=1`).
+The scripts assume the tool exports OTLP to `OTEL_EXPORTER_OTLP_ENDPOINT`. If the destination
+cannot be set that way (own backend, another protocol), or a positive control stays `VACUOUS`
+(`never connected`, `no request reached the sink`, `FAIL control`), record
+`did not run: <script> (control never connected: <reason>)` and add a manual check for that
+contract. Fix and re-run until the first run's findings are gone, at most 3 re-runs. Report:
 
 ```
 ran: telemetry-lint.sh (clean), exit_budget.py (500 ms, 5 runs, ok), optout_matrix.py (14 rows + control)
 did not run: carrier_continuity.py (tool spawns no children), Windows (not measured)
+scope: LIB_PATHS=... CLI_PATHS=... REGISTRY_PATHS=... PREFIX=... APPS=... TEL_DOCS=...
+pre-existing findings: <path:line> (file untouched by the change)
 owner decisions: consent default off (TEL-USE-01); destination collector.example.org; crash reports no
 ```
 

@@ -155,3 +155,4 @@ where everything blocks teaches the reader to negotiate with all of it.
 - **`code-docs`** — comments, Javadoc, decision-record pointers and test names
   as documentation, in every language: what a comment keeps, where each clause
   goes and how long a block runs. Loads on every source file.
+- **`telemetry-quality`** — Exporting telemetry, reading `OTEL_*` or `TRACEPARENT`, or adding a telemetry opt-out? The `telemetry-quality` set governs it; install it beside this one.

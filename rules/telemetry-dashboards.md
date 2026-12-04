@@ -2,6 +2,7 @@
 paths:
   - "**/dashboards/**/*.json"
   - "**/*dashboard*.py"
+  - "**/*dashboard*.json"
   - "**/*.rules.yml"
   - "**/*.rules.yaml"
   - "**/alerting/**/*.yml"
@@ -25,7 +26,7 @@ metadata:
 
 # Telemetry Dashboards
 
-Traps, not a monitoring course. Every line names a mistake generated analysis code makes by default: a quantile averaged across routes, a ratio in `short`, a burn alert with `for: 5m`, `time() - gauge` on a pushed metric, `read_json_auto` over Collector files, a dashboard Grafana accepted and no panel could query. Scope is the files that read telemetry: dashboard JSON and its generator, Prometheus rule and Sloth files, SQL recipes and PromQL, LogQL and TraceQL files. What to measure is `telemetry-quality`. This rule loads by layout, so keep dashboards in `dashboards/`, rules in `alerting/` or `*.rules.yml`, generator files with `dashboard` in the name, and SQL recipes under a `telemetry*` directory (`telemetry*/queries/`); an adopter overrides the layout once, in the globs. It never loads on Markdown.
+Traps, not a monitoring course. Every line names a mistake generated analysis code makes by default: a quantile averaged across routes, a ratio in `short`, a burn alert with `for: 5m`, `time() - gauge` on a pushed metric, `read_json_auto` over Collector files, a dashboard Grafana accepted and no panel could query. Scope is the files that read telemetry: dashboard JSON and its generator, Prometheus rule and Sloth files, SQL recipes and PromQL, LogQL and TraceQL files. What to measure is `telemetry-quality`. This rule loads by layout, so keep dashboards in `dashboards/`, rules in `alerting/` or `*.rules.yml`, dashboard JSON or generator files with `dashboard` in the name, and SQL recipes under a `telemetry*` directory (`telemetry*/queries/`); an adopter overrides the layout once, in the globs. It never loads on Markdown.
 
 Contents: [The Gate](#the-gate) · [Non-Negotiables](#non-negotiables) ·
 [Where the Depth Is](#where-the-depth-is) · [Severity](#severity) · [Siblings](#siblings)
@@ -46,6 +47,8 @@ python3 -I "$CHECKS"/verify_dashboards.py --url "$GRAFANA_URL" "$DASH_DIR"      
 ```
 
 **Pinned** tool versions, re-checked 2026-12-04: Grafana 13.3.2, Prometheus and promtool 3.16.0, pint v0.90.0, Sloth v0.16.0, DuckDB the version your toolchain file pins. promtool, pint and Sloth were in no package index that could pin them as of 2026-12-04, so steps 3 to 5 and the Sloth regenerate usually print `did not run:` on a fresh host. The shipped rule files were checked by step 2 only, not by promtool or pint (`alerts.md`, Dates and Versions). Step 4 also runs on `checks/fixtures/alerts/neg2.rules.yml` and must exit non-zero: a policy that cannot fail checks nothing. A passing step 1 or 2 is a lint of shape, never proof that a query returns data: that is step 7.
+
+If the `dash_files` canary (`dashboards.md`, Source Lists) fires, run `git ls-files -z -- '*.json' | xargs -0 -r grep -l '"panels"'` and report the count under `ran:`: a nonzero count is a dashboard outside the layout, to lint by path, never a pass.
 
 List every step under `ran:` or `did not run:` with the reason. A change is done when the report names each command, its exit status and the tool versions. Narration is not evidence.
 
@@ -68,12 +71,12 @@ Every line below blocks a merge within the scope it names. IDs resolve through [
 
 ## Where the Depth Is
 
-Read the file for the work you are about to do. One level deep: these files do not point at each other. Depth files ship in the `telemetry-dashboards-reference` skill this rule requires; load it, or read `.claude/skills/telemetry-dashboards-reference/<file>` (`~/.claude/skills/` when installed globally).
+Read the file for the work you are about to do. One level deep: these files do not point at each other. Depth files ship in the `telemetry-dashboards-reference` skill this rule requires; load it, or read `.claude/skills/telemetry-dashboards-reference/<file>` (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/` when installed globally).
 
 | Doing… | Read |
 |---|---|
-| Writing or changing a dashboard spec, rendering dashboards, choosing a delivery route, or verifying panels against a live Grafana (TEL-DASH-01 to 04, 06, 07) | [telemetry-dashboards-reference/dashboards.md](../skills/telemetry-dashboards-reference/dashboards.md) |
-| Writing an alert or recording rule, a burn rate, a staleness alert, a runbook annotation, a rule test, or a Sloth SLO (TEL-DASH-08 to 14) | [telemetry-dashboards-reference/alerts.md](../skills/telemetry-dashboards-reference/alerts.md) |
+| Writing or changing a dashboard spec, rendering dashboards, choosing a delivery route, or verifying panels against a live Grafana (TEL-DASH-01 to 04, 06, 07, 15) | [telemetry-dashboards-reference/dashboards.md](../skills/telemetry-dashboards-reference/dashboards.md) |
+| Writing an alert or recording rule, a burn rate, a staleness alert, a runbook annotation, a rule test, or a Sloth SLO (TEL-DASH-08 to 15) | [telemetry-dashboards-reference/alerts.md](../skills/telemetry-dashboards-reference/alerts.md) |
 | Querying exported telemetry: a DuckDB view, a recipe, PromQL on short-lived processes, LogQL, TraceQL, the storage ladder (TEL-QRY-01 to 11) | [telemetry-dashboards-reference/queries.md](../skills/telemetry-dashboards-reference/queries.md) |
 | Editing the spec or the generator, or adding a dashboard or a panel | `generator/dashboard_specs.py` and `generator/dashboard_emit.py` in the same skill, read through `dashboards.md` |
 | Adding or changing a recipe or its fixture | `queries/` in the same skill, read through `queries.md` |

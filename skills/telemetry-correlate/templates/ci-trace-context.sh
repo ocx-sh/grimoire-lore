@@ -6,6 +6,7 @@
 #
 # Workflow wiring (the check run id is not a default environment variable):
 #   - run: bash .github/scripts/ci-trace-context.sh
+#     shell: bash
 #     env:
 #       CI_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
 #

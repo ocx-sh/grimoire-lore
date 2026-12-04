@@ -11,54 +11,55 @@ set -f  # pathspecs below are git globs, not shell globs
 case ${1:-} in -h|--help) sed -n '2,9p' "$0"; exit 0;; --self-test) unset LIB_PATHS CLI_PATHS REGISTRY_PATHS PREFIX APPS TEL_DOCS OLD_KEYS WEAVER BASE_REGISTRY REGISTRY;; esac
 Q="[\"']"
 QT="[\"'\`]"  # quote class plus backtick, for JS template literals
-LIB_PATHS=${LIB_PATHS:-crates/*/src/*.rs :!crates/*telemetry* :!crates/*_cli/*}  # library code only
-CLI_PATHS=${CLI_PATHS:-crates/*_cli/*.rs crates/*telemetry*/*.rs}               # short-lived binaries
+LIB_PATHS=${LIB_PATHS:-crates/*/src/*.rs :!crates/*telemetry* :!crates/*[-_]cli/* :!crates/*[-_]otel*/*}  # library code only; the defaults are Rust-only, set LIB_PATHS for other languages
+CLI_PATHS=${CLI_PATHS:-crates/*_cli/*.rs crates/*telemetry*/*.rs :!*test*}         # short-lived binaries; Rust-only default, set CLI_PATHS for other languages
 REGISTRY_PATHS=${REGISTRY_PATHS:-registry/*.y*ml semconv/*.y*ml}                 # the project's own Weaver registry, never a vendored copy
 PREFIX=${PREFIX:-com\\.example\\.}                                                 # reverse-domain prefix as an ERE
 APPS=${APPS:-example|sample}                                                     # bare application prefixes that must not start an exported name
-TEL_DOCS=${TEL_DOCS:-*telemetry*.md *telemetry*.mdx :!.agents :!.claude :!.opencode}  # each tool's telemetry doc
-COLLECTOR="*collector*.y*ml otelcol*.y*ml"
+TEL_DOCS=${TEL_DOCS:-*TELEMETRY.md *TELEMETRY.mdx :!*CHANGELOG* :!.agents :!.claude :!.opencode}  # each tool's telemetry doc
+COLLECTOR="*collector*.y*ml *otelcol*.y*ml"
 SRC="*.rs *.py *.ts *.tsx *.js *.jsx *.mjs *.cjs *.go *.cs *.java *.kt"
-TEL="*telemetry* *otlp*"
+TEL=":(icase)*telemetry* :(icase)*otlp* :(icase)*[-_/.]otel[-_.]* :(icase)*/otel/*"
 SKIP=':[0-9]+: *(///?|#) |lint-allow'  # comment lines and documented exemptions in path:line:text output
-SEMNAME="gen_ai|invoke_agent|execute_tool|${QT}(chat|embeddings|text_completion|create_agent|generate_content) |http\.(request\.method|route)|lint-allow"
+SEMNAME="gen_ai|invoke_agent|execute_tool|${QT}(chat|embeddings|text_completion|create_agent|generate_content) |http\.(request\.method|route)|\{method\} \{route\}|lint-allow"
 g() { git ls-files -z --cached --others --exclude-standard -- "$@" ':!*skills/telemetry-*'; }  # never lint this skill's own fixtures and scripts
 
 v_attr_01() {  # registry manifest: exactly one tagged semconv per file, never a branch
-  g '*manifest.y*ml' | xargs -0 -r grep -H -s -c -E 'semantic-conventions.*archive/refs/tags/v[0-9]+\.[0-9]+\.[0-9]+' | grep -v -E ':1$'
+  g '*manifest.y*ml' | xargs -0 -r grep -s -l 'semantic-conventions' | tr '\n' '\0' | xargs -0 -r grep -H -s -c -E 'semantic-conventions.*archive/refs/tags/v[0-9]+\.[0-9]+\.[0-9]+' | grep -v -E ':1$'
   g '*manifest.y*ml' | xargs -0 -r grep -H -s -n -E 'semantic-conventions.*(refs/heads|/main|branch)'
   g '*.md' '*.mdx' ':!.agents' ':!.claude' ':!.opencode' | xargs -0 -r grep -H -s -n -E '(process|cicd|vcs)\.[a-z_.]+.*(Release Candidate|Development)' | grep -v -E 'semconv 1\.[0-9]+'
 }
 v_attr_02() {  # library code builds no Resource and sets no service.name
-  g $LIB_PATHS | xargs -0 -r grep -H -s -n -E 'Resource::(new|builder(_empty)?)\(|with_service_name\(|Resource\.(create|Create)\(|resourceFromAttributes|ServiceName\(|"service\.name"'
+  g $LIB_PATHS | xargs -0 -r grep -H -s -n -E '(^|[^A-Za-z0-9_])(Resource::(new\((vec!|&?\[)|builder(_empty)?\()|with_service_name\(|Resource\.(create|Create)\(|resourceFromAttributes|new Resource\(|=> *[a-z]+\.AddService\(|ResourceBuilder[^;]*\.AddService\()|(^|[^A-Za-z0-9_])ServiceName\(|"service\.name"[^)]*[,:=]' | grep -v -E '\.get\(|lint-allow'
 }
 v_attr_03() {  # invocation id: never derived from machine/host/install/device/user; minted as a random v4
   g $SRC | xargs -0 -r grep -H -s -n -i -E 'instance\.id[^;]*(machine|host[^a-z]|install|device|user)|(machine|host[^a-z]|install|device|user)[^;]*instance\.id'
-  g $SRC ':!*test*' | xargs -0 -r grep -s -l -E 'service\.instance\.id|SERVICE_INSTANCE_ID' | tr '\n' '\0' \
-    | xargs -0 -r grep -L -E 'new_v4|uuid4\(|randomUUID|uuid\.New' | while IFS= read -r f; do echo "$f: sets service.instance.id without a v4 call"; done
+  g $SRC ':!*test*' | xargs -0 -r grep -s -l -E 'service\.instance\.id|SERVICE_INSTANCE_ID|ServiceInstanceID\(' | tr '\n' '\0' \
+    | xargs -0 -r grep -L -E 'new_v4|uuid4\(|randomUUID|uuid\.New|Guid\.NewGuid' | while IFS= read -r f; do echo "$f: sets service.instance.id without a v4 call"; done
 }
 v_attr_04() {  # registry: no semconv namespace or bare app prefix, only [a-z0-9_.], ids under PREFIX; code: no bare app keys
-  g $REGISTRY_PATHS | xargs -0 -r grep -H -s -n -E "(id|key): *(otel|process|service|cicd|vcs|host|${APPS})\."
-  g $REGISTRY_PATHS | xargs -0 -r grep -H -s -n -E "^ *-? *(id|key): *[^#[:space:]]*[^a-z0-9_.#[:space:]\"']"
-  g $REGISTRY_PATHS | xargs -0 -r grep -H -s -n -E '^ *- (id|key): *[a-z]' | grep -v -E "(id|key): *(${PREFIX}|registry\.|metric\.|span\.|event\.)"
+  g $REGISTRY_PATHS ':!*manifest.y*ml' | xargs -0 -r grep -H -s -n -E "^( *- key:| {4,}- id:) *(otel|process|service|cicd|vcs|host|${APPS})\."
+  g $REGISTRY_PATHS ':!*manifest.y*ml' | xargs -0 -r grep -H -s -n -E "^ *-? *(id|key): *[^#[:space:]]*[^a-z0-9_.#[:space:]\"']"
+  g $REGISTRY_PATHS | xargs -0 -r grep -H -s -n -E '^( *- key:| {4,}- id:) *[a-z]' | grep -v -E "(id|key): *(${PREFIX}|registry\.|metric\.|span\.|event\.)"
   g $TEL ':!*.md' ':!*.mdx' ':!*golden*' | xargs -0 -r grep -H -s -n -E "${Q}((${APPS})\.[a-z_]+(\.[a-z_]+)*|ci\.run_url)${Q}|(${Q}|,)(${APPS})\.[a-z_]+(\.[a-z_]+)*=" \
-    | grep -v -E "(${APPS})\.(toml|lock|json|ya?ml)${Q}" | grep -v -E "$SKIP"  # file names are not keys
+    | grep -v -E "(${APPS})\.(toml|lock|json|ya?ml|com|org|net|io|dev)${Q}" | grep -v -E "$SKIP"  # file names are not keys
 }
 v_attr_05() {  # stale or near-synonym registry names in telemetry code
-  g $TEL ':!*.md' ':!*.mdx' ':!*golden*' | xargs -0 -r grep -H -s -n -E '(^|[^A-Za-z0-9_.])(process\.parent\.pid|process\.arch([^a-z_]|$))|(^|[^.A-Za-z_])deployment\.environment([^.A-Za-z_]|$)' | grep -v -E 'github\.event\.' | grep -v -E "$SKIP"
+  g $TEL ':!*.md' ':!*.mdx' ':!*golden*' | xargs -0 -r grep -H -s -n -E '(^|[^A-Za-z0-9_.])process\.parent\.pid|'"${QT}"'process\.arch([^a-z_(]|$)|(^|[^.A-Za-z_])deployment\.environment([^.A-Za-z_]|$)' | grep -v -E 'github\.event\.' | grep -v -E "$SKIP"
 }
 v_attr_06() {  # Weaver live-check step exists and reports JSON or sets --fail-on; the Weaver exporter disables compression
   test -n "$(g '.github/*' | xargs -0 -r grep -s -l 'registry live-check')" || echo "no weaver live-check step"
   g '.github/*' | xargs -0 -r grep -s -l 'registry live-check' | tr '\n' '\0' | xargs -0 -r grep -L -E -e '--fail-on|--format[ =]json' | while IFS= read -r f; do echo "$f: live-check without --fail-on or --format json"; done
-  g $COLLECTOR | xargs -0 -r grep -s -n -B6 -E 'compression: *none' | grep -E 'endpoint:.*(4317|weaver)' >/dev/null || [ -z "$(g $COLLECTOR)" ] || echo "no compression: none near a Weaver endpoint"
+  g $COLLECTOR | xargs -0 -r grep -s -n -B6 -E 'compression: *none' | grep -E 'endpoint:.*(4317|weaver)' >/dev/null || [ -z "$(g $COLLECTOR)" ] || [ -z "$(g '.github/*' | xargs -0 -r grep -s -l 'registry live-check')" ] || echo "no compression: none near a Weaver endpoint"
 }
-v_attr_08() {  # error.message (MUST), span-event API (SHOULD), dynamic error.type (MUST)
+v_attr_08() {  # error.message (MUST), span-event API (SHOULD), dynamic error.type (MUST), exception text in the status description (MUST)
   g $SRC | xargs -0 -r grep -H -s -n -E "${Q}error\.message${Q}"
-  g $SRC | xargs -0 -r grep -H -s -n -E 'record_exception|[rR]ecordException|[aA]ddEvent\(|add_event\('
+  g $SRC | xargs -0 -r grep -H -s -n -E '[.](record_exception|recordException|RecordException|AddException|addEvent|AddEvent|add_event)\(|[.]RecordError\([a-z]*[eE]rr[a-zA-Z]*[,)]'
   g $SRC | xargs -0 -r grep -H -s -n -E "error\.type${Q}?[^#]*(format!|[\$]\"|[^A-Za-z0-9_]f\"|\.format\(|\" *\+ |[\$]\{)"
+  g $SRC | xargs -0 -r grep -H -s -n -E '[.]SetStatus\([^)]*(\.Message|\.Error\(\)|[$]")'
 }
 v_attr_09() {  # semconv opt-in env vars only in deployment config; schema processor only with migration; old-key sites
-  g ':!external' ':!.agents' ':!.claude' ':!.opencode' | xargs -0 -r grep -H -s -n 'OTEL_SEMCONV_'
+  g ':!external' ':!.agents' ':!.claude' ':!.opencode' ':!*compose*.y*ml' ':!*.env' ':!*Dockerfile*' ':!*[Vv]endor*' ':!*.min.js' ':!*bundle*.js' | xargs -0 -r grep -H -s -n 'OTEL_SEMCONV_'
   g $COLLECTOR | xargs -0 -r grep -s -l -E '^ *schema(/[A-Za-z0-9_-]+)? *:' | while IFS= read -r f; do
     grep -q -E '^ *(receivers|exporters) *:' "$f" || continue  # not a Collector config (vendored semconv YAML)
     grep -q -E '^ *migration *:' "$f" || echo "$f: schema processor without migration"
@@ -71,8 +72,8 @@ v_attr_09() {  # semconv opt-in env vars only in deployment config; schema proce
   done
 }
 v_attr_20() {  # pre-rename semconv names (the rename table in vocabulary.md)
-  L='(^|[^A-Za-z0-9_.])'; B='([^A-Za-z0-9_.]|$)'
-  g ':!.agents' ':!.claude' ':!.opencode' ':!external' ':!*CHANGELOG*' | xargs -0 -r grep -H -s -n -E "${L}(http\.(method|status_code|url|target|user_agent|flavor)|http\.(client|server)\.duration|net\.(peer|host)\.(name|port)|vcs\.repository\.(ref|change)\.[a-z_]+|process\.cpu\.state|peer\.service|service\.peer\.(name|namespace))${B}"
+  L='(^|[^A-Za-z0-9_.])'; B='([^A-Za-z0-9_.(]|$)'
+  g ':!.agents' ':!.claude' ':!.opencode' ':!external' ':!*CHANGELOG*' ':!*[Vv]endor*' ':!*node_modules*' ':!*.min.js' ':!*bundle*.js' | xargs -0 -r grep -H -s -n -E "${L}(http\.(method|status_code|url|target|user_agent|flavor)|http\.(client|server)\.duration|net\.(peer|host)\.(name|port)|vcs\.repository\.(ref|change)\.[a-z_]+|process\.cpu\.state|peer\.service|service\.peer\.(name|namespace))${B}" | grep -v -E 'lint-allow'
 }
 v_attr_21() {  # registry release: no removal, no type/unit change, version bumped; fails closed once BASE_REGISTRY is set
   [ -n "${BASE_REGISTRY:-}" ] || { echo "v_attr_21: skipped (no BASE_REGISTRY)" >&2; return 0; }
@@ -94,14 +95,14 @@ v_sig_01() {  # not in GATES until a doc adopts the marker: exactly one primary-
   g $TEL_DOCS | xargs -0 -r grep -H -s -c -E '^Primary signal: (event|span)$' | grep -v -E ':1$'
 }
 v_sig_02() {  # no in-process metric pipeline in short-lived binaries
-  g $CLI_PATHS | xargs -0 -r grep -H -s -n -E 'SdkMeterProvider|MeterProvider(Builder)?[(:]|PeriodicExportingMetricReader|PeriodicReader|CreateMeterProviderBuilder|opentelemetry_sdk::metrics'
+  g $CLI_PATHS | xargs -0 -r grep -H -s -n -E 'SdkMeterProvider|(^|[^A-Za-z])MeterProvider(Builder)?[(:]|PeriodicExportingMetricReader|PeriodicReader|CreateMeterProviderBuilder|opentelemetry_sdk::metrics'
 }
 v_sig_03() {  # id-like keys in Collector connector dimension/attribute lists (processors may delete them, so they are skipped)
   g $COLLECTOR | xargs -0 -r awk 'FNR==1{top="";inb=0} /^[a-z]/{top=$1} top=="connectors:" && /^ *(dimensions|attributes):/{inb=1;ind=match($0,/[^ ]/);next} inb&&/[^ ]/&&match($0,/[^ ]/)<=ind{inb=0} inb&&/(name|key): *"?[A-Za-z0-9_.]*(run[._]?id|attempt|[._]sha|digest|session|instance\.id|installation|user\.|[._]url|[._]path)/{print FILENAME":"FNR":"$0}'
 }
 v_sig_05() {  # every spanmetrics block has a limit, unit s and resource key attributes (per-file counts)
-  g '*.y*ml' '*.md' '*.mdx' | xargs -0 -r grep -s -l -E '^ *spanmetrics(/[A-Za-z0-9_-]+)? *:' | while IFS= read -r f; do
-    n=$(grep -c -E '^ *spanmetrics(/[A-Za-z0-9_-]+)? *:' "$f")
+  g '*.y*ml' '*.md' '*.mdx' | xargs -0 -r grep -s -l -E '^ *span_?metrics(/[A-Za-z0-9_-]+)? *:' | while IFS= read -r f; do
+    n=$(grep -c -E '^ *span_?metrics(/[A-Za-z0-9_-]+)? *:' "$f")
     [ "$(grep -c aggregation_cardinality_limit "$f")" -ge "$n" ] || echo "$f: spanmetrics without aggregation_cardinality_limit"
     [ "$(grep -c -E '^ *unit: *s *$' "$f")" -ge "$n" ] || echo "$f: spanmetrics without unit: s"
     [ "$(grep -c resource_metrics_key_attributes "$f")" -ge "$n" ] || echo "$f: spanmetrics without resource_metrics_key_attributes"
@@ -113,27 +114,31 @@ v_sig_06() {  # every count/signal_to_metrics attribute has a default_value (per
   done
 }
 v_sig_07() {  # ms-style units on instruments and on telemetry attribute keys
-  g $SRC ':!*test*' ':!*bench*' | xargs -0 -r grep -H -s -n -i -E "with_?unit\(${Q}(ms|us|ns|milliseconds)${Q}\)|unit *[=:] *${Q}(ms|us|ns|milliseconds)${Q}|(histogram|counter|gauge|create_[a-z_]+)\(.*${Q}[a-z0-9_.]*(_ms|_seconds|_milliseconds)${Q}"
-  g $TEL ':!*.md' ':!*.mdx' | xargs -0 -r grep -H -s -n -E "${Q}[a-z0-9_.]+(_ms|_millis|_milliseconds|_us|_ns)${Q}"
+  g $SRC ':!*test*' ':!*bench*' | xargs -0 -r grep -H -s -n -i -E "with_?unit\(${Q}(ms|us|ns|milliseconds)${Q}\)|unit *[=:] *${Q}(ms|us|ns|milliseconds)${Q}|(histogram|counter|gauge|create_[a-z_]+)\(.*${Q}[a-z0-9_.]*(_ms|_seconds|_milliseconds)${Q}" | grep -v -E 'UnitStep'
+  g $TEL ':!*.md' ':!*.mdx' ':!*test*' | xargs -0 -r grep -H -s -n -E "${Q}[a-z0-9_.]+(_ms|_millis|_milliseconds|_us|_ns)${Q}" | grep -v -E 'unix_(ns|nano|us)'
 }
 v_sig_08() {  # interpolated span names; a name a pinned semconv builds from low-cardinality attributes is exempt (SEMNAME)
   { g '*.py' | xargs -0 -r grep -H -s -n -E "start_(as_current_)?span\((f${Q}|[^)]*(\+ |%|\.format\())"
     g '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' | xargs -0 -r grep -H -s -n -E 'start(Active)?Span\((`|[^)]*\+ )'
     g '*.rs' | xargs -0 -r grep -H -s -n -A3 -E '_span!\(|[^_a-z]span!\(|tracer\.start\(|span_builder\(' | grep -E 'format!'
+    g '*.go' | xargs -0 -r grep -H -s -n -E '[tT]racer(\([^)]*\))?\.Start\([^,]+, *(fmt\.Sprintf\(|[^")]*[^" ] \+ )'
+    g '*.cs' | xargs -0 -r grep -H -s -n -E 'StartActivity\(\$"|StartActivity\("[^"]*" *\+'
+    g '*.java' '*.kt' | xargs -0 -r grep -H -s -n -E 'spanBuilder\(("[^"]*" *\+|String\.format|"[^"]*"\.formatted)'
     g '*telemetry*.py' '*otlp*.py' '*telemetry*.[tj]s' '*otlp*.[tj]s' | xargs -0 -r grep -H -s -n -E "${Q}name${Q} *: *[A-Za-z_][A-Za-z0-9_.]*(\[[^]]*\])? *(,|}|\$)"  # hand-built OTLP JSON: name from a variable
   } | grep -v -E "$SEMNAME"
 }
 v_time_01() {  # telemetry durations from wall-clock subtraction (same line only)
-  g '*telemetry*.py' '*otlp*.py' | xargs -0 -r grep -H -s -n -E 'time\.time(_ns)?\(\) *-|- *[A-Za-z_.]*time\.time(_ns)?\(\)|datetime\.(now|utcnow)\([^)]*\) *-'
-  g '*telemetry*.[tj]s' '*otlp*.[tj]s' '*telemetry*.mjs' '*otlp*.mjs' | xargs -0 -r grep -H -s -n -E 'Date\.now\(\) *-|new Date\(\) *-|- *[A-Za-z_.]*Date\.now\(\)'
-  g '*telemetry*.rs' '*otlp*.rs' | xargs -0 -r grep -H -s -n -E 'SystemTime[^;]*(\.elapsed\(|duration_since\()' | grep -v -E 'UNIX_EPOCH'
-  g '*telemetry*.go' '*otlp*.go' | xargs -0 -r grep -H -s -n -E 'Unix(Nano|Milli|Micro)?\(\) *-|\.(Round\(0\)|UTC\(\))\.Sub\('
+  g ':(icase)*telemetry*.py' ':(icase)*otlp*.py' ':(icase)*[-_/.]otel[-_.]*.py' ':!*test*' | xargs -0 -r grep -H -s -n -E 'time\.time(_ns)?\(\) *-|- *[A-Za-z_.]*time\.time(_ns)?\(\)|datetime\.(now|utcnow)\([^)]*\) *-'
+  g ':(icase)*telemetry*.[tj]s' ':(icase)*otlp*.[tj]s' ':(icase)*telemetry*.mjs' ':(icase)*otlp*.mjs' ':!*test*' ':!*spec*' | xargs -0 -r grep -H -s -n -E 'Date\.now\(\) *-|new Date\(\) *-|- *[A-Za-z_.]*Date\.now\(\)'
+  g ':(icase)*telemetry*.rs' ':(icase)*otlp*.rs' | xargs -0 -r grep -H -s -n -E 'SystemTime[^;]*(\.elapsed\(|duration_since\()' | grep -v -E 'UNIX_EPOCH'
+  g ':(icase)*telemetry*.go' ':(icase)*otlp*.go' ':!*_test.go' | xargs -0 -r grep -H -s -n -E 'Unix(Nano|Milli|Micro)?\(\) *-|\.(Round\(0\)|UTC\(\))\.Sub\('
+  g ':(icase)*telemetry*.cs' ':(icase)*otlp*.cs' ':!*Test*' | xargs -0 -r grep -H -s -n -E 'DateTime(Offset)?\.(Utc)?Now *-|\(DateTime(Offset)?\.(Utc)?Now *-|- *[A-Za-z_.]*DateTime(Offset)?\.(Utc)?Now([^A-Za-z]|$)'
 }
 v_time_02() {  # locator, not in GATES: a converter that sets a start time but never an end time
   g $TEL ':!*.md' ':!*.mdx' | xargs -0 -r grep -s -l -E 'start_time|startTimeUnixNano' | tr '\n' '\0' | xargs -0 -r grep -L -E 'end_time|endTimeUnixNano'
 }
 v_time_04() {  # local time in telemetry construction code
-  g $TEL ':!*.md' ':!*.mdx' ':!*test*' | xargs -0 -r grep -H -s -n -E 'Local::now|chrono::Local|datetime\.now\(\)|DateTime\.Now[^U]|toLocale[A-Za-z]*String|time\.Local'
+  g $TEL ':!*.md' ':!*.mdx' ':!*test*' | xargs -0 -r grep -H -s -n -E 'Local::now|chrono::Local|datetime\.now\(\)|DateTime\.Now([^U]|$)|toLocale[A-Za-z]*String|time\.Local'
 }
 
 GATES="v_attr_01 v_attr_02 v_attr_03 v_attr_04 v_attr_05 v_attr_06 v_attr_08 v_attr_09 v_attr_20 v_attr_21 v_sig_02 v_sig_03 v_sig_05 v_sig_06 v_sig_07 v_sig_08 v_time_01 v_time_04"
