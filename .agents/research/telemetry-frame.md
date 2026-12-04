@@ -101,3 +101,29 @@ contradiction is a finding and the older rule is revised.
 ## Corrections
 
 (appended as grounding and scouting land)
+
+### 2026-12-04, after grounding and scouting
+
+- **"The fleet has no exported telemetry" is wrong.** `ocx` and `grim` each
+  ship an opt-in OTLP/HTTP usage exporter, and seven repositories push CI
+  timings as OTLP traces to a fleet collector
+  ([fleet-inventory](telemetry-audit/fleet-inventory.md)). The program
+  reviews and unifies an existing design; it does not introduce one.
+- **Trace context is absent by decision, not by omission.** `TRACEPARENT`
+  appears zero times in the fleet, an `ocx` ADR rejects it, and the catalog's
+  one rule on it (`CS-OBS-29`) forbids injecting it
+  ([catalog-inventory](telemetry-audit/catalog-inventory.md),
+  [invocation-chains](telemetry-audit/invocation-chains.md)). The program
+  researches the carrier on its merits and records any disagreement with that
+  decision as a finding for the owner.
+- **Run identity exists on the platform and is unused by the tools.** Every
+  step sees `GITHUB_RUN_ID`; only `ocx` exports it, nothing exports the run
+  attempt, and dispatch hops start a new run with no link back.
+- **Opt-out is the measured norm among exemplars** (7 of 10 usage-telemetry
+  tools), and only 3 of 19 honour `DO_NOT_TRACK`
+  ([exemplars](telemetry-audit/exemplars.md)). The fleet's opt-in stance is
+  the minority position; the rules state a default and its evidence.
+- **The catalog layout is one rule file plus a `<stem>-reference` skill**, not
+  a rule directory. The artifact set above follows that shape.
+- **Scouts disagree on the env-carrier specification's status** (Stable versus
+  Release Candidate). A dive fetches the specification text and settles it.
