@@ -5,7 +5,7 @@ summary: The nine metric tables (CLI, CI pipeline, build tool, batch job, long-r
 
 # Metric Sets per Use Case
 
-Owns the shipped decision of which metrics each kind of process defines, so a metric is chosen from a written row and never from habit. The rules that bind these rows are TEL-MET-01 to TEL-MET-10 (`metrics.md`), TEL-SIG-02 to TEL-SIG-04 (`signals.md`) and TEL-ATTR-04 and TEL-ATTR-08 (`vocabulary.md`). The DSK, LIB and TST tables are a reference set that no run has exercised (UNVERIFIED, 2026-12-04). A new metric starts by copying the nearest row here, and a row that does not exist yet is written before the instrument (TEL-MET-01).
+Owns the shipped decision of which metrics each kind of process defines, so a metric is chosen from a written row and never from habit. The rules that bind these rows are TEL-MET-01 to TEL-MET-10 (`metrics.md`), TEL-SIG-02 to TEL-SIG-04 (`signals.md`) and TEL-ATTR-04 and TEL-ATTR-08 (`vocabulary.md`). The DSK, LIB and TST tables were exercised only through the `desktop`, `library` and `tests` boards against synthetic data: no real app, host application or test run has emitted them (UNVERIFIED, 2026-12-04). A new metric starts by copying the nearest row here, and a row that does not exist yet is written before the instrument (TEL-MET-01).
 
 Contents: [Dates and Versions](#dates-and-versions) · [Index](#index-use-case-to-table-to-dashboard) ·
 [Definitions](#definitions) · [CLI](#cli) · [CI Pipeline](#ci-pipeline) · [Build Tool](#build-tool) ·
@@ -39,9 +39,9 @@ A use case with no shipped dashboard says why. Dashboards live in `telemetry-das
 | Batch job | BAT-1 to BAT-6 | `batch` |
 | Long-running service | SVC-1 to SVC-8 | `service-red` |
 | AI agent | AGT-1 to AGT-9 | `agent` |
-| Library | LIB-1 to LIB-3 | none shipped: the host application owns the view of a library's metrics (LIB rows unrun, 2026-12-04) |
-| Desktop app and editor extension | DSK-1 to DSK-5 | no dashboard: not designed (DSK-1 to DSK-5 are an unrun reference set, 2026-12-04); `cli-usage` does not answer startup, crash-free sessions or jank |
-| Test run | TST-1 to TST-4 | none shipped: read test runs through `ci-pipeline` and recipe Q05 (`telemetry-dashboards-reference/queries.md`); TST rows are reasoned only, unrun (UNVERIFIED, 2026-12-04) |
+| Library | LIB-1 to LIB-3 | `library` (a board to copy into the host's own dashboard; the host owns the final view and its variables) |
+| Desktop app and editor extension | DSK-1 to DSK-5 | `desktop` (startup p95, crash-free sessions, jank, feature use, operation latency; every ratio is the opted-in cohort) |
+| Test run | TST-1 to TST-3 | `tests` (suite duration, first-attempt pass ratio, flaky share by suite); per-case flake and TST-4 stay a query over spans, recipe Q05 and Q07 (`telemetry-dashboards-reference/queries.md`) |
 
 ## Definitions
 
@@ -139,10 +139,10 @@ Usage-telemetry rules apply (TEL-USE, TEL-PRIV). The installation id is never a 
 
 | ID | Question | Metric | Instrument | Unit | Dimensions (value count) | Temporality | Buckets | Derived ratio = numerator / denominator | Source | New/derived |
 |---|---|---|---|---|---|---|---|---|---|---|
-| DSK-1 | How fast does it start or activate? | `<ns>.app.startup.duration` | Histogram | `s` | `<ns>.app.start.type` (2) | delta | `B_fast` | none | main-process meter | new |
-| DSK-2 | Are sessions crash-free? | `<ns>.app.sessions` | Counter | `{session}` | `<ns>.app.session.outcome` (3) | delta | n/a | crash-free = 1 - crashed / sessions | main-process meter | new |
-| DSK-3 | Is the UI smooth? | `<ns>.app.jank.frames` | Counter | `{frame}` | `<ns>.app.screen` (at most 10) | delta | n/a | jank share = jank frames / frames | main-process meter | new |
-| DSK-4 | Which features are used? | `<ns>.app.feature.uses` | Counter | `{use}` | `<ns>.app.feature` (at most 30, reviewed per release) | delta | n/a | feature share = uses{f} / sessions (opted-in cohort) | main-process meter | new |
+| DSK-1 | How fast does it start or activate? | `<ns>.app.startup.duration` | Histogram | `s` | `<ns>.app.start.type` (2: `cold`, `warm`) | delta | `B_fast` | none | main-process meter | new |
+| DSK-2 | Are sessions crash-free? | `<ns>.app.sessions` | Counter | `{session}` | `<ns>.app.session.outcome` (3: `clean`, `crashed`, `force_quit`) | delta | n/a | crash-free = 1 - sessions{`crashed`} / sessions (opted-in cohort) | main-process meter | new |
+| DSK-3 | Is the UI smooth? | `<ns>.app.frames` | Counter | `{frame}` | `<ns>.app.screen` (at most 10), `<ns>.app.frame.class` (2: `smooth`, `jank`) = 20 | delta | n/a | jank share = frames{`jank`} / frames | main-process meter | new |
+| DSK-4 | Which features are used? | `<ns>.app.feature.uses` | Counter | `{use}` | `<ns>.app.feature` (at most 30, reviewed per release) | delta | n/a | feature share = uses{f} / sum of uses (opted-in cohort) | main-process meter | new |
 | DSK-5 | How long do user operations take? | `<ns>.app.operation.duration` | Histogram | `s` | `<ns>.app.operation` (at most 10), `error.type` (at most 6) | delta | `B_fast` | failure ratio = count{`error.type`} / count | main-process meter | new |
 
 ## AI Agent
@@ -167,8 +167,8 @@ Per TEL-SIG-02 a test run keeps no in-process meter: metrics are derived from pe
 
 | ID | Question | Metric | Instrument | Unit | Dimensions (value count) | Temporality | Buckets | Derived ratio = numerator / denominator | Source | New/derived |
 |---|---|---|---|---|---|---|---|---|---|---|
-| TST-1 | How long does each suite take? | `<ns>.test.suite.duration` | Histogram | `s` | `test.suite.name` (at most 10), `test.suite.run.status` (at most 5) | derived (`spanmetrics`) | `B_long` | none | suite spans | derived |
-| TST-2 | How many cases pass or fail? | `<ns>.test.case.count` | Counter | `{test_case}` | `test.suite.name` (at most 10), `test.case.result.status` (2), `<ns>.test.retry` (2) = 40 | derived (`count`) | n/a | pass ratio = pass / (pass + fail) on first attempts | attempt spans | derived |
+| TST-1 | How long does each suite take? | `<ns>.test.suite.duration` | Histogram | `s` | `test.suite.name` (at most 10), `test.suite.run.status` (at most 5: `passed`, `failed`, and others the runner reports) | derived (`spanmetrics`) | `B_long` | none | suite spans | derived |
+| TST-2 | How many cases pass or fail? | `<ns>.test.case.count` | Counter | `{test_case}` | `test.suite.name` (at most 10), `test.case.result.status` (2), `<ns>.test.retry` (2: `first`, `retry`) = 40 | derived (`count`) | n/a | pass ratio = cases{`first`, `pass`} / cases{`first`}; flaky share by suite = cases{`retry`, `pass`} / cases{`first`}, a lower bound: a failed case that is never retried is not counted | attempt spans | derived |
 | TST-3 | Which tests flake? | no metric: a query keyed by (suite, case, commit) across attempts and reruns | n/a | n/a | n/a | n/a | n/a | flaky share = cases with both pass and fail / executed cases | attempt spans | derived |
 | TST-4 | Did every result reach the backend? | no metric: the TEL-RUN-09 expected count from the test report | n/a | n/a | n/a | n/a | n/a | landed spans / report cases | report and spans | derived |
 

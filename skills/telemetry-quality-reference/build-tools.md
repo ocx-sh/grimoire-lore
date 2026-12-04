@@ -93,11 +93,13 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.py' ':(glob
 ## Bazel
 
 ```sh
-# TEL-BZL-01: a Bazel workspace exists but no file passes build_metadata=TRACEPARENT (prints MISSING; silent otherwise)
+# TEL-BZL-01: a Bazel workspace exists, the repository mentions TRACEPARENT (it traces builds), and no file passes build_metadata=TRACEPARENT (prints MISSING; silent otherwise)
 { git ls-files -z --cached --others --exclude-standard -- ':(glob)**/MODULE.bazel' ':(glob)**/WORKSPACE' ':(glob)**/WORKSPACE.bazel' | tr '\0' '\n' | awk '{ print "W" }'
   git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.bazelrc' ':(glob)**/*.bazelrc' ':(glob)**/*.sh' ':(glob)**/*.yml' ':(glob)**/*.yaml' \
     | xargs -0 -r grep -l -s -F -e 'build_metadata=TRACEPARENT' -- | awk '{ print "M" }'
-} | awk '/W/ { w = 1 } /M/ { m = 1 } END { if (w && !m) print "MISSING build_metadata=TRACEPARENT" }'
+  git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.bazelrc' ':(glob)**/*.bazelrc' ':(glob)**/*.sh' ':(glob)**/*.yml' ':(glob)**/*.yaml' \
+    | xargs -0 -r grep -l -s -F -e 'TRACEPARENT' -- | awk '{ print "T" }'
+} | awk '/W/ { w = 1 } /M/ { m = 1 } /T/ { t = 1 } END { if (w && t && !m) print "MISSING build_metadata=TRACEPARENT" }'
 # TEL-BZL-01: the converter reads the env dump; each hit must be a drop list (reading heuristic)
 git ls-files -z -- "$CONV" | xargs -0 -r grep -H -n -s -w -E -e 'client_env|structuredCommandLine' -- | grep -v -E -e "$NC"
 # TEL-BZL-02: a constant --invocation_id (a uuid generator on the line passes)
@@ -139,7 +141,7 @@ git ls-files -z -- "$CONV" | xargs -0 -r grep -H -n -s -E -e 'compiler-artifact|
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*nextest.toml' ':(exclude,glob)**/fixtures/**' ':(exclude,glob)**/testdata/**' \
   | xargs -0 -r grep -H -n -s -E -e 'flaky-fail-status *= *"success"' --
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*nextest.toml' ':(exclude,glob)**/fixtures/**' ':(exclude,glob)**/testdata/**' \
-  | xargs -0 -r grep -L -s -E -e '^retries *= *[1-9]' --
+  | xargs -0 -r grep -L -s -E -e '^retries *= *([1-9]|[{].*count *= *[1-9])' --
 ```
 
 | ID | Rule | Rationale | Verification | Severity |
@@ -153,7 +155,7 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*nextest.toml
 ```sh
 # TEL-GRADLE-01: banned listener types, then carrier reads (each must sit inside a BuildService or ValueSource; reading heuristic)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.gradle' ':(glob)**/*.gradle.kts' ':(glob)**/*.groovy' ':(glob)**/buildSrc/**/*.kt' ':(glob)**/build-logic/**/*.kt' \
-  | xargs -0 -r grep -H -n -s -E -e 'buildFinished|taskGraph[.](afterTask|beforeTask)|gradle[.]addListener[(]|TaskExecutionListener|BuildListener' --
+  | xargs -0 -r grep -H -n -s -E -e '(^|[^.[:alnum:]_])gradle[.]buildFinished|getGradle[(][)][.]buildFinished|taskGraph[.](afterTask|beforeTask)|gradle[.]addListener[(]|TaskExecutionListener|BuildListener' --
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.gradle' ':(glob)**/*.gradle.kts' ':(glob)**/*.groovy' ':(glob)**/buildSrc/**/*.kt' ':(glob)**/build-logic/**/*.kt' \
   | xargs -0 -r grep -H -n -s -E -e 'getenv|environmentVariable' -- | grep -E -e 'TRACEPARENT|TRACESTATE|BAGGAGE|OTEL_'
 # TEL-GRADLE-02: per file, the first isFromCache line must come before the first isUpToDate line (reading heuristic)
@@ -168,6 +170,9 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.gradle' ':(
 git ls-files -z --cached --others --exclude-standard | xargs -0 -r grep -H -n -s -F -e 'termsOfUseAgree' --
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.sh' \
   | HAS='(^|[^A-Za-z0-9_-])gradlew?[[:space:]]+(-[^[:space:]]+[[:space:]]+)*(build|test|check|assemble|publish|[A-Za-z]*[Tt]est)([[:space:]]|$)' LACKS='--no-scan' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
+# TEL-GRADLE-05: build scripts that read working-tree diffs or post to a paste service (read each hit: a count of changed files is allowed)
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.gradle' ':(glob)**/*.gradle.kts' ':(glob)**/*.groovy' ':(glob)**/buildSrc/**/*.kt' ':(glob)**/build-logic/**/*.kt' \
+  | xargs -0 -r grep -H -n -s -E -e '"git", *"(diff|show)"|git (diff|show|format-patch)|createGist|api[.]github[.]com/gists|pastebin|hastebin' --
 ```
 
 | ID | Rule | Rationale | Verification | Severity |
@@ -176,6 +181,7 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glo
 | TEL-GRADLE-02 | Classify a task in this order: `NO-SOURCE` or skipped (excluded), then `isFromCache()` (kind `local` or `remote`, hit), then `isUpToDate()` (kind `incremental`, hit), then executed (miss). Exclude action-less lifecycle tasks from the denominator. | A `FROM-CACHE` task reported `upToDate=true` and `fromCache=true` (probe on 9.9.3; the Javadoc is silent, so SHOULD). `:classes` reported `upToDate=true` on a cold build. | Listener unit test: a `FROM-CACHE` fixture classifies as a cache hit, not `incremental`. See block TEL-GRADLE-02. | SHOULD |
 | TEL-GRADLE-03 | No first-party Gradle OTel plugin exists. Use `com.atkinsondev.opentelemetry-build` pinned exactly (4.8.0 as of 2026-12). The CI wrapper splits `TRACEPARENT` into `TRACE_ID` and `SPAN_ID` for the Gradle child only (TEL-CORR-03). Never invent an `io.opentelemetry.*` Gradle plugin id. With the configuration cache on, use the plugin only after the two-run check passes on the pinned version; if it fails, use it only with the configuration cache off. | The plugin reads `TRACE_ID` and `SPAN_ID`, not `TRACEPARENT`. Its `TRACEPARENT` output to `Exec` tasks "does not work when the configuration cache is enabled", and its configuration-cache support is "experimental". Whether its own environment reads are configuration inputs is UNVERIFIED (2026-12-04): if they are, every new `TRACE_ID` re-runs configuration, which TEL-BUILD-01 bans. Single maintainer, bot-only recent commits. | See block TEL-GRADLE-03 (fixture flags `4.+`). Configuration cache: two `--configuration-cache` runs on the pinned plugin with different `TRACE_ID` both print `Configuration cache entry reused`. | SHOULD |
 | TEL-GRADLE-04 | Never commit `termsOfUseAgree`. CI build invocations pass `--no-scan` unless a team Develocity server is configured. Scan gating and obfuscation stay with `GRADLE-CI-05` and `GRADLE-CI-06`. | Free scans publish username, host name, IP addresses, logs and file fingerprints to Gradle's hosted service. The manual warns against committing the agreement. | See block TEL-GRADLE-04: both print nothing unless a team server is configured. | SHOULD |
+| TEL-GRADLE-05 | Never put source content into a build scan value, link or tag, a span or a log line, and never post it to an external paste service. That covers `git diff` output, a patch and file text. Export only counts (files changed, lines added). | A build-data sample runs `git diff`, creates a public-service gist with the output and links it from the scan. The diff leaves the repository and the organisation, and the link makes it part of the telemetry record. TEL-PRIV-09 lists argv, environment, paths and git identity, not file content, and TEL-GRADLE-04 covers only free scan terms. | See block TEL-GRADLE-05: prints nothing (fixture: `execAndGetStdout("git", "diff")` and a `gists` URL both hit; a `git rev-parse` line does not). | MUST |
 
 ## Maven
 
@@ -186,9 +192,9 @@ for v in OTEL_METRICS_EXPORTER OTEL_LOGS_EXPORTER OTEL_EXPORTER_OTLP_TIMEOUT; do
     | HAS='mvnw?([[:space:]]|$)' ALSO='OTEL_EXPORTER_OTLP_(TRACES_)?ENDPOINT' LACKS="$v" xargs -0 -r awk -f "$CHECKS"/file_gate.awk -- \
     | awk -v v="$v" '{ print v " missing in " $0 }'
 done
-# TEL-MVN-02: an unpinned extension version (the grep reads the line after the artifact, so check the version element by eye if the file nests it deeper)
+# TEL-MVN-02: an unpinned opentelemetry-maven-extension version (the version must sit within two lines after the artifact id; check by eye if the file nests it deeper)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.mvn/extensions.xml' \
-  | xargs -0 -r grep -H -n -s -E -e '<version>(LATEST|RELEASE|[[(])' --
+  | xargs -0 -r grep -H -n -s -A2 -E -e 'opentelemetry-maven-extension' -- | grep -E -e '<version>(LATEST|RELEASE|[[(])'
 # TEL-MVN-03: transfer spans switched on in CI
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.sh' ':(glob)**/*.properties' \
   | xargs -0 -r grep -H -n -s -i -E -e '(MAVEN_TRANSFER_ENABLED|maven[.]transfer[.]enabled)[=: ]+.?true' --
@@ -327,7 +333,7 @@ Result values for BLD-1 (TEL-BUILD-07): `success`, `build_failure`, `test_failur
 
 ## What Agents Get Wrong Here
 
-Ranked by how often each appears, grouped by mechanism.
+Ranked by judgement; no frequency measurement. Grouped by mechanism.
 
 1. **Invented or stale tool surfaces.** `cargo build --timings=json`, `CMAKE_EXPERIMENTAL_INSTRUMENTATION`, an `io.opentelemetry.*` Gradle plugin, "the Maven exporter MUST be set", `NIX_TELEMETRY`, "Maven 4 is GA", Ninja log v5 or v6 as supported (TEL-CARGO-01, TEL-CMK-01, TEL-CMK-03, TEL-GRADLE-03, TEL-MVN-01, TEL-BUILD-08, TEL-CI-06). Old docs and blogs sound authoritative and the error shows only at run time.
 2. **Fields whose names lie about cache.** `cachedLocally`, `compiler-artifact.fresh`, `isUpToDate()` before `isFromCache()`, raw `ccache -s` or sccache counters, `compile_requests` as denominator, Nix 109 as a hit (TEL-BUILD-06, TEL-BZL-03, TEL-CARGO-02, TEL-GRADLE-02, TEL-NIX-02).

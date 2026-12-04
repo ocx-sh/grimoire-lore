@@ -50,7 +50,7 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/pom.xml' \
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/pom.xml' ':(glob)**/build.gradle*' ':(glob)**/*.toml' \
   | xargs -0 -r grep -s -H -n -B1 -E 'opentelemetry-(api-incubator|sdk-extension-declarative-config)' --
 # TEL-JAVA-02: the agent attached (review list: only service run files)
-git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob)**/*.md' ':(exclude,glob).agents/**' \
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob)**/*.md' ':(exclude,glob).agents/**' ':(exclude,glob)**/*_test.go' ':(exclude,glob)**/vendor/**' ':(exclude,glob)**/testdata/**' \
   | xargs -0 -r grep -s -H -n -E -e '-javaagent:[^ ]*opentelemetry-javaagent' -e 'JAVA_TOOL_OPTIONS.*javaagent' --
 # TEL-JAVA-03: Runtime.halt prints nothing (comments dropped; a hit counts only in a process that builds an OTel SDK, so AND it with an `opentelemetry` match in the file or module)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.java' ':(glob)**/*.kt' ':(exclude,glob)**/test/**' \

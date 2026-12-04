@@ -10,7 +10,7 @@ grim add ghcr.io/ocx-sh/lore/telemetry-essentials
 
 | Member | Kind | Covers |
 |---|---|---|
-| `telemetry-quality` | rule | A gate and 21 non-negotiables across twenty-six depth files: consent and opt-out, payload privacy, crash reporting, exit and flush behaviour, `OTEL_*` configuration, trace context across processes and CI runs, attribute and metric naming, Collector configs, build tools, and eleven languages. Loads on telemetry paths, CI files and two build-tool files |
+| `telemetry-quality` | rule | A gate and 20 non-negotiables across twenty-six depth files: consent and opt-out, payload privacy, crash reporting, exit and flush behaviour, `OTEL_*` configuration, trace context across processes and CI runs, attribute and metric naming, Collector configs, build tools, and eleven languages. Loads on telemetry paths, CI files and two build-tool files |
 | `telemetry-dashboards` | rule | A gate and ten non-negotiables for dashboards as code, Prometheus alert rules, Sloth SLOs and queries over exported files. Loads on dashboard JSON, rule files, SLO specs and query files |
 | `telemetry-instrument` | skill | Adds telemetry to a tool in nine steps, with a stop for the owner's consent, destination and data decisions before any code |
 | `telemetry-correlate` | skill | Carries run identity across processes, CI jobs, reruns and dispatch hops, and proves continuity with a stub child |

@@ -33,6 +33,8 @@ Read 2026-12-04. "Source date" is the date the page states about itself, or the 
 
 A grep over a pathspec that lists nothing prints nothing, which reads as a pass. Run the canary first. `CHECKS` is the `checks/` directory of this skill. Script source is `.ts .mts .cts .tsx .mjs .cjs .js`, tests excluded where a block says so.
 
+The blocks below look for the OpenTelemetry SDK. A tool with a hand-rolled telemetry client (a detached child, a `fetch` to a fixed URL) prints nothing from all of them, and that is not a pass. Detect it first: `git ls-files -z -- ':(glob)**/package.json' | xargs -0 -r grep -l '@opentelemetry'` prints nothing means list every TEL-TS block under `did not run: tool has no OpenTelemetry SDK` and cover the payload by the code read.
+
 ```sh
 CHECKS=.claude/skills/telemetry-quality-reference/checks
 # canary: any output means a source list is empty
@@ -49,7 +51,7 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/package.json'
 npm ls @opentelemetry/api
 # TEL-TS-04: a static import or require of the SDK or an exporter; hits in CLI entry modules fail (which modules are entries is review)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.ts' ':(glob)**/*.mts' ':(glob)**/*.cts' ':(glob)**/*.tsx' ':(glob)**/*.mjs' ':(glob)**/*.cjs' ':(glob)**/*.js' \
-  | xargs -0 -r grep -H -n -E -e '(^[[:space:]]*(import|\}).* from +|^import +|require\().@opentelemetry/(sdk-node|exporter-)' --
+  | xargs -0 -r grep -H -n -E -e '(^[[:space:]]*(import|\}).* from +|^import +|^[^[:space:]].*require\().@opentelemetry/(sdk-node|exporter-)' --
 # TEL-TS-05: files that call new NodeSDK, minus the allow-list of files marked for migration (an absent list is empty)
 A=.agents/telemetry-allow.txt; [ -f "$A" ] || A=/dev/null
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.ts' ':(glob)**/*.mts' ':(glob)**/*.mjs' ':(glob)**/*.js' \
@@ -62,7 +64,7 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/package.json'
 | ID | Rule | Rationale | Verification | Severity |
 |---|---|---|---|---|
 | TEL-TS-01 | Use matching lines: `@opentelemetry/sdk-node` 0.30N.x with the stable 3.N.x packages and exactly one `@opentelemetry/api` 1.10.x (as of 2026-12: 0.302.0, 3.1.2, 1.10.0; Node >=22.15.0). Import providers from `@opentelemetry/sdk-trace`. On the 3.x line never use `sdk-trace-base`, `sdk-trace-node`, `sdk-trace-web`, the Jaeger packages or deep `build/` imports. A tree still on the 2.x line lists them legitimately; any `package.json` that lists them next to `sdk-node` 0.30N or `sdk-trace` 3.x is the ERESOLVE case. Pin experimental 0.x packages exactly. | 3.0.0 removed those packages. The last 2.x `sdk-trace-base` peers on `api <1.10.0`, so mixing it with the 3.x line is an ERESOLVE, while the matched line has no conflict. The README compatibility table stops at 2.0.x and is no guide. | See block TEL-TS-01; the grep prints nothing and `npm ls` shows one `api` version. A hit in a file pinned to 2.x (`"^2.` or `"2.`) is not a finding; review each hit's version line. | MUST |
-| TEL-TS-04 | In a CLI, load the SDK with `await import('@opentelemetry/sdk-node')` only after the consent and kill-switch gate passes (`TEL-USE-01`, `-03`). | The import costs about 0.4 s against 44 ms for an empty Node start, paid even by a user who opted out. | See block TEL-TS-04; no hit in a CLI entry module. It catches named, side-effect and multi-line static imports and CommonJS `require` (red on `const { NodeSDK } = require('@opentelemetry/sdk-node')`). Which modules are CLI entries is review. | SHOULD |
+| TEL-TS-04 | In a CLI, load the SDK with `await import('@opentelemetry/sdk-node')` only after the consent and kill-switch gate passes (`TEL-USE-01`, `-03`). In CommonJS a `require` inside the consent and kill-switch branch is the same lazy load; a module-level `require` is not. | The import costs about 0.4 s against 44 ms for an empty Node start, paid even by a user who opted out. | See block TEL-TS-04; no hit in a CLI entry module. It catches named, side-effect and multi-line static imports and a CommonJS `require` at column 0 (red on `const { NodeSDK } = require('@opentelemetry/sdk-node')`); an indented `require` inside the gate branch and `await import(...)` are not listed. Which modules are CLI entries is review. | SHOULD |
 | TEL-TS-05 | Start the SDK with `startNodeSdk()` in new code. A service preloads it with `node --import ./telemetry.mjs` (ESM, plus `--experimental-loader=@opentelemetry/instrumentation/hook.mjs`) or `--require` (CJS), from a preload file that imports no application module. | Only `startNodeSdk()` honours `OTEL_CONFIG_FILE`, and instrumentation patches only the modules loaded after the SDK starts. | See block TEL-TS-05; it prints nothing. The allow-list names files marked for migration. | SHOULD |
 | TEL-TS-07 | Take the Logs API from `@opentelemetry/api` 1.10 or later (`import { logs } from '@opentelemetry/api'`). Never add `@opentelemetry/api-logs`. An OTel logs pipeline is not a CLI logging library: `console.*` is not routed into it (TS-OBS-02). | As of `@opentelemetry/api` 1.10.0 (2026-10-20) the Logs API lives in the stable API package, and `sdk-logs` 3.1.2 peers only on it. The status page lags the packages. | See block TEL-TS-07; it prints nothing. | SHOULD |
 
@@ -95,10 +97,10 @@ cmp out.txt out.off.txt
 # TEL-TS-06: the carrier package at any spec but an exact version (assumes one dependency per line, as npm writes it)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/package.json' \
   | xargs -0 -r grep -H -n -E -e '"@opentelemetry/propagator-env-carrier" *: *"' -- | grep -v -E -e '": *"[0-9]+\.[0-9]+\.[0-9]+"'
-# TEL-TS-08: OTEL_DENO outside the allow-list of service task files (an absent list is empty)
+# TEL-TS-08: the exact OTEL_DENO variable (not OTEL_DENO_METRICS and the like) outside the allow-list of service task files; test trees are excluded (an absent list is empty)
 A=.agents/telemetry-allow.txt; [ -f "$A" ] || A=/dev/null
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/deno.json*' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' \
-  | xargs -0 -r grep -s -l -F -e 'OTEL_DENO' -- | awk 'FILENAME == ARGV[1] { a[$0]; next } !($0 in a)' "$A" -
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/deno.json*' ':(glob)**/*.json' ':(glob)**/*.jsonc' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.sh' ':(glob)**/*.toml' ':(glob)**/*.env' ':(glob)**/.env*' ':(glob)**/env_file' ':(glob)**/Dockerfile*' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' ':(exclude,glob)**/tests/**' \
+  | xargs -0 -r grep -s -l -E -e 'OTEL_DENO([^_[:alnum:]]|$)' -- | awk 'FILENAME == ARGV[1] { a[$0]; next } !($0 in a)' "$A" -
 ```
 
 The carrier of `TEL-TS-06`:

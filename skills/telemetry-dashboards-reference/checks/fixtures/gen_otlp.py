@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # ruff: noqa: S310, S311, PLR0913, PLR0917
 # Seeded synthetic data, not security-relevant randomness; plain urllib to a local endpoint.
-"""Synthetic OTLP/HTTP JSON metrics for the six shipped dashboards (TEL-DASH-06).
+"""Synthetic OTLP/HTTP JSON metrics for the nine shipped dashboards (TEL-DASH-06).
 
     python3 -I gen_otlp.py BACKFILL_MIN LIVE_MIN [ENDPOINT]
 
@@ -137,6 +137,53 @@ def step(now):
                 )
 
 
+def step_apps():
+    """Desktop app, test run and library series (DSK, TST, LIB rows of metric-sets.md)."""
+    for ver, vw in (("2.0.0", 1), ("2.1.0", 3)):
+        for kind, mu in (("cold", 0.4), ("warm", -0.8)):
+            for _ in range(poisson(0.3 * vw)):
+                observe("example-desktop", "example.app.startup.duration", B_FAST, {"example.app.start.type": kind}, lognorm(mu, 0.4), ver)  # fmt: skip
+        for _ in range(poisson(0.6 * vw)):
+            r = random.random()
+            out = "clean" if r > 0.012 else ("crashed" if r > 0.004 else "force_quit")
+            add("example-desktop", "example.app.sessions", "{session}", {"example.app.session.outcome": out}, 1, ver)  # fmt: skip
+        for screen, jank_p in (("editor", 0.01), ("search", 0.04), ("settings", 0.005)):
+            n = poisson(40 * vw)
+            add("example-desktop", "example.app.frames", "{frame}", {"example.app.screen": screen, "example.app.frame.class": "jank"}, int(n * jank_p), ver)  # fmt: skip
+            add("example-desktop", "example.app.frames", "{frame}", {"example.app.screen": screen, "example.app.frame.class": "smooth"}, n - int(n * jank_p), ver)  # fmt: skip
+        for feat, w in (("open", 5), ("search", 3), ("export", 1)):
+            add("example-desktop", "example.app.feature.uses", "{use}", {"example.app.feature": feat}, poisson(w * vw / 2), ver)  # fmt: skip
+        for opn, mu in (("save", -2.0), ("open", -1.0), ("export", 0.8)):
+            for _ in range(poisson(0.6 * vw)):
+                a = {"example.app.operation": opn}
+                if random.random() < 0.03:
+                    a["error.type"] = "io_error"
+                observe("example-desktop", "example.app.operation.duration", B_FAST, a, lognorm(mu, 0.5), ver)  # fmt: skip
+    for suite, mu, flake in (("unit", 3.0, 0.004), ("integration", 4.6, 0.02), ("e2e", 5.6, 0.05)):
+        for res in ("passed", "failed"):
+            for _ in range(poisson(0.2 if res == "passed" else 0.03)):
+                observe("ci-tests", "example.test.suite.duration", B_LONG, {"test.suite.name": suite, "test.suite.run.status": res}, lognorm(mu, 0.3))  # fmt: skip
+        n = poisson(60)
+        failed = sum(random.random() < 0.01 + flake for _ in range(n))
+        cured = sum(random.random() < 0.7 for _ in range(failed))
+        for retry, status, k in (("first", "pass", n - failed), ("first", "fail", failed), ("retry", "pass", cured), ("retry", "fail", failed - cured)):  # fmt: skip
+            add("ci-tests", "example.test.case.count", "{test_case}", {"test.suite.name": suite, "test.case.result.status": status, "example.test.retry": retry}, k)  # fmt: skip
+    for host in ("example-host-a", "example-host-b"):
+        for opn, mu in (("fetch", -1.5), ("publish", -0.5), ("resolve", -3.0)):
+            for _ in range(poisson(1.0)):
+                a = {"example.operation": opn}
+                if random.random() < 0.04:
+                    a["error.type"] = "timeout"
+                observe(host, "example.client.operation.duration", B_FAST, a, lognorm(mu, 0.6))
+            add(host, "example.client.operation.retries", "{retry}", {"example.operation": opn}, poisson(0.1))  # fmt: skip
+        for srv in ("registry.example.org", "cdn.example.org"):
+            for _ in range(poisson(1.5)):
+                a = {"http.request.method": "GET", "server.address": srv}
+                if random.random() < 0.03:
+                    a["error.type"] = "timeout"
+                observe(host, "http.client.request.duration", B_FAST, a, lognorm(-2.0, 0.6))
+
+
 def point(a, t_ns, start_ns):
     return {"attributes": attrs(a), "startTimeUnixNano": str(start_ns), "timeUnixNano": str(t_ns)}
 
@@ -191,6 +238,7 @@ def main(argv):
         if t > time.time():
             time.sleep(t - time.time())
         step(t)
+        step_apps()
         post(endpoint, payload(int(t * 1e9), int(start * 1e9)))
         ticks, t = ticks + 1, t + TICK
     print("ticks", ticks, "series", len(SERIES))

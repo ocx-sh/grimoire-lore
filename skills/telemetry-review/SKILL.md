@@ -1,6 +1,6 @@
 ---
 name: telemetry-review
-description: On-demand review of telemetry and observability changes against the telemetry-quality and telemetry-dashboards rule sets, covering consent and opt-out, payload privacy, crash reporting, exit and flush behaviour, OTEL_* configuration, trace context across processes and CI runs, attribute and metric naming, cardinality, Collector configs, build-tool traces, dashboards, alerts and queries, with every finding citing a TEL rule ID, file and line and a concrete failure scenario. Use when someone asks to review or audit telemetry, OpenTelemetry instrumentation, usage analytics or DO_NOT_TRACK handling, the privacy of a telemetry payload, a Collector config, or a pull request that touches tracing, metrics, exporters, CI trace context or dashboards. Not for writing new instrumentation unless asked.
+description: On-demand review of telemetry and observability changes against the telemetry-quality and telemetry-dashboards rule sets, covering consent and opt-out, payload privacy, crash reporting, exit and flush behaviour, OTEL_* configuration, trace context across processes and CI runs, attribute and metric naming, cardinality, Collector configs, build-tool traces, dashboards, alerts and queries, with every finding citing a TEL rule ID, file and line and a concrete failure scenario. Use when someone asks to review or audit telemetry, OpenTelemetry instrumentation, usage analytics or DO_NOT_TRACK handling, the privacy of a telemetry payload, a Collector config, or a pull request that touches tracing, metrics, exporters, CI trace context or dashboards. Not for writing new instrumentation unless asked (telemetry-instrument), nor for web, docs-site or campaign analytics, consent banners or tracking pixels (marketing-measurement).
 license: Apache-2.0
 metadata:
   summary: Reviews a diff or named paths against the telemetry rules with static scans, runtime checks and a code read, and reports findings with rule ID, failure scenario and evidence class
@@ -28,19 +28,23 @@ silences a check.
 ## Stop condition
 
 Stop when the report is delivered with its three parts: Findings, Needs owner decision and
-`did not run:`. Write what ran, on what, with which result and what was not covered. Never write
+`did not run:`. Never wait for an answer: a step blocked on the owner (a build that needs a
+network install, a binary the owner has not approved) goes under `did not run:` and gets one
+`blocking: yes` entry under Needs owner decision, and the report ships without it. Write what ran, on what, with which result and what was not covered. Never write
 "private", "compliant" or "no personal data" as a verdict: write that a check found nothing in
 its scope, and name what it did not cover.
 
 ## Before you start
 
-- Find the two reference skills in this order: `.claude/skills/<name>` in the repository,
-  `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/<name>` when installed globally, then `skills/<name>` in a source checkout of
-  the rule set. Export the result; the commands below read these variables, and an unset one makes
-  a command fail:
+- Find the two reference skills in this order: `.claude/skills/<name>` in the repository under
+  review, `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/<name>` when installed globally, then
+  `skills/<name>` in a source checkout of the rule set. The source checkout is a different
+  repository from the one under review: use its absolute path. Export absolute paths; the commands
+  below read these variables and run with the repository under review as the working directory,
+  so a relative path fails there, and an unset variable makes a command fail:
 
   ```sh
-  export QREF=.claude/skills/telemetry-quality-reference DREF=.claude/skills/telemetry-dashboards-reference
+  export QREF=/abs/path/to/skills/telemetry-quality-reference DREF=/abs/path/to/skills/telemetry-dashboards-reference
   export CHECKS="$QREF"/checks
   ```
 
@@ -50,8 +54,11 @@ its scope, and name what it did not cover.
   files) and stop.
 - Tools: `python3` 3.11 or newer (standard library only), POSIX `sh`, `bash`. `promtool`,
   `pint` and `duckdb` only for the dashboard rows. A missing tool goes under `did not run:`.
-- Runtime checks execute the tool under test. Run them only on a binary the owner wants run,
-  built from the branch under review, in a scratch directory with a fresh `HOME`.
+- Runtime checks execute the tool under test. Run them only on a binary built from the branch
+  under review, in a scratch directory with a fresh `HOME`. A request to review the branch is the
+  request to run its build; a run you cannot ask about is not blocked, see the Stop condition.
+- Scratch directory: `SCRATCH=$(mktemp -d)`, printed once, outside the repository under review.
+  Every file this skill writes goes there.
 - Windows and macOS behaviour was not measured (host Linux, 2026-12-04). Say so for any change
   that touches paths, signals or a shell.
 
@@ -63,13 +70,16 @@ touched families.
 - Named paths or a pull request: use them as given.
 - Nothing named: the branch diff.
 - Nothing named and the diff is empty (a clean clone on the trunk): list the files the
-  `telemetry-quality` rule loads on and review those, or ask which paths to review. Stop with
-  `nothing in scope` when neither gives a file.
+  `telemetry-quality` rule loads on (its `paths:` frontmatter; the command below covers the
+  common ones, directories included, so `src/utils/telemetry/*.ts` is listed) and review those, or
+  ask which paths to review. Stop with `nothing in scope` when neither gives a file. A workflow
+  file from the fallback is in scope only when it touches trace context, an `OTEL_*` variable or a
+  tool call that exports telemetry; drop the rest.
 
 ```sh
 git diff --name-only --diff-filter=d --merge-base origin/HEAD
 git diff --numstat --merge-base origin/HEAD | awk '{n+=$1+$2} END{print n+0}'
-git ls-files -z -- ':(glob)**/*[Tt]elemetry*' ':(glob)**/*[Oo][Tt][Ee][Ll]*' ':(glob)**/*[Oo][Tt][Ll][Pp]*' ':(glob)**/*[Oo]bservability*' ':(glob).github/workflows/*' | tr '\0' '\n'   # the empty-diff fallback
+git ls-files -z -- ':(glob)**/*[Tt]elemetry*' ':(glob)**/*[Tt]elemetry*/**' ':(glob)**/*[Oo][Tt][Ee][Ll]*' ':(glob)**/*[Oo][Tt][Ee][Ll]*/**' ':(glob)**/*[Oo][Tt][Ll][Pp]*' ':(glob)**/*[Oo][Tt][Ll][Pp]*/**' ':(glob)**/*[Oo]bservability*' ':(glob)**/*[Oo]bservability*/**' ':(glob).github/workflows/*' | tr '\0' '\n'   # the empty-diff fallback
 ```
 
 Drop agent config (`CLAUDE.md`, `AGENTS.md`, `SKILL.md`, `.claude/`), vendored copies and
@@ -94,15 +104,37 @@ Run from the repository root. Each Python script prints `--help`, exits 0 clean,
 Gate on output, never on the exit code alone. A zero counts only because the self-test shows the
 script printing on a planted violation; run the self-test first when you have not seen the script
 red. A stderr line ending `unset` means the scan did not run: file it under `did not run:`.
+A block that hunts an SDK (`TEL-TS`, and the SDK-keyed rows of other languages) on a tree with no
+SDK dependency (`git ls-files -z -- ':(glob)**/package.json' | xargs -0 -r grep -l '@opentelemetry'`
+prints nothing) is not a zero: list it under `did not run: tool has no SDK` and read the
+hand-rolled telemetry code instead.
 
-Set the scope variables of `telemetry-lint.sh` first (table: `QREF/verification.md`, Setup):
-`LIB_PATHS`, `CLI_PATHS`, `REGISTRY_PATHS`, `PREFIX` (an ERE, single-quoted), `APPS` and
-`TEL_DOCS`. They default to a Rust layout (`crates/*`, `com.example`); on another layout the
-default run reads almost nothing and looks clean. A project with no reverse-domain prefix sets
-`PREFIX` to the nearest name it ships and lists that under `did not run:` as a limit on
-`TEL-ATTR-04`. Before you trust a zero, plant a positive control: copy one line from
-`QREF/checks/fixtures/lint/bad` into a scratch file under a scoped path, confirm the scan prints
-it, then remove the file. A scan silent on the plant did not read the target tree.
+Set the scope variables of `telemetry-lint.sh` first (table: `QREF/verification.md`, Setup).
+`LIB_PATHS`, `CLI_PATHS`, `REGISTRY_PATHS` and `TEL_DOCS` are space-separated git pathspec lists
+(a `:!` exclusion goes in the same string); `PREFIX` and `APPS` are EREs, single-quoted. They
+default to a Rust layout (`crates/*`, `com.example`); on another layout the default run reads
+almost nothing and looks clean. A TypeScript example:
+
+```sh
+export LIB_PATHS='src/utils/*.ts :!src/utils/telemetry/*' CLI_PATHS='src/utils/telemetry/*.ts' \
+  REGISTRY_PATHS='registry/*.yaml' PREFIX='netlify\.' APPS='netlify|cli' TEL_DOCS='docs/telemetry.md'
+```
+
+- No such code (no library part, no Weaver registry): set the variable to a path that matches
+  nothing, for example `LIB_PATHS='.none'`, never leave the Rust default and never guess a scope.
+  The lint then prints `canary: LIB_PATHS lists nothing` on stderr: that is the expected message,
+  and the check is `did not run: no such code`. The same message on a tree that has such code
+  means the variable is wrong; fix it.
+- A project with no reverse-domain prefix sets `PREFIX` to the nearest name it ships and lists
+  that under `did not run:` as a limit on `TEL-ATTR-04`.
+- `TEL_DOCS` takes files. When the telemetry page is a section of a larger document, point it at
+  that file and say in the report that the per-page checks read a whole document, not a page.
+
+Before you trust a zero, plant a positive control: copy a line from a file under
+`QREF/checks/fixtures/lint/bad` into a scratch file at a path the check scans (the checks key on
+the file path: a name or directory containing `telemetry`, `otlp` or `otel` for the `TEL` set, a
+`LIB_PATHS` match for the library checks), confirm the scan prints it, then remove the file. A
+scan silent on the plant did not read the target tree.
 
 ```sh
 sh "$CHECKS"/telemetry-lint.sh                    # TEL-ATTR, TEL-SIG, TEL-TIME
@@ -119,7 +151,7 @@ library check on a tree that is none of those and prints false positives. Pick b
 | Use case | Checks and scope variables |
 |---|---|
 | CLI | none from this script; `telemetry-lint.sh` is its static step. Add `v_test_01 v_test_02` with `TOOL_RE` set when the repository ships a test-run exporter |
-| Service | `v_svc_01` to `v_svc_10`; `v_svc_07_lead` needs `SVC_SRC` |
+| Service | `v_svc_01` to `v_svc_11`; `v_svc_07_lead` needs `SVC_SRC` |
 | Library | `v_lib_01` to `v_lib_06` with `LIB_SRC` set to the library's directories |
 | Desktop app or extension | `v_desk_01` to `v_desk_06`; `v_desk_04` needs `RENDERER_SRC`, `v_desk_05` needs `APP_STATE_DIR` |
 | AI agent | `v_agent_01` to `v_agent_07_lead`; `AGENT_TURN_SRC` for the turn-link check |
@@ -139,31 +171,48 @@ How to file each result:
 | a lint line with `path:line:text` | Findings | `ran` |
 | a hit that needs context to be a defect | Needs owner decision, until the code is read | `read` |
 | a lint that scanned no files | `did not run:` with the reason | none |
+| a line that is not `path:line:text`: a scope-level message (`no weaver live-check step`, `skipped (no BASE_REGISTRY)`), a `== name` header, a `checked ...` self-test line | the message after a `==` header is a finding about the tree as a whole (cite the check's row, no `file:line`, evidence `ran`) only when the tree has what the check guards (a Weaver registry for `no weaver live-check step`); on a tree without it file `did not run: not applicable`; a `skipped` or `unset` line is `did not run:` with the message as the reason; a `checked` line is self-test output, file nothing | `ran` or none |
 
 Done: each script has an exit code and its output under `ran:` or a reason under `did not run:`.
 
 ## 4. Run the runtime checks
 
 When a binary builds from the branch, run the Gate of the `telemetry-quality` rule. Set `BIN`,
-`CMD`, `TOOL_VAR` and `SPAWN_CMD` for the tool; a bulk exporter also sets `N` and `EXPORT_DIR`.
-Build with the project's own toolchain; when it is absent on the host, put every step under
-`did not run:` with that reason and never install one from the network. The commands arm the
-tool: a compliant tool is off by default, so an unarmed run never connects, and the check then
-reports a failed positive control or `VACUOUS`. Never file that output against the tool until the
-arming flag is on the command line.
+`CMD`, `TOOL_VAR`, `ARM` (the value that arms it; `enabled` and `on` are common, an unrecognised value is off) and `SPAWN_CMD` for the tool; a bulk exporter also sets `N` and `EXPORT_DIR`.
+Build with the project's own toolchain; when it is absent on the host, or present but the
+project's dependencies are not installed and installing them needs the network (`npm ci`,
+`pip install`, `cargo fetch`), put every step under `did not run:` with that reason, add one
+`blocking: no` owner decision (approve the install and rerun) and never install from the network.
+The commands arm the tool: a compliant tool is off by default, so an unarmed run never connects,
+and the check then reports a failed positive control or `VACUOUS`. Never file that output against
+the tool until the arming flag is on the command line.
+
+A default-on tool has no arming variable, so `TOOL_VAR` is undefined and the commands above do
+not apply as written. Read the gate: a tool that sends with no switch set is a `TEL-USE-01` read
+finding (MUST), whatever the runtime shows. A tool that honours `OTEL_EXPORTER_OTLP_ENDPOINT` can
+run `optout_matrix.py --var UNUSED_NAME --off OFF_VAR=1 -- "$BIN" "$CMD"` (`OFF_VAR` is the tool's
+own off switch): the "unarmed" rows then fail on a default-on tool, and that output is the
+evidence (UNVERIFIED (2026-12-04): not run on a default-on tool). Any other default-on tool lists
+the runtime steps under `did not run: no arming variable` and covers the off switches by the code
+read.
 
 ```sh
 python3 -I "$CHECKS"/exit_budget.py --budget-ms 500 --tool-var "$TOOL_VAR" -- "$BIN" "$CMD"   # TEL-RUN-01 to 03
-python3 -I "$CHECKS"/optout_matrix.py --var "$TOOL_VAR" -- "$BIN" "$CMD"                         # TEL-USE, TEL-PRIV-03
-python3 -I "$CHECKS"/canary_payload.py --arm "$TOOL_VAR=1" -- "$BIN" "$CMD"                      # TEL-PRIV-07, 09, 11
-python3 -I "$CHECKS"/carrier_continuity.py --env "$TOOL_VAR=1" -- "$BIN" "$SPAWN_CMD"            # TEL-CORR-12, a tool that spawns
+python3 -I "$CHECKS"/optout_matrix.py --var "$TOOL_VAR" --arm-value "$ARM" -- "$BIN" "$CMD"                         # TEL-USE, TEL-PRIV-03
+python3 -I "$CHECKS"/canary_payload.py --arm "$TOOL_VAR=$ARM" -- "$BIN" "$CMD"                      # TEL-PRIV-07, 09, 11
+python3 -I "$CHECKS"/carrier_continuity.py --env "$TOOL_VAR=$ARM" -- "$BIN" "$SPAWN_CMD"            # TEL-CORR-12, a tool that spawns
 python3 -I "$CHECKS"/count_check.py --expected "$N" "$EXPORT_DIR"                                # TEL-RUN-09, a bulk exporter
 ```
 
 These sinks speak OTLP. A tool with its own endpoint and wire format (for example a detached
 child that posts protobuf to a tool-specific URL) runs them only when it has an endpoint override
-variable to point at the sink; pass it with the arming flags. Without one, list the steps under
-`did not run:` with that reason and cover the payload by the code read.
+variable to point at the sink. The scripts cannot write their sink address into a tool-specific
+variable: `exit_budget.py --arm-env KEY=VALUE` and `canary_payload.py --arm KEY=VALUE` pass a fixed
+value only, so start your own listener and pass its URL, for example
+`python3 -I "$CHECKS"/canary_payload.py --arm "$TOOL_VAR=1" --arm "TOOL_ENDPOINT_VAR=http://127.0.0.1:PORT/" -- "$BIN" "$CMD"`
+(then read the bytes your listener received). `optout_matrix.py` has no such flag. Without a
+listener you can start, list the steps under `did not run:` with that reason and cover the
+payload by the code read.
 
 A binary that does not build, a tool that spawns nothing and a tool with no bulk export put the
 matching step under `did not run:` with that reason. A failing run is a finding with the output
@@ -196,10 +245,16 @@ Done: each dimension in scope has findings or `clean`.
 
 Each item is yes, no or `not decided`. A "no" is a finding and names the rule to fix. Items 1, 2,
 5 and 6 need a run; when the binary did not build, answer `not decided (did not run)` and list the
-step under `did not run:`. Items 12 to 14 read the telemetry page. A tool with no page, or one
-whose documentation sits only in help text, answers "no" at the severity of the `TEL-GOV-01` item
-it lacks (MUST for items 1 to 6 and 14, SHOULD for 7 to 13) when the tool collects usage data,
-and `not in scope` when it sends nothing. Items cite rule IDs from the `telemetry-quality` set.
+step under `did not run:`. Items 1 and 6 may instead be answered from the code when it decides
+them (no arming gate anywhere on the path to the send is a "no" for item 1, evidence `read`); an
+id created in a dependency that is not in the tree (for example a package the tool imports and
+did not vendor) is `not decided`, naming the package. Items 12 to 14 read the telemetry page. A
+tool with no page, or one whose documentation sits only in help text, answers "no" at the
+severity of the `TEL-GOV-01` item it lacks (MUST for items 1 to 6 and 14, SHOULD for 7 to 13)
+when the tool collects usage data, and `not in scope` when it sends nothing. Report that as one
+`TEL-GOV-01` finding at MUST that lists the missing items, not one finding per item; a page that
+exists as a section of a larger document is a page, and its missing items are graded as written.
+Items cite rule IDs from the `telemetry-quality` set.
 
 1. No byte, no id file and no marker before arming; the positive control row connects (TEL-USE-01).
 2. Any off source beats any on source, `OTEL_<SIGNAL>_EXPORTER=none` included; one matrix row per
@@ -238,10 +293,13 @@ Done: every item has yes, a finding, `not decided (did not run)` or `not in scop
 
 Before you report, try to show the code is safe. This is where false positives die.
 
-1. Quote check: `grep -qF -- "QUOTE" FILE` succeeds, or the finding is invented.
+1. Quote check: `git -C REPO grep -qF -- "QUOTE" -- FILE` succeeds (REPO is the repository under
+   review; the quote is one physical line), or the finding is invented. The quote must sit on
+   the cited line. A multi-line call such as `track("e", {` with the sensitive key on the next
+   line cites the key's line and quotes the key, not the call.
 2. Rule check: the cited ID exists in the installed rule set and its severity is the row's. Look
-   it up: `grep -h "^| TEL-USE-05 " "$QREF"/*.md "$DREF"/*.md` prints the row; its last column
-   is the severity.
+   it up: `grep -h "^| TEL-USE-05 " "$QREF"/*.md "$DREF"/*.md | awk -F'|' '{n = NF - 1; print $n}'`
+   prints the last column, the severity; a row whose cells contain a pipe is read from the file.
 3. One defect, one finding: deduplicate by `file:line` and quote.
 4. Hedged wording ("may", "might", "potentially", "could") means the finding is not established:
    move it to Needs owner decision.
@@ -252,14 +310,15 @@ Before you report, try to show the code is safe. This is where false positives d
 
 ## 8. Report
 
-One document, written to `telemetry-review-report.md` in the scratch directory and given to the
-owner in chat as the same text; the claim scan below reads that file. Order Findings by severity,
+One document, written to `$SCRATCH/telemetry-review-report.md` and given to the owner in chat as
+the same text; the claim scan below reads that file by absolute path. Order Findings by severity,
 then by file.
 
 ```
 # Telemetry review: TARGET
 scope: 14 files, 2 units (consent and privacy, runtime)
 ran: telemetry-lint.sh (clean), exit_budget.py (500 ms, 5 runs), optout_matrix.py (14 rows + control)
+not touched: build tools, dashboards and queries (the diff has none)
 did not run: carrier_continuity.py (tool spawns no children), Windows (not measured)
 
 ## Findings
@@ -281,6 +340,10 @@ did not run: carrier_continuity.py (tool spawns no children), Windows (not measu
 1 Finding (1 MUST), 1 Needs owner decision, 5 dimensions clean
 ```
 
+Counts: count Findings by severity, Needs owner decision entries, and the dimensions with `clean`;
+a dimension skipped as untouched is on the `not touched:` line and in no count. A code-read-only
+review has no run counts: its `ran:` line names the scripts that ran, or reads `ran: none`.
+
 `blocking: yes` means the decision gates the merge: the row is MUST, or a MUST row cannot be
 graded until the owner answers. `blocking: no` means the owner may answer after the merge.
 
@@ -293,7 +356,7 @@ findings use "the source shows". A `ran` finding names the script and the line o
 Run the claim scan on your own report before you hand it over; it prints nothing on a pass:
 
 ```sh
-grep -nEi 'is (fully )?(private|compliant|gdpr[- ]compliant|anonymous)|no personal data|privacy[- ]safe|complies with' telemetry-review-report.md
+grep -nEi 'is (fully )?(private|compliant|gdpr[- ]compliant|anonymous)|no personal data|privacy[- ]safe|complies with' "$SCRATCH"/telemetry-review-report.md
 ```
 
 ## Non-Negotiables (copy)
@@ -303,25 +366,25 @@ loaded. The installed rule wins on any difference.
 
 | # | Rule | ID |
 |---|---|---|
-| 1 | Usage telemetry is off until a user, operator or committed config arms it. An `OTEL_*` endpoint, header or protocol never arms it. An installer or postinstall hook sends nothing and writes no id. | TEL-USE-01, TEL-USE-07, TEL-USE-12 |
+| 1 | Usage telemetry is off until a user, operator or committed config arms it. An `OTEL_*` endpoint, header or protocol never arms it. An installer or postinstall hook sends nothing and writes no id. A server response never arms it or sets its destination. | TEL-USE-01, TEL-USE-07, TEL-USE-12, TEL-USE-16 |
 | 2 | Keep one off ladder in the tool's own gate, and any off beats any on: never-send commands, `DO_NOT_TRACK` (1, true, yes, on), `OTEL_SDK_DISABLED` (case-insensitive true), `OTEL_<SIGNAL>_EXPORTER=none`, the tool variable. An unrecognised tool value is off with one warning. CI and agent detection are tags, never consent. | TEL-USE-03, TEL-USE-04, TEL-USE-05, TEL-USE-06, TEL-USE-10, TEL-CFG-05 |
-| 3 | Export only keys from one checked-in constants module with literal keys and bounded values. Never export argv, flag or env values, paths, user or host names, error text or URLs with userinfo. Never call a payload that carries an id "anonymous". | TEL-PRIV-07, TEL-PRIV-09, TEL-PRIV-16 |
+| 3 | Export only keys from one checked-in constants module with literal keys and bounded values. Never export argv, flag or env values, paths, user or host names, error text or URLs with userinfo. Never call a payload that carries an id "anonymous". A request the user asked for carries no usage field in its `User-Agent` or headers unless armed. | TEL-PRIV-07, TEL-PRIV-09, TEL-PRIV-16, TEL-USE-15 |
 | 4 | The only stable id is a CSPRNG UUID v4, created only on an armed run that has a destination, no-clobber, read defensively. A hash is `H(salt, value)` with a never-sent per-installation salt. | TEL-PRIV-02, TEL-PRIV-03, TEL-PRIV-04, TEL-PRIV-06 |
 | 5 | Remote crash reporting is off, with zero network calls, until its own switch is on. A crash record carries no message, payload, arguments or environment. A Sentry-class SDK runs with every collection category off. | TEL-PRIV-12, TEL-CRASH-02, TEL-ATTR-08 |
 | 6 | Run every telemetry exit path under one absolute deadline enforced outside the SDK. With the endpoint dead, exit code and stdout are byte-identical to a telemetry-off run. An SDK init failure warns and never aborts. | TEL-RUN-01, TEL-RUN-03, TEL-CFG-09 |
 | 7 | Never pair a simple processor with a network exporter in a CLI, CI step, test run or batch job. Flush explicitly before every hard exit. A panic hook never opens a connection. | TEL-RUN-04, TEL-RUN-06, TEL-RS-05 |
-| 8 | An interactive tool sends one attempt with SDK retries off. Nothing retries a 4xx or a partial success. A spool or mirror never stores headers, tokens or URLs with userinfo. | TEL-RUN-11, TEL-RUN-14 |
+| 8 | An interactive tool sends one attempt with SDK retries off. Nothing retries a partial success, or a 4xx or 5xx outside the spec's retryable set (408, 429, 502, 503, 504). A spool or mirror never stores headers, tokens or URLs with userinfo. | TEL-RUN-11, TEL-RUN-14 |
 | 9 | Pair every bulk export with an expected count from the source of truth. Size SDK queues from that count, never the 2048 default. | TEL-RUN-09, TEL-RUN-10 |
-| 10 | A hand-built exporter builds the URL like the spec: a generic endpoint gets `/v1/<signal>`, a per-signal endpoint is used as-is. Shipped config states protocol and scheme. `OTEL_*` timeouts are milliseconds in your parser and never exported across languages. Never rely on `OTEL_SDK_DISABLED` to silence a child. | TEL-CFG-01..04 |
+| 10 | A hand-built exporter builds the URL like the spec: a generic endpoint gets `/v1/<signal>`, a per-signal endpoint is used as-is. `OTEL_*` timeouts are milliseconds in your parser and never exported across languages. Never rely on `OTEL_SDK_DISABLED` to silence a child. | TEL-CFG-01..04 |
 | 11 | No SDK reads `TRACEPARENT` by itself (probed in eleven runtimes). Extract it once at startup through the propagator. Pass context to a child only in a per-child copy of the environment, never by writing the process's own environment. Keys are upper case. | TEL-CORR-01, TEL-CORR-03, TEL-CORR-04 |
 | 12 | A wrapper inherits context by default and never scrubs `TRACEPARENT`, `TRACESTATE`, `BAGGAGE` or `OTEL_RESOURCE_ATTRIBUTES`. It never forwards OTLP exporter headers to a child, `$GITHUB_ENV`, a dotenv, `docker run -e` or meta-data. Baggage keys come from an allow-list. | TEL-CORR-05, TEL-CORR-06, TEL-CORR-07 |
 | 13 | Usage telemetry never reads trace context and never carries a trace or span id. Context never crosses containers, `sudo` or ssh unless passed by name. | TEL-CORR-11, TEL-CORR-10 |
 | 14 | In CI one trace is one run attempt. On GitHub derive ids with the receiver formula and re-derive in every job, never carry them through job outputs. Adopt a CI-injected context unchanged. Derive an id only as a hash prefix. | TEL-CI-01..05 |
 | 15 | Every CI process carries the run id, task name and task run id, and the attempt under your reverse-domain prefix. Run id, attempt, commit and trace id never become metric dimensions or metric resource attributes. | TEL-CI-06, TEL-CI-09 |
-| 16 | Mint a random UUID v4 `service.instance.id` per process (the invocation id), never derived from the installation id, host or pid. Prefix project names with a reverse domain you control. Never hard-rename, delete or retype a shipped name: rename in the four steps. | TEL-ATTR-03, TEL-ATTR-04, TEL-ATTR-09 |
-| 17 | Declare one primary signal per tool; without an SDK trace pipeline that is one event record per invocation. Never put an identifier or free value on any metric dimension, including View attributes and `spanmetrics` or `count` dimensions. | TEL-SIG-01, TEL-SIG-03 |
+| 16 | Mint a random UUID v4 `service.instance.id` per process (the invocation id), never derived from the installation id, host or pid. Never hard-rename, delete or retype a shipped name: rename in the four steps. | TEL-ATTR-03, TEL-ATTR-09 |
+| 17 | Declare one primary signal per tool; without an SDK trace pipeline that is one event record per invocation. Never put an identifier or free value on any metric dimension, including View attributes and `spanmetrics` or `count` dimensions. After a `spanmetrics` or `count` connector, drop `service.instance.id` and every per-process identity. | TEL-SIG-01, TEL-SIG-03, TEL-PIPE-12 |
 | 18 | Resolve the parent with the five-step ladder: ignore switch, valid inherited `TRACEPARENT`, valid provider-named context such as `CI_TRACEPARENT`, CI derivation, random root. A derived id never overrides a valid carrier. | TEL-CORR-02 |
-| 19 | Give every exporter that leaves the host a persistent `sending_queue` on a durable volume. Ship a canary test, naming the config it loads, with every config that exports to a shared backend. | TEL-PIPE-04, TEL-PIPE-08 |
+| 19 | Give every exporter that leaves the host a persistent `sending_queue` on a durable volume. | TEL-PIPE-04 |
 | 20 | Never put a per-run value into a build cache-key input. | TEL-BUILD-01 |
 
 ## Dashboard Non-Negotiables (copy)

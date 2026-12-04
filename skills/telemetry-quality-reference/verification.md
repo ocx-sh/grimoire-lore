@@ -68,6 +68,8 @@ Which steps apply follows the use case. The map:
 | Library | 1 only: it emits nothing without a host SDK |
 | Desktop app, editor extension, AI agent | 1, 3, 4; 2 on the quit path (desktop app) and for a task-scoped agent run, which obeys the CLI exit rules; 5 when it spawns a child. A service-style agent skips 2 |
 
+A CLI that only exports operator traces still runs step 3: pass its trace switch as `--var` and `--signals traces` (`TEL-USE-17`). No matrix row is skipped.
+
 For the language touched, run the verification blocks of that language's file. For a Collector config, run the blocks of `pipeline.md`. A block labelled `# TEL-XXX-NN` under a row table is that row's check.
 
 ## The Portable Dialect

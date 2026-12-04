@@ -64,9 +64,10 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.sh' \
 # TEL-SH-03: an id line that takes its value from $RANDOM, uuidgen or $$ ($${ is an escaped $ in Grafana and Compose files, not a hit)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.sh' ':(glob)**/*.yml' ':(glob)**/*.yaml' \
   | xargs -0 -r grep -s -n -H -E -e 'RANDOM|uuidgen|[$][$]([^{]|$)' -- \
-  | grep -E -e '^[^:]*:[0-9]+:.*(trace|span)'
-# TEL-SH-04: a date +%s%N call that is not a heredoc delimiter (EOF, DELIM); read each line for a length test on the result
+  | grep -i -E -e '(trace|span)[-_ ]?id'
+# TEL-SH-04: in a file that talks OTLP or trace context, a date +%s%N call that is not a heredoc delimiter (EOF, DELIM); read each line for a length test on the result
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.sh' ':(glob)**/*.yml' ':(glob)**/*.yaml' \
+  | xargs -0 -r grep -s -l -E -e 'v1/traces|traceparent|TRACEPARENT|OTEL_|otlp' -- | tr '\n' '\0' \
   | xargs -0 -r grep -s -n -H -E -e 'date [^|]*%s%N' -- | grep -v -E -e 'EOF|DELIM'
 # TEL-SH-06: a hardcoded traceparent flag; a hit on a minted root must read -03, a propagated-parent fixture is fine
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.sh' ':(glob)**/*.yml' ':(glob)**/*.yaml' \
@@ -85,7 +86,7 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.sh' ':(glob
 # TEL-SH-02: in a file that talks OTLP, a -H or --header flag whose value is a variable or a credential header; any hit fails
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.sh' ':(glob)**/*.yml' ':(glob)**/*.yaml' \
   | xargs -0 -r grep -s -l -E -e 'v1/(traces|logs|metrics)' -e 'OTEL_EXPORTER_OTLP' -- | tr '\n' '\0' \
-  | xargs -0 -r grep -s -n -H -i -E -e '(-H|--header)[ =]+.?([$]|[^ ]*(authorization|x-api-key|api-key))' --
+  | xargs -0 -r grep -s -n -H -E -e '(-H|--header)[ =]+.?([$]|[^ ]*([Aa]uthorization|[Xx]-[Aa][Pp][Ii]-[Kk][Ee][Yy]|[Aa][Pp][Ii]-[Kk][Ee][Yy]))' --
 # TEL-SH-02: an OTLP header secret at workflow or job level (indent 2 or 6) instead of the emitting step's own env:; any hit fails
 git ls-files -z --cached --others --exclude-standard -- ':(glob).github/**/*.yml' ':(glob).github/**/*.yaml' \
   | xargs -0 -r grep -s -n -H -E -e '^( {2}| {6})OTEL_EXPORTER_OTLP_([A-Z]+_)?HEADERS: *[$][{][{] *secrets' --
@@ -119,7 +120,7 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.ps1' ':(glo
 # TEL-PSH-03: an id line that uses Get-Random or a GUID
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.ps1' ':(glob)**/*.psm1' \
   | xargs -0 -r grep -s -n -H -E -e 'Get-Random|NewGuid[(][)]' -- \
-  | grep -E -e '^[^:]*:[0-9]+:.*(trace|span)'
+  | grep -i -E -e '(trace|span)[-_ ]?id'   # an id built on a line without the word id needs a read
 # TEL-PSH-04: a listener file whose listener is disposed after, or never before, the first in-process export; any listing fails
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.ps1' ':(glob)**/*.psm1' \
   | xargs -0 -r awk -- 'function fin() { if (f != "" && v != "" && i && (!d || d > i)) print f } FNR == 1 { fin(); f = FILENAME; v = ""; d = i = 0 } /AddActivityListener\(\$[A-Za-z_]+\)/ { match($0, /AddActivityListener\(\$[A-Za-z_]+\)/); v = substr($0, RSTART + 20, RLENGTH - 21) } v != "" && !d && index($0, v ".Dispose()") { d = FNR } /Invoke-(RestMethod|WebRequest)/ && !i { i = FNR } END { fin() }'

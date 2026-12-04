@@ -46,11 +46,33 @@ never invent one.
   takes; the directory form is for `burn_lint` and `pint`), `DUCKDB=duckdb` (the binary on `PATH`;
   use a full path when the repository pins one), `GRAFANA_URL` (a throwaway Grafana; none means
   the live check is `did not run:`). A project with no rules yet creates `RULES_DIR` in step 6.
+- `GEN` is the adopter's copy of `DREF/generator/` (step 5.1), for example `tools/dashboard-generator`.
+  After the copy, never run the generator from `DREF`: `dashboard_emit.py` imports
+  `dashboard_specs.py` from its own directory, so the installed one renders the unedited specs
+  and ignores your edits, and `--check` and `dashboard_lint.py` pass either way.
+- Shell state does not persist between calls. Repeat this block at the top of every call, with
+  absolute paths, and run commands with `env -C <repo>` or absolute paths, never `cd`:
+
+  ```sh
+  export QREF=/abs/path/telemetry-quality-reference DREF=/abs/path/telemetry-dashboards-reference \
+    GEN=/abs/repo/tools/dashboard-generator NS=<prefix> DASH_DIR=/abs/repo/dashboards \
+    RULES_DIR=/abs/repo/alerting RULES_FILE=/abs/repo/alerting/alerts.rules.yml DUCKDB=duckdb
+  ```
+
+  Tree not writable (read-only checkout): render into a scratch directory, point `GEN`,
+  `DASH_DIR` and `RULES_DIR` there, and say so in the report.
+- No `NS` and no metric instruments in the project (a spans-only emitter): say so in the report
+  and point to `telemetry-instrument`; render no dashboard and write no alert (steps 5 and 6 are
+  `did not run: no metrics emitted`). Step 2 may still propose derived metrics from spans
+  (`QREF/templates/collector/derive-metrics.yaml`) as an owner decision.
+- `NS` unknown and the question to the owner unanswered: run only the steps that need no `NS`
+  (1, 2, 3, 4 and 7) and mark steps 5 and 6 `did not run: NS unknown`. Never render with a
+  made-up `NS`: the lint passes and every panel points at a metric that does not exist.
 - Tools: `python3` 3.11 or newer (standard library only). `duckdb`, `promtool`, `pint` and
   `sloth` are external binaries at the versions `DREF/SKILL.md` pins. A missing binary goes
   under `did not run:`. Never install one from the network during the run.
-- DuckDB version: the repository's toolchain file when it has one, else 1.5.6, the pin in
-  `DREF/queries.md`.
+- DuckDB version: 1.5.6, the pin in `DREF/queries.md`. A repository on another version
+  regenerates the goldens once as a deliberate re-pin; never regenerate them otherwise.
 - Put a recipe, a dashboard spec and its rules under the directory layout the
   `telemetry-dashboards` rule loads by, or the rule will not load on your edit.
 
@@ -58,15 +80,20 @@ never invent one.
 
 One line per question: what is asked, who acts on the answer, and what they do differently.
 Keep the list in the report (step 7), as `question | owner | action`, and in the PR or issue
-when there is one. A question nobody acts on is not measured (TEL-MET-01). Done: each question has an owner and
-an action.
+when there is one. A question nobody acts on is not measured (TEL-MET-01). No owner named in the
+project: write `owner: unassigned (ask)` and put it under Open decisions. Done: each question
+has a named owner and an action; an `unassigned` owner leaves step 1 not done, and the later
+steps run as drafts.
 
 ## 2. Pick the metric set
 
 Take the rows from `QREF/metric-sets.md` for the use case: CLI, CI pipeline, build, batch job,
 service, library, desktop app, AI agent or test run. Write a new row first when none fits, with
 its source, dimensions and the question it answers (TEL-MET-01). Put that row in the
-project's own metric list or docs, never in the installed skill's `QREF/metric-sets.md`. Rules for the instrument itself:
+project's own metric list or docs, never in the installed skill's `QREF/metric-sets.md`. A
+project that emits spans only has no instruments to match against the rows: the row is the
+metrics derived from its spans, or the report says no metrics exist and stops here for the
+metric steps. Rules for the instrument itself:
 one histogram per family, temporality, bucket sets, thresholds on boundaries (`QREF/metrics.md`,
 TEL-MET). Never put an identifier or a free value on a dimension (TEL-SIG-03). The owner signs
 off every threshold and SLO target. Done: every metric traces to a question from step 1.
@@ -76,7 +103,9 @@ off every threshold and SLO target. Done: every metric traces to a question from
 Use the ladder in `DREF/queries.md` (TEL-QRY-01). Default rung 1: the Collector file exporter
 (`QREF/templates/collector/file-handoff.yaml`) plus DuckDB, which needs no backend. Move up a
 rung only when a question needs live data, long retention or alerting. Done: the rung is named
-with the reason in the report, and the reason is not "Grafana is nicer".
+with the reason in the report. Accepted reasons name a need: "no backend exists and the question
+is answered once a week from files", "alerting is needed, so rung 3". Not accepted: "no backend"
+alone, "Grafana is nicer".
 
 ## 4. Queries
 
@@ -93,8 +122,11 @@ with the reason in the report, and the reason is not "Grafana is nicer".
 
    `DUCKDB` is the binary at the pinned version. Absent, the script prints
    `did not run: duckdb absent` and exits 0; copy that line into the report. With no DuckDB
-   there is no query rung: generate the fixture by hand (below), report its row counts, and
-   stop. Do not substitute `jq` or an ad-hoc script for a recipe: it has no golden output and
+   there is no query rung: run the `gen.py` command below (no hand work), put its row counts
+   under `Ran:`, skip the rest of step 4, and continue at step 5. "Stop" here means step 4
+   only; steps 5 to 7 need no DuckDB. Step 4 is then done as: the recipes are
+   `did not run: duckdb absent`, no percentile or other query number was produced, and the
+   report says `Numbers: none produced`. Do not substitute `jq` or an ad-hoc script for a recipe: it has no golden output and
    its numbers are unverified. To analyse the project's own files with no DuckDB, name that as
    the blocker and ask the owner for one at the pinned version.
 
@@ -118,19 +150,20 @@ Done: each recipe has a fixture, a command, an engine version and a golden outpu
 
 ## 5. Dashboards
 
-1. Copy `DREF/generator/` into the adopter repo and edit the copy's `dashboard_specs.py`, not
-   the installed skill. Never hand-edit a rendered JSON file (TEL-DASH-01).
+1. Copy `DREF/generator/` into the adopter repo (that copy is `GEN`) and edit `GEN`'s
+   `dashboard_specs.py`, not the installed skill. Never hand-edit a rendered JSON file
+   (TEL-DASH-01). From here on run only `GEN`'s scripts.
 2. Check every panel's metric against the project's own instruments (`NS` plus the metric
-   name). The six shipped boards (`cli-usage`, `ci-pipeline`, `build`, `batch`, `service-red`,
-   `agent`) are examples over `example_*` names. Drop each board whose use case does not
+   name). The nine shipped boards (`cli-usage`, `ci-pipeline`, `build`, `batch`, `service-red`,
+   `agent`, `desktop`, `tests`, `library`) are examples over `example_*` names. Drop each board whose use case does not
    apply, and rewrite or drop each panel whose metric the project does not emit. `--check` and
    `dashboard_lint.py` pass on a board over metrics that do not exist: they prove the render
    and the structure, never that the metric exists.
 3. Render and check the committed output:
 
    ```sh
-   python3 -I "$DREF"/generator/dashboard_emit.py --namespace "$NS" --out "$DASH_DIR"
-   python3 -I "$DREF"/generator/dashboard_emit.py --namespace "$NS" --out "$DASH_DIR" --check
+   python3 -I "$GEN"/dashboard_emit.py --namespace "$NS" --out "$DASH_DIR"
+   python3 -I "$GEN"/dashboard_emit.py --namespace "$NS" --out "$DASH_DIR" --check
    python3 -I "$DREF"/checks/dashboard_lint.py "$DASH_DIR"
    ```
 
@@ -145,7 +178,8 @@ Done: the lint is clean, the render matches the spec, and the live check ran or 
 
 ## 6. Alerts and SLOs
 
-0. No alert or SLO asked for: step 6 is n/a, say so in the report and go to step 7. Thresholds
+0. No alert or SLO asked for: step 6 is n/a, write `Alerts: n/a (not asked)` in the report and
+   go to step 7. Thresholds
    and targets come from the owner, so with none given write no rule file; ask.
 1. Recording rules, then alert rules with a volume guard and a staleness alert for batch jobs
    (`DREF/alerts.md`, TEL-DASH-08 to 13). Burn-rate alerts join two windows with `and` and carry
@@ -154,8 +188,8 @@ Done: the lint is clean, the render matches the spec, and the live check ran or 
 3. Write the cases in `tests.yml`, including a low-traffic case and an early-ending series.
 4. Sloth only for service SLOs (TEL-DASH-14): generate the rules in CI, never commit them:
    `sloth validate -i slo/` then `sloth generate -i slo/ -o rules/generated/`. `burn_lint` over
-   `slo/` exits 2 (`no rule files`): that is expected, it reads rule files only. The shipped
-   `DREF/alerting/` files are for the `example` namespace: running `burn_lint` on them proves
+   `slo/` (the shipped `DREF/slo/`, or the project's own) exits 2 (`no rule files`): that is
+   expected, it reads rule files only. The shipped `DREF/alerting/` files are for the `example` namespace: running `burn_lint` on them proves
    nothing about the project, so run every command on the project's own files.
 5. Run, each against the files you changed:
 
@@ -168,9 +202,13 @@ Done: the lint is clean, the render matches the spec, and the live check ran or 
 
    pint also runs once on the seeded negative fixture
    `DREF/checks/fixtures/alerts/neg2.rules.yml`, which must fail (TEL-DASH-12). A pint that
-   passes the negative is not checking. When `promtool` or `pint` is absent, `burn_lint` alone
-   is not enough to call the alerts checked: report the rest as `did not run:` and say the
-   rules are unverified beyond the burn-rate structure.
+   passes the negative is not checking. When `pint` is absent, run `burn_lint` on that negative
+   instead and record `ran: burn_lint neg2.rules.yml -> exit 1 (expected)`, and list
+   `did not run: pint on neg2.rules.yml: pint absent`. When `promtool` or `pint` is absent,
+   `burn_lint` alone is not enough to call the alerts checked: report the rest as
+   `did not run:` and say the rules are unverified beyond the burn-rate structure. A tool's
+   `--self-test` proves the tool, not the project's files: run it when cheap, list it under
+   `Ran:` as a self-test, and never count it as a check of the project.
 
 Done: every rule file has a pass or a named `did not run:`.
 
@@ -185,7 +223,8 @@ Questions: question | owner | action
 Rung: <rung> because <reason>
 Ran: <command> -> <result>
 Did not run: <command or step>: <reason>
-Numbers: <value> | <query, window, engine version, exact or interpolated>
+Numbers: <value> | <query, window, engine version, exact or interpolated> (or: none produced)
+Alerts: <rule files and results> (or: n/a (not asked))
 Open decisions: <thresholds, targets, retention, which boards>
 ```
 
@@ -216,7 +255,7 @@ Cite the row; the fix is in the depth file.
 ## Dates and versions
 
 Read 2026-12-04. Tool pins (Grafana, Prometheus and promtool, pint, Sloth, DuckDB) are in
-`DREF/SKILL.md` with their read dates. DuckDB is the repository's toolchain file pin, else 1.5.6. This set installs none of promtool, pint or Sloth, and
+`DREF/SKILL.md` with their read dates. DuckDB is 1.5.6 unless the repository re-pinned its goldens. This set installs none of promtool, pint or Sloth, and
 their rows are verified separately; if you have none, say so.
 Not studied: real backend pricing beyond the facts rows, profiles.
 

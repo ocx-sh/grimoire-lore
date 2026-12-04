@@ -4,7 +4,7 @@
 # ///
 """Run a command under an off-source matrix and count connections to a local OTLP sink.
 
-Enforces TEL-USE-01, 03, 04, 05, 06, 07, 09, 10, 12, 14 and TEL-PRIV-03, 14.
+Enforces TEL-USE-01, 03, 04, 05, 06, 07, 09, 10, 12, 14, 17 and TEL-PRIV-03, 14.
 
 Every row gets a fresh HOME and working directory, a clean environment, and the
 sink's address in OTEL_EXPORTER_OTLP_ENDPOINT. The first row is the positive
@@ -47,6 +47,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 SETTLE_SECONDS = 0.25
+TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -129,6 +130,7 @@ def build_rows(opts: Options) -> list[Row]:
         rows.append(Row(f"{var}={value!a}", {var: value}, send=False))
     rows.append(Row("CI=true, unarmed", {var: None, "CI": "true"}, send=False))
     rows.append(Row("CI=true, armed (tag only, no id file)", {"CI": "true"}, True))
+    rows.append(Row("TRACEPARENT set, unarmed", {var: None, "TRACEPARENT": TRACEPARENT}, False))
     rows.extend(Row(f"{key}={value}", {key: value}, send=False) for key, value in opts.off)
     if opts.log_value is not None:
         rows.append(Row(f"{var}={opts.log_value} (log state)", {var: opts.log_value}, send=False))
@@ -220,6 +222,9 @@ def self_test(fixture_dir: Path | None = None) -> int:
     failing, _ = matrix("endpoint_arms.py")
     if not any("unarmed" in name for name in failing):
         problems.append(f"endpoint_arms.py: the endpoint-only row should fail, got {failing}")
+    failing, _ = matrix("traceparent_arms.py")
+    if "TRACEPARENT set, unarmed" not in failing:
+        problems.append(f"traceparent_arms.py: the TRACEPARENT row should fail, got {failing}")
     failing, _ = matrix("dnt_literal.py")
     for name in ("DO_NOT_TRACK=true", "DO_NOT_TRACK=yes", "DO_NOT_TRACK=garbage"):
         if name not in failing:

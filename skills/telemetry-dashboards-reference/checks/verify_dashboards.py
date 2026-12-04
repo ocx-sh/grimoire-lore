@@ -244,9 +244,9 @@ def self_test():
                 Path(tmp, name + ".json").write_text(json.dumps(doc), encoding="utf-8")
             both, fresh_file, broken_file = str(fixtures / "good.json"), str(Path(tmp, "fresh.json")), str(Path(tmp, "broken.json"))  # fmt: skip
             cases = [  # api, path, exit, last line; "resource" twice covers 201, then the 409 and PUT path
-                ("classic", both, 0, "ok 7 not-ok 0"), ("resource", fresh_file, 0, "ok 7 not-ok 0"),
-                ("resource", fresh_file, 0, "ok 7 not-ok 0"), ("resource", both, 0, "ok 7 not-ok 0"),
-                ("classic", broken_file, 1, "ok 5 not-ok 2"), ("classic", str(empty), 1, "ok 0 not-ok 0")]  # fmt: skip
+                ("classic", both, 0, "ok 9 not-ok 0"), ("resource", fresh_file, 0, "ok 9 not-ok 0"),
+                ("resource", fresh_file, 0, "ok 9 not-ok 0"), ("resource", both, 0, "ok 9 not-ok 0"),
+                ("classic", broken_file, 1, "ok 7 not-ok 2"), ("classic", str(empty), 1, "ok 0 not-ok 0")]  # fmt: skip
             for api, path, want, summary in cases:
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):

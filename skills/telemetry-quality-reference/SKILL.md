@@ -20,7 +20,7 @@ Depth for the `telemetry-quality` rule, installed with it. The rule index says w
 | [consent.md](consent.md) | Legal frame, default off, the off ladder, `DO_NOT_TRACK` and `OTEL_SDK_DISABLED` parsing, notice, `log` state, CI and agent tags, installers, update checks, usage fields in request headers (TEL-USE) |
 | [privacy.md](privacy.md) | Identifiers, the id file, salted hashes, the allow-list constants module, redaction, never-collected list, detectors, canary harness, IP handling, session ids in the environment, request headers, command-name allow-list (TEL-PRIV) |
 | [crash-and-governance.md](crash-and-governance.md) | Crash path remap, Sentry settings, local crash file, minidumps; the telemetry page, controller, schema version, managed switch, deletion (TEL-CRASH, TEL-GOV) |
-| [runtime.md](runtime.md) | Outer deadline, budgets, dead-endpoint identity, processor choice, hard exit and panic, signals, short-process metrics, queue sizing, retries, spool, detached sender, background thread (TEL-RUN) |
+| [runtime.md](runtime.md) | Outer deadline, budgets, dead-endpoint identity, processor choice, hard exit and panic, signals, short-process metrics, queue sizing, retries, spool, detached sender, background thread, hand-built wire body, persisted export (TEL-RUN) |
 | [config.md](config.md) | URL construction, protocol, timeout units, kill switch, exporter `none`, resource attributes, precedence, `OTEL_CONFIG_FILE`, the cross-language matrix (TEL-CFG) |
 | [vocabulary.md](vocabulary.md) | Pinned semconv tag, `service.*` keys, reverse-domain prefix, Weaver gate, error recording, renames (TEL-ATTR) |
 | [signals.md](signals.md) | Primary signal per tool, cardinality, spanmetrics and count connectors, units, constant names, timestamps, exemplars (TEL-SIG) |
@@ -47,11 +47,11 @@ Scripts the rule's Gate and verification blocks run. Set `CHECKS=.claude/skills/
 
 | Script | Rules | Reads or runs |
 |---|---|---|
-| [telemetry-lint.sh](checks/telemetry-lint.sh) | TEL-ATTR-01 to 06, 08, 09, 20, 21; TEL-SIG-02, 03, 05 to 08; TEL-TIME-01, 04 | the repository, by `git ls-files`; Gate step 1 |
+| [telemetry-lint.sh](checks/telemetry-lint.sh) | TEL-ATTR-01 to 06, 08, 09, 20, 21; TEL-SIG-02, 03, 05 to 08, 10; TEL-TIME-01, 04 | the repository, by `git ls-files`; Gate step 1 |
 | [file_gate.awk](checks/file_gate.awk) | blocks in any depth file | a git-fed file list; `HAS`, `ALSO`, `LACKS` from the environment |
 | [use-cases-lint.sh](checks/use-cases-lint.sh) | TEL-SVC, TEL-LIB, TEL-DESK, TEL-AGENT, TEL-TEST | the repository; `v_selftest` proves it |
 | [exit_budget.py](checks/exit_budget.py) | TEL-RUN-01 to 03; TEL-RS-03, TEL-GO-02, TEL-PY-02, TEL-TS-02 | a command, off then armed at a dead endpoint; Gate step 2 |
-| [optout_matrix.py](checks/optout_matrix.py) | TEL-USE-01, 03 to 07, 10, 14; TEL-PRIV-03 | a command under every off source; Gate step 3 |
+| [optout_matrix.py](checks/optout_matrix.py) | TEL-USE-01, 03 to 07, 10, 14, 17; TEL-PRIV-03 | a command under every off source; Gate step 3 |
 | [header_sink.py](checks/header_sink.py) | TEL-USE-15 | a command's product requests against a local HTTP sink; checks every `User-Agent` |
 | [canary_payload.py](checks/canary_payload.py) | TEL-PRIV-07, 09, 11; TEL-PIPE-08; TEL-BUILD-04 | a command or exported files, with planted canaries; Gate step 4 |
 | [carrier_continuity.py](checks/carrier_continuity.py) | TEL-CORR-03, 04, 05, 06, 09, 12 | a command that spawns a child; Gate step 5 |

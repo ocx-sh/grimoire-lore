@@ -1,13 +1,13 @@
 # telemetry-quality
 
-Standards for writing and reviewing telemetry: the gate, twenty-one
+Standards for writing and reviewing telemetry: the gate, twenty
 merge-blocking non-negotiables, and twenty-six depth files routed to by task.
 
 ```sh
 grim add ghcr.io/ocx-sh/lore/telemetry-quality
 ```
 
-The index is 147 lines and always present when it loads. A depth file is read
+The index is short and always present when it loads. A depth file is read
 only when the work calls for it. The depth files, checks scripts and templates
 ship in the `telemetry-quality-reference` skill, which the rule requires and
 grim installs with it.
@@ -20,6 +20,10 @@ file name. These globs bind it:
 - A path containing `telemetry`, `otlp`, or `otel` at the start of a name
   (`otel*`, `*_otel*`, `*-otel*`, `Otel*`, with their `/**` forms), and
   `TELEMETRY.md`.
+- `analytics` directories and `analytics.*` files, and `*tracing*` names: CLI
+  usage telemetry and tracing code that names itself that way (Homebrew,
+  Angular CLI, Buildkite agent, Pulumi). Lower-case only: a capital `Tracing`
+  matched benchmark data in swift-distributed-tracing.
 - `instrumentation.ts` and `instrumentation.js`, Weaver's
   `registry_manifest.yaml`, and Collector configs named `*collector*.yaml`.
 - CI files: GitHub and GitLab workflows, composite actions, Buildkite, Jenkins,
@@ -73,8 +77,8 @@ commands run and nothing about a field nobody planted a canary in.
 
 ## What is in it
 
-286 rows with an ID, a rationale, a runnable verification and a severity, 146 of
-them MUST. They cover correlation, CI identity, consent, privacy, crash and
+Rows with an ID, a rationale, a runnable verification and a severity, about half
+of them MUST. They cover correlation, CI identity, consent, privacy, crash and
 governance, runtime, configuration, vocabulary, signals, time, the Collector
 pipeline, build tools, services, libraries, desktop apps and agents, and eleven
 languages. A 79-row facts file holds backend and CI-surface facts with refresh

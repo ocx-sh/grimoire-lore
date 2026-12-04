@@ -33,11 +33,11 @@ Contents: [The Gate](#the-gate) · [Non-Negotiables](#non-negotiables) ·
 
 ## The Gate
 
-Run it after every change to a dashboard spec, a rule file or a recipe. The scripts are in the `telemetry-dashboards-reference` skill. `DASH_DIR` holds the rendered dashboards, `RULES_DIR` the rule files, `QUERY_DIR` the recipes, `DUCKDB` the pinned binary. Each tool needs a `command -v` preflight; a missing tool is listed under `did not run:`, never skipped.
+Run it after every change to a dashboard spec, a rule file or a recipe. The scripts are in the `telemetry-dashboards-reference` skill. `DASH_DIR` holds the rendered dashboards, `RULES_DIR` the rule files, `QUERY_DIR` the recipes, `DUCKDB` the pinned binary as one path (resolve it with `command -v duckdb` inside the pinned toolchain). Each tool needs a `command -v` preflight; a missing tool is listed under `did not run:`, never skipped.
 
 ```sh
 CHECKS=.claude/skills/telemetry-dashboards-reference/checks
-python3 -I "$CHECKS"/dashboard_lint.py "$DASH_DIR"                                 # 1 units, questions, $ds, quantile shape (TEL-DASH-02 to 04); files or directories
+python3 -I "$CHECKS"/dashboard_lint.py "$DASH_DIR"                                 # 1 units, questions, $ds, quantile shape, signal name (TEL-DASH-02 to 04, 18); files or directories
 python3 -I "$CHECKS"/burn_lint.py "$RULES_DIR"                                     # 2 burn windows, volume guard, severity, annotations (TEL-DASH-08, 09, 11); files or directories
 promtool check rules --lint=all --lint-fatal "$RULES_FILE"                         # 3 per rule file (TEL-DASH-12)
 pint --offline --config "$CHECKS"/pint.hcl lint "$RULES_DIR"                       # 4 policy, plus once on the seeded fixture, which must fail (TEL-DASH-12)
@@ -46,7 +46,7 @@ python3 -I "$CHECKS"/run_recipes.py --duckdb "$DUCKDB" "$QUERY_DIR"             
 python3 -I "$CHECKS"/verify_dashboards.py --url "$GRAFANA_URL" "$DASH_DIR"          # 7 when a throwaway Grafana is up (TEL-DASH-06)
 ```
 
-**Pinned** tool versions, re-checked 2026-12-04: Grafana 13.3.2, Prometheus and promtool 3.16.0, pint v0.90.0, Sloth v0.16.0, DuckDB the version your toolchain file pins. promtool, pint and Sloth were in no package index that could pin them as of 2026-12-04, so steps 3 to 5 and the Sloth regenerate usually print `did not run:` on a fresh host. The shipped rule files were checked by step 2 only, not by promtool or pint (`alerts.md`, Dates and Versions). Step 4 also runs on `checks/fixtures/alerts/neg2.rules.yml` and must exit non-zero: a policy that cannot fail checks nothing. A passing step 1 or 2 is a lint of shape, never proof that a query returns data: that is step 7.
+**Pinned** tool versions, re-checked 2026-12-04: Grafana 13.3.2, Prometheus and promtool 3.16.0, pint v0.90.0, Sloth v0.16.0, DuckDB 1.5.6, the version that produced the shipped goldens. An adopter on another DuckDB regenerates the goldens once and records the version in each golden header, as a deliberate re-pin (`queries.md`). promtool, pint and Sloth were in no package index that could pin them as of 2026-12-04, so steps 3 to 5 and the Sloth regenerate usually print `did not run:` on a fresh host. The shipped rule files were checked by step 2 only, not by promtool or pint (`alerts.md`, Dates and Versions). Step 4 also runs on `checks/fixtures/alerts/neg2.rules.yml` and must exit non-zero: a policy that cannot fail checks nothing. A passing step 1 or 2 is a lint of shape, never proof that a query returns data: that is step 7.
 
 If the `dash_files` canary (`dashboards.md`, Source Lists) fires, run `git ls-files -z -- '*.json' | xargs -0 -r grep -l '"panels"'` and report the count under `ran:`: a nonzero count is a dashboard outside the layout, to lint by path, never a pass.
 
@@ -71,12 +71,12 @@ Every line below blocks a merge within the scope it names. IDs resolve through [
 
 ## Where the Depth Is
 
-Read the file for the work you are about to do. One level deep: these files do not point at each other. Depth files ship in the `telemetry-dashboards-reference` skill this rule requires; load it, or read `.claude/skills/telemetry-dashboards-reference/<file>` (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/` when installed globally).
+Read the file for the work you are about to do. One level deep. Depth files ship in the `telemetry-dashboards-reference` skill this rule requires; load it, or read `.claude/skills/telemetry-dashboards-reference/<file>` (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/` when installed globally).
 
 | Doing… | Read |
 |---|---|
-| Writing or changing a dashboard spec, rendering dashboards, choosing a delivery route, or verifying panels against a live Grafana (TEL-DASH-01 to 04, 06, 07, 15) | [telemetry-dashboards-reference/dashboards.md](../skills/telemetry-dashboards-reference/dashboards.md) |
-| Writing an alert or recording rule, a burn rate, a staleness alert, a runbook annotation, a rule test, or a Sloth SLO (TEL-DASH-08 to 15) | [telemetry-dashboards-reference/alerts.md](../skills/telemetry-dashboards-reference/alerts.md) |
+| Writing or changing a dashboard spec, rendering dashboards, choosing a delivery route, or verifying panels against a live Grafana (TEL-DASH-01 to 04, 06, 07, 15, 17 to 19) | [telemetry-dashboards-reference/dashboards.md](../skills/telemetry-dashboards-reference/dashboards.md) |
+| Writing an alert or recording rule, a burn rate, a staleness alert, a runbook annotation, a rule test, or a Sloth SLO (TEL-DASH-08 to 14, 16) | [telemetry-dashboards-reference/alerts.md](../skills/telemetry-dashboards-reference/alerts.md) |
 | Querying exported telemetry: a DuckDB view, a recipe, PromQL on short-lived processes, LogQL, TraceQL, the storage ladder (TEL-QRY-01 to 11) | [telemetry-dashboards-reference/queries.md](../skills/telemetry-dashboards-reference/queries.md) |
 | Editing the spec or the generator, or adding a dashboard or a panel | `generator/dashboard_specs.py` and `generator/dashboard_emit.py` in the same skill, read through `dashboards.md` |
 | Adding or changing a recipe or its fixture | `queries/` in the same skill, read through `queries.md` |

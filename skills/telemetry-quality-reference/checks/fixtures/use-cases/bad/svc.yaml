@@ -11,3 +11,4 @@ groups:
   - alert: Down
 image: prom/prometheus
 service_name = "checkout-prod"
+BEYLA_SANITIZE_SQL_QUERY_TEXT: false

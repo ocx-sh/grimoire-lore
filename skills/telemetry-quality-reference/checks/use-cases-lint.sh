@@ -53,6 +53,10 @@ v_svc_08() {
   tf '*dashboard*.json' '*grafana*.json' | gz -l --null -E 'http\.server\.request\.duration' | gz -l -E 'http_server_request_duration'
 }
 v_svc_09() { tfx | gz -n -E 'http[._](server|client)[._]duration([^_.a-z]|$)|http_(server|client)_duration_(milliseconds|bucket|sum|count)'; }
+v_svc_11() {  # sanitiser switched off, or a statement attribute built from interpolated text
+  tfx | gz -n -i -E "(sanitize_sql_query_text|db[-_.]statement[-_.]sanitizer[-_.]enabled)[\"$q]? *[=:] *[\"$q]?(false|0|no|off)([^A-Za-z0-9]|\$)"
+  tfx | gz -n -E "(db\.statement|db\.query\.text)[\"$q]?, *(f[\"$q][^\"$q]*[{]|[^,)]*[.]format[(]|[\"$q][^\"$q]*[\"$q] *[+])"
+}
 v_svc_10() { tfx '*.md' | gz -l --null -E '(^|[^A-Za-z])OBI([^A-Za-z]|$)' | gz -L -E 'Linux 5\.8|BTF|CAP_'; }  # reviewer check; services only
 
 v_lib_01() { need LIB_SRC || return 2;
@@ -66,18 +70,7 @@ v_lib_02() { need LIB_SRC || return 2;
   tfd LIB_SRC '*' | tr '\0' '\n' | grep -v -i test | tr '\n' '\0' |
   gz -n -E '(get_tracer|get_meter|getTracer|getMeter)[(][^,)]*([)]|, *schema_url)|otel\.(Tracer|Meter)[(]"[^"]*"[)]|global::(tracer|meter)[(]'
 }
-v_lib_03_lead() { need LIB_SRC || return 2;
-  tfd LIB_SRC '*' | gz -n -A3 -E '^[[:space:]]*(for|while)[[:space:](]' |
-  grep -E 'start_as_current_span|start_span|startSpan|startActiveSpan|tracer\.Start|span!'
-}
 v_lib_04_lead() { need LIB_SRC || return 2; tfd LIB_SRC '*CHANGELOG*' | gz -L -E 'OTEL_SEMCONV_STABILITY_OPT_IN'; }
-v_lib_05() {
-  need LIB_SRC || return 2; local d
-  for d in $LIB_SRC; do
-    tf "$d/*README*" | grep -q . || { echo "$d: no README"; continue; }
-    tf "$d/*README*" | gz -l -E 'schema_url|instrumentation scope' | grep -q . || echo "$d: README names no scope or schema_url"
-  done
-}
 v_lib_06() {
   need LIB_SRC || return 2; local d
   for d in $LIB_SRC; do

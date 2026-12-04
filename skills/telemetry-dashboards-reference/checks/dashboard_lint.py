@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline lint for Grafana dashboard JSON (TEL-DASH-02, 03, 04, 15).
+"""Offline lint for Grafana dashboard JSON (TEL-DASH-02, 03, 04, 15, 17, 18).
 
     python3 -I dashboard_lint.py PATH...     PATH is a file or a directory (walked for *.json)
     python3 -I dashboard_lint.py --self-test
@@ -11,6 +11,8 @@ TEL-DASH-02  no datasource variable, or a panel or query names a datasource
 TEL-DASH-03  panel without a unit or a question, or a ratio without percentunit
 TEL-DASH-04  average of a quantile, or histogram_quantile not over sum by (le)
 TEL-DASH-15  a title or legend names a statistic (avg, mean, pNN, median) its query does not compute
+TEL-DASH-18  a title or legend names a success signal (ingest, sent, success) and the query metric is a failure counter, or the reverse
+TEL-DASH-17  vector(0) on a ratio, a percent or percentunit panel, or a quantile (no data shows as 0)
 rate-interval  a fixed rate window ($__range exempts stat panels only)
 """
 
@@ -39,8 +41,13 @@ AVG_SERIES = re.compile(r"\bavg(_over_time)?\s*\(\s*[a-z_:]*\{[^}]*quantile\s*=|
 FIXED_WINDOW = re.compile(r"(?<!_)\b(rate|irate|increase)\(\w[^\[]*\[\d+[smhd]\]")
 QUANTILE_CALL = re.compile(r"histogram_quantile\(\s*([\d.]+)\s*,")
 MEAN_WORD = re.compile(r"\b(avg|average|mean)\b", re.IGNORECASE)
-MEAN_FORM = re.compile(r"\bavg(_over_time)?\s*\(|_sum\b.*/.*_count\b", re.DOTALL)
+MEAN_FORM = re.compile(r"\bavg(_over_time)?\s*\(|_sum\b.*/.*_count\b|__name__\s*=~\s*\"[^\"]*sum\".*/.*__name__\s*=~\s*\"[^\"]*count\"", re.DOTALL)  # fmt: skip
 QUANTILE_WORD = re.compile(r"\b(?:p|quantile[_ ]?)(\d{2,3})\b|\b(median)\b", re.IGNORECASE)
+ZERO_FILL = re.compile(r"\bvector\(\s*0\s*\)")
+GOOD_NAME = re.compile(r"\b(ingest\w*|accept\w*|sent|succe\w+|export\w*|receiv\w*|deliver\w*|completed)\b", re.IGNORECASE)  # fmt: skip
+BAD_NAME = re.compile(r"\b(refus\w*|fail\w*|errors?|dropped|drops?|reject\w*|denied)\b", re.IGNORECASE)  # fmt: skip
+GOOD_METRIC = {"accepted", "sent", "success", "successful", "succeeded", "ok", "completed", "received", "delivered"}  # fmt: skip
+BAD_METRIC = {"refused", "failed", "failure", "failures", "error", "errors", "dropped", "rejected", "denied"}  # fmt: skip
 UNIT_FREE = (None, "", "none", "short")
 
 
@@ -80,8 +87,13 @@ def panels(doc):
             yield sp["title"], f"element {key}", viz["group"], viz["spec"]["fieldConfig"]["defaults"].get("unit"), sp.get("description"), qs  # fmt: skip
         return
     flat = [
-        q for p in body.get("panels", []) for q in (p, *p.get("panels", []))
-    ]  # rows nest panels
+        q
+        for p in (
+            *body.get("panels", []),
+            *(x for r in body.get("rows", []) for x in r.get("panels", [])),
+        )
+        for q in (p, *p.get("panels", []))
+    ]  # fmt: skip  (legacy rows hold panels)  # rows nest panels
     for p in flat:
         if p.get("type") in ("text", "row"):
             continue
@@ -118,8 +130,17 @@ def quantile_args(expr):
         yield expr[m.end() : close_paren(expr, m.end())].strip()
 
 
+def unwrap(arg):
+    """Strip whitespace and balanced outer parentheses."""
+    arg = arg.strip()
+    while arg.startswith("(") and close_paren(arg, 1) == len(arg) - 1:
+        arg = arg[1:-1].strip()
+    return arg
+
+
 def keeps_le(arg):
     """True when arg is a sum that groups by le, or without a list that leaves le in."""
+    arg = unwrap(arg)
     pre = re.match(r"sum\s*(by|without)\s*\(([^)]*)\)\s*\(", arg)
     post = re.match(r"sum\s*\(.*\)\s*(by|without)\s*\(([^)]*)\)\s*$", arg, re.DOTALL)
     m = pre or post
@@ -127,6 +148,24 @@ def keeps_le(arg):
         return False
     listed = re.search(r"\ble\b", m.group(2)) is not None
     return listed == (m.group(1) == "by")
+
+
+def labels(text):
+    return {x.strip() for x in text.split(",") if x.strip()}
+
+
+def aggregates_quantile(expr):
+    """True for avg/sum/quantile of a quantile; max/min by (K) over a sum by (K, le) is a no-op, so exempt."""
+    for m in AGGREGATE.finditer(expr):
+        if m.group(1) in ("max", "min") and m.group(4) == "by":
+            arg = unwrap(next(quantile_args(expr[m.end() - len("histogram_quantile(") :]), ""))
+            inner = re.match(r"sum\s*by\s*\(([^)]*)\)", arg)
+            if inner and labels(inner.group(1)) - {"le"} == labels(
+                re.search(r"\(([^)]*)\)", m.group(3)).group(1)
+            ):
+                continue
+        return True
+    return False
 
 
 def claimed_quantiles(text):
@@ -160,13 +199,42 @@ def stat_findings(title, queries):
     return out
 
 
+def metric_tokens(expr):
+    """Word tokens of the metric names in expr, without label matchers, grouping lists and strings."""
+    bare = re.sub(r"\{[^}]*\}|\b(?:by|without)\s*\([^)]*\)|\"[^\"]*\"", " ", expr)
+    return set(re.findall(r"[a-z]+", bare.lower()))
+
+
+def signal_findings(title, queries):
+    """TEL-DASH-18: a title or legend that names a success signal must not chart a failure counter, nor the reverse."""
+    text = " ".join([title or "", *(lg or "" for _, _, lg in queries)])
+    good, bad = GOOD_NAME.search(text), BAD_NAME.search(text)
+    if bool(good) == bool(bad):
+        return []
+    out = []
+    for expr, _, _ in queries:
+        toks = metric_tokens(expr)
+        if "/" in expr or not expr:  # a division is a ratio over a total, read by hand
+            continue
+        if good and toks & BAD_METRIC and not toks & GOOD_METRIC:
+            out.append(f"TEL-DASH-18 {title!r}: names {good.group(0)!r} but the query reads a failure counter ({min(toks & BAD_METRIC)})")  # fmt: skip
+        if bad and toks & GOOD_METRIC and not toks & BAD_METRIC:
+            out.append(f"TEL-DASH-18 {title!r}: names {bad.group(0)!r} but the query reads a success counter ({min(toks & GOOD_METRIC)})")  # fmt: skip
+    return out
+
+
 def lint(path):
     doc = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(doc, dict) or not isinstance(doc.get("spec", doc), dict):
         raise NotDashboard
     if isinstance(doc.get("spec", {}).get("panels"), dict) and "elements" not in doc["spec"]:
         raise Skipped("Perses format")
-    names = ds_variables(doc)
+    if isinstance(doc.get("dashboard"), dict):
+        doc = doc["dashboard"]
+    if not any(k in doc.get("spec", doc) for k in ("panels", "rows", "elements")):
+        raise NotDashboard
+    inputs = [i.get("name") for i in doc.get("__inputs", []) if i.get("type") == "datasource"]
+    names = ds_variables(doc) + inputs
     ds_ok = re.compile(
         r"\$\{?(" + "|".join(map(re.escape, (*DS_NAMES, *filter(None, names)))) + r")\}?"
     )
@@ -174,7 +242,7 @@ def lint(path):
         []
         if names
         else ["TEL-DASH-02 no datasource variable (add a ds variable of type datasource)"]
-    )
+    ) + (["TEL-DASH-02 exported for sharing: __inputs datasource placeholders are filled in on import, replace them with a datasource variable"] if inputs else [])  # fmt: skip
     for title, loc, viz, unit, desc, queries in panels(doc):
         add = lambda msg, out=out, loc=loc: out.append(f"{msg} ({loc})")  # noqa: E731
         if unit in (None, "", "none"):
@@ -182,10 +250,11 @@ def lint(path):
         if not desc:
             add(f"TEL-DASH-03 {title!r}: description (the one question) missing")
         out += stat_findings(title, queries)
+        out += [f"{x} ({loc})" for x in signal_findings(title, queries)]
         for expr, ds, _ in queries:
             if ds and not ds_ok.fullmatch(ds):
                 add(f"TEL-DASH-02 {title!r}: hardcoded datasource {ds!r}")
-            if AGGREGATE.search(expr) or AVG_SERIES.search(expr):
+            if aggregates_quantile(expr) or AVG_SERIES.search(expr):
                 add(f"TEL-DASH-04 {title!r}: average or other aggregate of a quantile")
             for a in quantile_args(expr):
                 if not keeps_le(a):
@@ -202,6 +271,8 @@ def lint(path):
                 and not re.search(r"/\s*1000\b", expr)
             ):
                 add(f"TEL-DASH-03 {title!r}: milliseconds metric needs / 1000 for unit s")
+            if ZERO_FILL.search(expr) and (unit in ("percent", "percentunit") or RATIO.search(expr) or "histogram_quantile" in expr):  # fmt: skip
+                add(f"TEL-DASH-17 {title!r}: vector(0) turns no data into 0 on a ratio, percentage or quantile")  # fmt: skip
             if FIXED_WINDOW.search(expr) and not (viz == "stat" and "$__range" in expr):
                 add(f"rate-interval {title!r}: fixed rate window, use $__rate_interval")
     return list(dict.fromkeys(out))  # one line per panel and problem, not per target
@@ -253,8 +324,16 @@ def self_test():
         ("sum by (job) (rate(x_bucket[1m]))", False),
         ("sum without (le) (rate(x_bucket[1m]))", False),
         ("rate(x_bucket[1m])", False),
+        ("(sum by (route, le) (rate(x_bucket[1m])))", True),
     ]:
         expect(keeps_le(arg) == ok, f"keeps_le({arg!r}) should be {ok}")
+    for e, agg in [
+        ("max by (r) (histogram_quantile(0.95, (sum by (r, le) (rate(x_bucket[1m])))))", False),
+        ("max by (r) (histogram_quantile(0.95, sum by (job, le) (rate(x_bucket[1m]))))", True),
+        ("max(histogram_quantile(0.95, sum by (r, le) (rate(x_bucket[1m]))))", True),
+        ("avg by (r) (histogram_quantile(0.95, sum by (r, le) (rate(x_bucket[1m]))))", True),
+    ]:
+        expect(aggregates_quantile(e) == agg, f"aggregates_quantile({e!r}) should be {agg}")
     fixtures = Path(__file__).resolve().parent / "fixtures" / "dashboards"
     expect(lint(fixtures / "good.json") == [], "good.json must lint clean")
     found = lint(fixtures / "neg-classic.json")
@@ -287,10 +366,28 @@ def self_test():
                 run([str(arr)]) == 1 and "not a dashboard JSON" in buf.getvalue(),
                 "an array is not a dashboard",
             )
+    with tempfile.TemporaryDirectory() as tmp:
+        api, exp = Path(tmp, "api.json"), Path(tmp, "exp.json")
+        api.write_text('{"openapi": "3.0", "paths": {}}')
+        exp.write_text('{"__inputs": [{"name": "DS_X", "type": "datasource"}], "panels": [{"id": 1, "type": "stat", "title": "t", "description": "q", "datasource": {"uid": "${DS_X}"}, "fieldConfig": {"defaults": {"unit": "s"}}, "targets": [{"expr": "up"}]}]}')  # fmt: skip
+        with contextlib.redirect_stdout(io.StringIO()) as buf:
+            expect(run([str(api)]) == 1 and "not a dashboard JSON" in buf.getvalue() and "TEL-DASH-02" not in buf.getvalue(), "a non-dashboard object is not a dashboard")  # fmt: skip
+        found = lint(exp)
+        expect(len(found) == 1 and "exported for sharing" in found[0], "__inputs placeholders get one distinct line")  # fmt: skip
     stats = lint(fixtures / "neg-stats.json")
     for needle in ("'Average Duration by Span Name': title names a mean", "'Latency quantile95': title names quantile [0.95]", "'Latency quantile95': a query at quantile [0.5] has a legend", "'Latency': legend names quantile [0.99]"):  # fmt: skip
         expect(any(needle in line for line in stats), f"neg-stats.json must report {needle!r}")
     expect(not any("'Honest" in line for line in stats), "named, matching statistics must pass")
+    nodata = lint(fixtures / "neg-nodata.json")
+    for needle in ("'Success rate masked': vector(0)", "'Quantile masked': vector(0)", "'Percent unit masked': vector(0)"):  # fmt: skip
+        expect(any(needle in line for line in nodata), f"neg-nodata.json must report {needle!r}")
+    expect(not any("'Count unmasked ok'" in x or "'Ratio no mask ok'" in x for x in nodata), "a count with vector(0) and an unmasked ratio must pass")  # fmt: skip
+    sig = lint(fixtures / "neg-signal.json")
+    for needle in ("'Span Ingest Rate': names 'Ingest' but the query reads a failure counter (refused)", "'Span Export Rate': names 'Export' but", "'Failed spans': names 'Failed' but the query reads a success counter (accepted)"):  # fmt: skip
+        expect(any(needle in line for line in sig), f"neg-signal.json must report {needle!r}")
+    expect(
+        len(sig) == 3, "neg-signal.json: only the three seeded mismatches, not the honest panels"
+    )
     with contextlib.redirect_stdout(io.StringIO()):
         status = run([str(fixtures / "neg-classic.json")])
     expect(status == 1, "findings must exit 1")

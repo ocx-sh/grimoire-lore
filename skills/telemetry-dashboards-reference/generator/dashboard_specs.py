@@ -187,8 +187,84 @@ def batch(ns):
             panel("Item failure ratio by job", "Which job fails the largest share of its items?", [(fail, "{{job}}")], "percentunit", "bargauge", thresholds=th((GREEN, None), (YELLOW, 0.02), (RED, 0.1)), min=0),
         ],
     )
+
+
+def desktop(ns):
+    st, ss, fr = f"{ns}_app_startup_duration_seconds", f"{ns}_app_sessions_total", f"{ns}_app_frames_total"
+    ft, op = f"{ns}_app_feature_uses_total", f"{ns}_app_operation_duration_seconds"
+    kind, out, scr, feat, opn = f"{ns}_app_start_type", f"{ns}_app_session_outcome", f"{ns}_app_screen", f"{ns}_app_feature", f"{ns}_app_operation"
+    f = f'{{{ENV}=~"$env",service_version=~"$version"}}'
+    crash, jank, err = out + '="crashed"', f"{ns}_app_frame_class" + '="jank"', 'error_type!=""'
+    jank_share = f"sum by ({scr}) ({rate(fr, f, jank)}) / sum by ({scr}) ({rate(fr, f)})"
+    feature_share = f"sum by ({feat}) ({inc(ft, f)}) / scalar(sum({inc(ft, f)}))"
+    fail = f"sum by ({opn}) ({rate(op + '_count', f, err)}) / sum by ({opn}) ({rate(op + '_count', f)})"
+    return board(
+        "tel-desktop", "Desktop app and editor extension",
+        f"Startup, crash-free sessions, UI smoothness, feature use and operation latency of an interactive app. Source: {ns}.app.startup.duration, {ns}.app.sessions, {ns}.app.frames, {ns}.app.feature.uses and {ns}.app.operation.duration, sent only by installations that opted in. Every ratio describes that opted-in cohort, not all installations.",
+        [var("env", "Environment", st + "_count", ENV), var("version", "App version", st + "_count", "service_version")],
+        [
+            panel("Crash-free sessions in range (opted-in cohort)", "What share of opted-in sessions ended without a crash?", [(f"1 - sum({inc(ss, f, crash)}) / sum({inc(ss, f)})", "")], "percentunit", "stat", thresholds=th((RED, None), (YELLOW, 0.99), (GREEN, 0.995)), w=6, h=5, min=0, max=1),
+            panel("Sessions in range (opted-in cohort)", "How many opted-in sessions did the cohort run?", [(f"round(sum({inc(ss, f)}))", "")], "short", "stat", w=6, h=5),
+            panel("Startup p95 by start type", "How long does the slowest 5% of launches take, cold against warm?", [(quant(0.95, st, f, ", " + kind), "p95 {{" + kind + "}}")], "s", min=0, w=12, h=5),
+            panel("Sessions per hour by outcome", "Is the share of crashed sessions moving, or is the volume?", [(f"sum by ({out}) ({rate(ss, f)}) * 3600", "{{" + out + "}}")], "short", stack="normal"),
+            panel("Jank-frame share by screen", "Which screen drops the most frames?", [(jank_share, "{{" + scr + "}}")], "percentunit", thresholds=th((GREEN, None), (YELLOW, 0.02), (RED, 0.05)), min=0),
+            panel("Feature share of uses (opted-in cohort)", "Which share of the opted-in cohort's feature uses goes to each feature?", [(feature_share, "{{" + feat + "}}")], "percentunit", "bargauge", min=0, max=1),
+            panel("Operation p95 by operation", "Which user operation is slow?", [(quant(0.95, op, f, ", " + opn), "p95 {{" + opn + "}}")], "s", min=0),
+            panel("Operation error ratio by operation", "Which user operation fails most often?", [(fail, "{{" + opn + "}}")], "percentunit", thresholds=th((GREEN, None), (YELLOW, 0.02), (RED, 0.1)), min=0),
+        ],
+    )
+
+
+def tests(ns):
+    sd, cc = f"{ns}_test_suite_duration_seconds", f"{ns}_test_case_count_total"
+    su, status, retry = "test_suite_name", "test_case_result_status", f"{ns}_test_retry"
+    f = f'{{{ENV}=~"$env",{su}=~"$suite"}}'
+    first, again, passed = retry + '="first"', retry + '="retry"', status + '="pass"'
+    pass_by = f"sum by ({su}) ({inc(cc, f, first + ',' + passed)}) / sum by ({su}) ({inc(cc, f, first)})"
+    flaky = f"sum by ({su}) ({inc(cc, f, again + ',' + passed)}) / sum by ({su}) ({inc(cc, f, first)})"
+    return board(
+        "tel-tests", "Test runs",
+        f"Suite duration, first-attempt pass ratio and the share of cases a retry cured, per suite. Source: {ns}.test.suite.duration and {ns}.test.case.count, derived in the Collector from attempt spans. The flaky share counts retried cases that passed over first-attempt cases: a lower bound, because a case that fails and is never retried is not counted. Case names stay on spans.",
+        [var("env", "Environment", sd + "_count", ENV), var("suite", "Suite", sd + "_count", su)],
+        [
+            panel("First-attempt pass ratio in range", "What share of first attempts passed?", [(f"sum({inc(cc, f, first + ',' + passed)}) / sum({inc(cc, f, first)})", "")], "percentunit", "stat", thresholds=th((RED, None), (YELLOW, 0.95), (GREEN, 0.99)), w=6, h=5, min=0, max=1),
+            panel("First-attempt cases in range", "How many cases ran on their first attempt?", [(f"round(sum({inc(cc, f, first)}))", "")], "short", "stat", w=6, h=5),
+            panel("Flaky share in range (retry-cured cases)", "What share of cases failed first and then passed on a retry (a lower bound)?", [(f"sum({inc(cc, f, again + ',' + passed)}) / sum({inc(cc, f, first)})", "")], "percentunit", "stat", thresholds=th((GREEN, None), (YELLOW, 0.01), (RED, 0.03)), w=6, h=5, min=0),
+            panel("Suite runs by status", "How did the suite runs end?", [(f"sum by ({su}, test_suite_run_status) ({inc(sd + '_count', f)})", "{{" + su + "}} {{test_suite_run_status}}")], "short", "bargauge", w=6, h=5, min=0),
+            panel("First-attempt pass ratio by suite", "Which suite passes least often on its first attempt?", [(pass_by, "{{" + su + "}}")], "percentunit", thresholds=th((RED, None), (YELLOW, 0.95), (GREEN, 0.99)), min=0, max=1),
+            panel("Flaky share by suite (retry-cured cases)", "Which suite has the most cases that a retry cured (a lower bound)?", [(flaky, "{{" + su + "}}")], "percentunit", thresholds=th((GREEN, None), (YELLOW, 0.01), (RED, 0.03)), min=0),
+            panel("Suite duration p90 by suite", "Which suite is getting slower?", [(quant(0.9, sd, f, ", " + su), "p90 {{" + su + "}}")], "s", min=0),
+            panel("Cases per hour by result and attempt", "Is the failure volume moving, and are retries growing?", [(f"sum by ({status}, {retry}) ({rate(cc, f)}) * 3600", "{{" + status + "}} {{" + retry + "}}")], "short", stack="normal"),
+        ],
+    )
+
+
+def library(ns):
+    m, r = f"{ns}_client_operation_duration_seconds", f"{ns}_client_operation_retries_total"
+    h, op = "http_client_request_duration_seconds", f"{ns}_operation"
+    f = f'{{{ENV}=~"$env",job=~"$host",{op}=~"$operation"}}'
+    hf = f'{{{ENV}=~"$env",job=~"$host"}}'
+    err = 'error_type!=""'
+    fail = f"sum by ({op}) ({rate(m + '_count', f, err)}) / sum by ({op}) ({rate(m + '_count', f)})"
+    retries = f"sum by ({op}) ({rate(r, f)}) / sum by ({op}) ({rate(m + '_count', f)})"
+    dep = "sum by (server_address) ({}) / sum by (server_address) ({})"
+    return board(
+        "tel-library", "Library as seen by its host",
+        f"The view of one library inside a host application, to copy into the host's own dashboard. Source: {ns}.client.operation.duration and {ns}.client.operation.retries (the library's own prefix, set with --namespace) and the host's http.client.request.duration, never duplicated by the library.",
+        [var("env", "Environment", m + "_count", ENV), var("host", "Host application", m + "_count", "job"), var("operation", "Operation", m + "_count", op)],
+        [
+            panel("Operations per minute by operation", "Which public operations does the host call, and is use growing?", [(f"sum by ({op}) ({rate(m + '_count', f)}) * 60", "{{" + op + "}}")], "opm", stack="normal"),
+            panel("Operation error ratio by operation", "Which public operation fails most often?", [(fail, "{{" + op + "}}")], "percentunit", thresholds=th((GREEN, None), (YELLOW, 0.02), (RED, 0.1)), min=0),
+            panel("Operation p95 by operation", "How slow is the slowest 5% of calls of each operation?", [(quant(0.95, m, f, ", " + op), "p95 {{" + op + "}}")], "s", min=0),
+            panel("Retries per operation call", "Do retries hide trouble that the error ratio does not show?", [(retries, "{{" + op + "}}")], "percentunit", min=0),
+            panel("HTTP client p95 by server", "Is a remote server the cause of slow operations (the host's own HTTP metric)?", [(quant(0.95, h, hf, ", server_address"), "p95 {{server_address}}")], "s", min=0),
+            panel("HTTP client error ratio by server", "Which server does the library fail to reach (the host's own HTTP metric)?", [(dep.format(rate(h + "_count", hf, err), rate(h + "_count", hf)), "{{server_address}}")], "percentunit", thresholds=th((GREEN, None), (YELLOW, 0.02), (RED, 0.1)), min=0),
+        ],
+    )
 # fmt: on
 
 
 def build_all(namespace="example"):
-    return [fn(namespace) for fn in (cli, ci, build, service, agent, batch)]
+    return [
+        fn(namespace) for fn in (cli, ci, build, service, agent, batch, desktop, tests, library)
+    ]

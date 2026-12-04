@@ -37,6 +37,8 @@ A grep over an empty list prints nothing, which reads as a pass. Define the list
 ```sh
 CHECKS=.claude/skills/telemetry-dashboards-reference/checks
 QUERY_DIR=.claude/skills/telemetry-dashboards-reference/queries
+# DUCKDB must be one path or name, never a command with arguments. Take the pinned path from the toolchain: DUCKDB=$(command -v duckdb)
+# (a `tool:<version>` launcher form is not a path; the pin comes from the toolchain file)
 DUCKDB=${DUCKDB:-duckdb}
 nomd() { git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob)**/*.md' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' "$@"; }
 sql() { git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.sql' ':(exclude,glob).agents/**' "$@"; }

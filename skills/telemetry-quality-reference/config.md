@@ -32,8 +32,8 @@ Define the lists once in the shell (the same two functions, `src_files` and `ci_
 
 ```sh
 CHECKS=.claude/skills/telemetry-quality-reference/checks
-src_files() { git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(glob)**/*.go' ':(glob)**/*.py' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.cs' ':(glob)**/*.java' ':(exclude,glob)docs/**' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' "$@"; }
-ci_files() { git ls-files -z --cached --others --exclude-standard -- ':(glob).github/**' ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.sh' ':(glob)**/*Dockerfile*' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' "$@"; }
+src_files() { git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(glob)**/*.go' ':(glob)**/*.py' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.cs' ':(glob)**/*.java' ':(glob)**/*.rb' ':(glob)**/*.ps1' ':(glob)**/*.psm1' ':(exclude,glob)**/*.d.ts' ':(exclude,glob)**/vendor/**' ':(exclude,glob)**/node_modules/**' ':(exclude,glob)**/third_party/**' ':(exclude,glob)docs/**' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' "$@"; }
+ci_files() { git ls-files -z --cached --others --exclude-standard -- ':(glob).github/**' ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.sh' ':(glob)**/*Dockerfile*' ':(exclude,glob)**/vendor/**' ':(exclude,glob)**/node_modules/**' ':(exclude,glob)**/third_party/**' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' "$@"; }
 # canary: any output means a list is empty
 src_files | tr '\0' '\n' | awk 'END { if (NR == 0) print "canary: src_files lists nothing" }'
 ci_files | tr '\0' '\n' | awk 'END { if (NR == 0) print "canary: ci_files lists nothing" }'
@@ -50,14 +50,18 @@ ci_files | tr '\0' '\n' | awk 'END { if (NR == 0) print "canary: ci_files lists 
 
 ```sh
 # TEL-CFG-01: URL construction sites (full literal URLs and Go test code filtered out); expect one per hand-built exporter
-src_files ':(exclude,glob)**/*_test.go' ':(exclude,glob)**/*test*/**' | xargs -0 -r grep -n -H -E -e '(format!\("|f"\{|[+] *")[^"]*/v1/(traces|metrics|logs)' -- | grep -v -E -e 'https?://'
-# TEL-CFG-02: files that write an endpoint and never name the protocol. Prints nothing
-ci_files | HAS='OTEL_EXPORTER_OTLP(_[A-Z]+)?_ENDPOINT(:[[:space:]]|=)' LACKS='OTEL_EXPORTER_OTLP_PROTOCOL' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
+src_files ':(exclude,glob)**/*_test.go' ':(exclude,glob)**/*test*/**' | xargs -0 -r grep -n -H -I -E -e '(format!\("|f"\{|[+] *")[^"]*/v1/(traces|metrics|logs)' -- | grep -v -E -e 'https?://'
+# TEL-CFG-02: files that write an endpoint (env, YAML, or a Kubernetes name line) and never name the protocol. Prints nothing
+ci_files | HAS='OTEL_EXPORTER_OTLP(_[A-Z]+)?_ENDPOINT"?([:=[:space:]]|$)' LACKS='OTEL_EXPORTER_OTLP(_[A-Z]+)?_PROTOCOL' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # TEL-CFG-03: numeric timeouts exported in CI or shell. Prints nothing where jobs run Python
-ci_files | xargs -0 -r grep -n -H -E -e 'OTEL_(EXPORTER_OTLP(_[A-Z]+)?|BSP_EXPORT|BLRP_EXPORT)_TIMEOUT"?[:=] *"?[0-9]{3,}' --
+ci_files | xargs -0 -r grep -n -H -I -E -e 'OTEL_(EXPORTER_OTLP(_[A-Z]+)?|BSP_EXPORT|BLRP_EXPORT)_TIMEOUT"?[:=] *"?[0-9]{3,}' --
+# TEL-CFG-03, Kubernetes form: a `name:` line followed by a `value:` line (Helm values and manifests)
+ci_files | NAME='OTEL_(EXPORTER_OTLP(_[A-Z]+)?|BSP_EXPORT|BLRP_EXPORT)_TIMEOUT' VAL='value:[[:space:]]*"?[0-9][0-9][0-9]' xargs -0 -r awk 'FNR == 1 { p = 0 } p && $0 ~ ENVIRON["VAL"] { print FILENAME ":" FNR ":" $0 } { p = ($0 ~ ENVIRON["NAME"]) }'
 # TEL-CFG-09: TOOL_VAR arms the tool; the bad protocol must not change the exit code
 OTEL_EXPORTER_OTLP_PROTOCOL=bogus env "$TOOL_VAR"=1 "$BIN" "$CMD"; echo "armed exit=$?"
 env "$TOOL_VAR"=0 "$BIN" "$CMD"; echo "off exit=$?"
+# TEL-CFG-09 locator: process-ending calls (Go, Rust, Python). Read each hit inside telemetry init; a hit that a bad env value reaches is a failure
+src_files ':(exclude,glob)**/*_test.go' ':(exclude,glob)**/*test*/**' | xargs -0 -r grep -n -H -I -E -e 'log(ger)?[.]Fatal[a-z]*[(]' -e 'panic!?[(]' -e 'os[.]Exit[(]' -e 'sys[.]exit[(]' --
 ```
 
 ## Switches, Precedence and Files
@@ -70,15 +74,19 @@ env "$TOOL_VAR"=0 "$BIN" "$CMD"; echo "off exit=$?"
 | TEL-CFG-07 | State one precedence order in the tool's docs: explicit tool config or flag, then per-signal `OTEL_*`, then generic `OTEL_*`, then the default. Give the operator a tool-level variable that overrides code defaults. Two SDKs differ. Java is layered: a system property, then env, then `addPropertiesSupplier`, while `addPropertiesCustomizer` and `addResourceCustomizer` beat env and a manual `OpenTelemetrySdk.builder()` reads no env. swift-otel applies env after code, so env wins. | Code beats env in Rust (since the 2025-03-17 decision), Python, JS and Go (probed), C++ (source) and .NET (documented). Java and swift-otel invert it (probed). | See block TEL-CFG-07: finds the docs page that states the order; read it. A test setting every layer asserts the documented winner. | SHOULD |
 | TEL-CFG-08 | A tool with a hand-built exporter does not implement `OTEL_CONFIG_FILE` (as of 2026-12). When the variable is set, it ignores the `OTEL_*` exporter and resource variables, keeps honouring every off source, and logs one debug line saying the file is unsupported. A tool built on an SDK that implements the file may delegate to it: Python needs the `opentelemetry-configuration` package, and JS must call `startNodeSdk()` because `new NodeSDK()` ignores the file. Never write `OTEL_EXPERIMENTAL_CONFIG_FILE`. | The spec says other SDK variables are ignored when the file is set. Rust 0.33.1 ignores the file and reads env, a silent divergence (probed). Python raises `RuntimeError` without the package. The experimental name is removed in Java 1.63.0 and is a hard error in Go contrib. | See block TEL-CFG-08: (a) prints nothing, (b) shows whether the tool reads the file variable. Test: `OTEL_CONFIG_FILE=/nonexistent` plus an endpoint variable gives one debug line and no request to that endpoint. | SHOULD |
 | TEL-CFG-11 | Any claim about SDK support for an `OTEL_*` variable or declarative config cites the SDK release note, README or a probe, with an "as of" date and the artifact named ("data model Stable", "configuration README Development"). The compliance matrix and the language support status page alone are never a source, and absence from either proves nothing. | The matrix is undated, wrong for .NET and Python `OTEL_CONFIG_FILE` and ambiguous for Go. The status page lags the JS and Swift READMEs and does not track Rust, Swift or .NET. | Manual: every support claim in a rule or doc has a link and a date. | SHOULD |
+| TEL-CFG-12 | Telemetry settings pushed by a remote control plane at registration (backend, exporter endpoint, headers, trace-context propagation) never override a local off source or a local destination. Ignore the policy in full when telemetry is off locally, when its backend is not OpenTelemetry, or when a local OTLP destination is set. Validate it like env input (TEL-CFG-09). Never export a server-supplied endpoint or header into the environment of a child (hook, plugin, user command) unless the operator opted in. Log a server endpoint as scheme and host only (TEL-CORR-06). | A server policy that wins over local config re-enables telemetry the operator turned off. An exported server endpoint hands every hook and job command a destination and credentials it never chose. A logged full endpoint leaks them. | See block TEL-CFG-12: locates the handling code; read it. Test: local off, local endpoint and server policy, 8 combinations, assert the local winner and 0 requests to the server endpoint. UNVERIFIED (2026-12-04) as a wire-level measurement; the rule comes from one agent's source (a CI agent client). | SHOULD |
+| TEL-CFG-13 | Never write an `OTEL_*` variable into the tool's own process environment, and never force the exporter to plaintext through one (`OTEL_EXPORTER_OTLP_INSECURE`). Pass the option to the exporter constructor. Allow plaintext only for a loopback endpoint, decided in code from the parsed host, never from a flag alone. | A variable set in the tool's own environment leaks to every child SDK and to any exporter built later in the process. A transport option taken from a flag sends data unencrypted to a remote host. TEL-CORR-03 covers only the trace carrier. | See block TEL-CFG-13: prints nothing outside tests. Test: a non-loopback endpoint with the `http` scheme is refused. | SHOULD |
 
 ```sh
 # TEL-CFG-04: values other than lowercase true written to OTEL_SDK_DISABLED (env, YAML, dict and call forms). Prints nothing
-ci_files | xargs -0 -r grep -n -H -E -e 'OTEL_SDK_DISABLED[^[:alnum:]]+(1|yes|on|TRUE)([^[:alnum:]]|$)' --
-src_files | xargs -0 -r grep -n -H -E -e 'OTEL_SDK_DISABLED[^[:alnum:]]+(1|yes|on|TRUE)([^[:alnum:]]|$)' --
+ci_files | xargs -0 -r grep -n -H -I -E -e 'OTEL_SDK_DISABLED[^[:alnum:]]+(1|yes|on|TRUE)([^[:alnum:]]|$)' --
+src_files | xargs -0 -r grep -n -H -I -E -e 'OTEL_SDK_DISABLED[^[:alnum:]]+(1|yes|on|TRUE)([^[:alnum:]]|$)' --
+# TEL-CFG-04, Kubernetes form: a `name: OTEL_SDK_DISABLED` line followed by a `value:` line. Prints nothing
+ci_files | NAME='OTEL_SDK_DISABLED' VAL='value:[[:space:]]*"?(1|yes|on|TRUE)"?[[:space:]]*$' xargs -0 -r awk 'FNR == 1 { p = 0 } p && $0 ~ ENVIRON["VAL"] { print FILENAME ":" FNR ":" $0 } { p = ($0 ~ ENVIRON["NAME"]) }'
 # TEL-CFG-05: the exporter-none read (locator); it must sit in the gate module
-src_files | xargs -0 -r grep -n -H -E -e 'OTEL_(LOGS|TRACES|METRICS)_EXPORTER' --
+src_files | xargs -0 -r grep -n -H -I -E -e 'OTEL_(LOGS|TRACES|METRICS)_EXPORTER' --
 # TEL-CFG-06: the resource parser and its tests (locator)
-src_files | xargs -0 -r grep -n -H -E -e 'OTEL_RESOURCE_ATTRIBUTES' -e 'OTEL_SERVICE_NAME' --
+src_files | xargs -0 -r grep -n -H -I -E -e 'OTEL_RESOURCE_ATTRIBUTES' -e 'OTEL_SERVICE_NAME' --
 # TEL-CFG-07: docs that mention precedence and OTEL_ (locator)
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.md' ':(glob)**/*.mdx' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' | xargs -0 -r grep -l -i -e 'precedence' -- | tr '\n' '\0' | xargs -0 -r grep -l -F -e 'OTEL_' --
 # TEL-CFG-08 (a): the removed experimental name. Prints nothing
@@ -86,9 +94,15 @@ src_files | xargs -0 -r grep -n -H -F -e 'OTEL_EXPERIMENTAL_CONFIG_FILE' --
 ci_files | xargs -0 -r grep -n -H -F -e 'OTEL_EXPERIMENTAL_CONFIG_FILE' --
 # TEL-CFG-08 (b): does the tool read the file variable at all
 src_files | xargs -0 -r grep -n -H -F -e 'OTEL_CONFIG_FILE' --
+# TEL-CFG-12: control-plane or registration code that also names the OTLP variables (locator). Read each file for the three precedence rules
+src_files | HAS='ControlPlane|control_plane|[Rr]egistration' ALSO='OTEL_EXPORTER_OTLP' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
+# TEL-CFG-13: writes to the tool's own OTEL_ environment, tests excluded. Prints nothing
+src_files ':(exclude,glob)**/*_test.go' ':(exclude,glob)**/*test*/**' | xargs -0 -r grep -n -H -I -E -e 'os[.]environ(\[|[.]setdefault[(]).OTEL_' -e 'process[.]env[.]OTEL_[A-Z_]* *=[^=]' -e 'process[.]env\[.OTEL_[A-Z_]*.\] *=[^=]' -e 'Setenv[(].OTEL_' --
+# TEL-CFG-13 locator: plaintext transport options; each hit must sit behind a loopback-host check
+src_files | xargs -0 -r grep -n -H -I -E -e 'insecure[.]NewCredentials' -e 'WithInsecure' -e 'OTEL_EXPORTER_OTLP_INSECURE' --
 # deprecated values in any config form. Prints nothing
-src_files | xargs -0 -r grep -n -H -E -e 'OTEL_(TRACES|LOGS|METRICS)_EXPORTER[^a-z]{1,6}(zipkin|logging)' -e 'OTEL_PROPAGATORS[^a-z]{1,6}[^"]*(jaeger|ottrace)' --
-ci_files | xargs -0 -r grep -n -H -E -e 'OTEL_(TRACES|LOGS|METRICS)_EXPORTER[^a-z]{1,6}(zipkin|logging)' -e 'OTEL_PROPAGATORS[^a-z]{1,6}[^"]*(jaeger|ottrace)' --
+src_files | xargs -0 -r grep -n -H -I -E -e 'OTEL_(TRACES|LOGS|METRICS)_EXPORTER[^a-z]{1,6}(zipkin|logging)' -e 'OTEL_PROPAGATORS[^a-z]{1,6}[^"]*(jaeger|ottrace)' --
+ci_files | xargs -0 -r grep -n -H -I -E -e 'OTEL_(TRACES|LOGS|METRICS)_EXPORTER[^a-z]{1,6}(zipkin|logging)' -e 'OTEL_PROPAGATORS[^a-z]{1,6}[^"]*(jaeger|ottrace)' --
 ```
 
 ## Cross-Language Matrix
@@ -100,7 +114,7 @@ All languages, as of 2026-12-04. Versions live in the language files, not here. 
 | Rust | Logs and Metrics Stable. Traces, Context and Propagators Beta | `provider.shutdown_with_timeout(d)` per provider, never `force_flush` or `Drop` (P) | No, even for `true` (P) | `http/protobuf`, `http://localhost:4318`; `with_endpoint` is used as given (P) | milliseconds since 0.29.0 (P) | code wins (P) | No; no carrier ships |
 | Python | Traces and Metrics Stable. Logs Development | `provider.shutdown()` in `finally`; `atexit` is a fallback that `os._exit` skips (P) | case-insensitive `true`; `1` and `yes` ignored (P) | class: HTTP `http://localhost:4318`, gRPC `localhost:4317`; configurator `otlp` and distro: gRPC 4317 (P) | seconds (`float`) (P) | code wins (P) | No (P) |
 | TS and JS (Node) | Traces, Metrics and Logs Stable; OTLP exporters still 0.x | `await sdk.shutdown()` in try and catch before `process.exit` (P) | case-insensitive `true`; `1` and `yes` ignored; ignored when `OTEL_CONFIG_FILE` is set (P) | `http/protobuf`, `http://localhost:4318` (P) | milliseconds (P) | code wins (P) | No (P) |
-| JS (Deno) | built-in, `OTEL_DENO=true`, "in development" | automatic at exit; observable metrics are not flushed (P) | UNVERIFIED (2026-12-04) | `http/protobuf`, `localhost:4318` (D) | UNVERIFIED (2026-12-04) | env only | No (P) |
+| JS (Deno) | built-in, `OTEL_DENO=true`, "in development" | automatic at exit; observable metrics are not flushed (P) | case-insensitive `true` and `false`; other values warn and are ignored; `OTEL_SDK_DISABLED=true` beats `OTEL_DENO=true` (source read, 2026-12-04) | `http/protobuf`, `localhost:4318` (D) | UNVERIFIED (2026-12-04) | env only | No (P) |
 | POSIX sh and Bash | spans only | `otel_end` or `otel_emit`: synchronous `curl --max-time 2` (P); `otel-cli` exports per invocation | the sourced emitter: No (a gap); `otel-cli`: not read | emitter: `http/json`, no default endpoint, a no-op when unset. `otel-cli`: no default endpoint (inert when unset), protocol defaults to gRPC, a bare `host:port` is gRPC | emitter: not read, its own `OTEL_SHELL_MAX_TIME` in seconds. `otel-cli`: a Go duration, default `1s`, a bare integer is seconds | env only | Yes, by construction (P) |
 | PowerShell (pwsh 7.4 and 7.5 run; 5.1 UNVERIFIED) | spans only | `Send-OtelSpan`: synchronous `Invoke-RestMethod -TimeoutSec` (P) | No (a gap) | `http/json`, no default endpoint | not read, its own `OTEL_SHELL_MAX_TIME` in seconds | env only | Yes for the emitter. `potel`, `OtelCollector` and a bare `ActivitySource`: No (P) |
 | Go | Traces, Metrics and Logs Stable on the status page; the log exporter and bridge are still 0.x | `tp.Shutdown(ctx)` on the return path with one shared `context.WithTimeout`; `os.Exit` and `log.Fatal` skip the defer (0 of 200) (P) | No: 1 span exported with `true` (P) | the transport is fixed by the package (`otlptracehttp` is `http/protobuf`); default `https://localhost:4318` (P) | milliseconds (`2` is 4 ms, `2000` is 2.004 s) (P) | code wins (P) | No; `envcar.Carrier` (P) |
@@ -112,7 +126,7 @@ All languages, as of 2026-12-04. Versions live in the language files, not here. 
 | Swift (`opentelemetry-swift`) | status page: Traces Stable, Metrics and Logs Development; the README claims all stable | not probed | No (0 code hits) (D) | not read (D) | not read (D) | n/a: reads only `OTEL_RESOURCE_ATTRIBUTES` and `OTEL_EXPORTER_OTLP_HEADERS` (D) | No (D) |
 | C++ | Traces, Metrics and Logs Stable | RAII guard: `ForceFlush(t)` then `Shutdown(t)`; `return` and `std::exit` flush only through static destructors; `std::_Exit` delivered 0 of 20; default timeouts are unbounded (P, D) | only through `sdk::trace::Provider::SetTracerProvider` (0 of 20); the API setter bypasses it (P, D) | the exporter class picks the transport; env picks the HTTP content type, default `http/protobuf` (P) | milliseconds since 1.27 (seconds up to 1.26.0); unit suffixes accepted; `0` rejected (P, D) | code wins (D) | No; header-only `EnvironmentCarrier` (P) |
 
-No SDK reads `TRACEPARENT` by itself in any of the eleven probed runtimes, so each language needs its carrier snippet (TEL-CORR-05 and the language rows). Go, .NET, Java, swift-otel and C++ 1.27 and later read the timeout as milliseconds, but swift-otel rejects a suffix, C++ 1.26.0 and earlier read seconds, and Python and `otel-cli` read seconds, so never share a numeric timeout in a common environment.
+No SDK reads `TRACEPARENT` by itself in any of the eleven probed runtimes, so each language needs its carrier snippet (TEL-CORR-01, TEL-CORR-13 and the language rows). Go, .NET, Java, swift-otel and C++ 1.27 and later read the timeout as milliseconds, but swift-otel rejects a suffix, C++ 1.26.0 and earlier read seconds, and Python and `otel-cli` read seconds, so never share a numeric timeout in a common environment.
 
 ## What Agents Get Wrong Here
 

@@ -56,8 +56,8 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.swift' \
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.sh' ':(glob)**/*.env' ':(glob)**/*.json' \
   | xargs -0 -r grep -s -H -n -E 'OTEL_[A-Z_]*(TIMEOUT|DELAY|INTERVAL)[^[:alnum:]]{1,5}[0-9]+[a-z]+' --
 # TEL-SW-04: bootstrap sites, executable target entry files only (review list)
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.swift' \
-  | xargs -0 -r grep -s -H -n -E '(LoggingSystem|MetricsSystem|InstrumentationSystem|OTel)\.bootstrap' --
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.swift' ':(exclude,glob)**/Tests/**' ':(exclude,glob)**/*Tests*/**' \
+  | xargs -0 -r grep -s -H -n -E '(LoggingSystem|MetricsSystem|InstrumentationSystem|OTel)\.bootstrap([[:space:]]*[({]|[[:space:]]*$)' --
 # TEL-SW-04: the live-environment form in a CLI that bootstraps LoggingSystem prints nothing
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.swift' \
   | xargs -0 -r grep -s -H -n -E 'OTel\.bootstrap\((configuration: *[A-Za-z_.]+)? *\)' --
@@ -158,7 +158,7 @@ prop.Inject(out, opentelemetry::trace::SetSpan(parent_ctx, span));
 
 ## What Agents Get Wrong Here
 
-Ranked by how often each appears, grouped by mechanism.
+Ranked by judgement; no frequency measurement. Grouped by mechanism.
 
 1. **`exit(0)` after `OTel.bootstrap`, a bare `Shutdown()`, or `std::_Exit`** (TEL-SW-02, TEL-CPP-01). Each runs clean on the happy path and loses data on exit.
 2. **`OTel.bootstrap` whose returned service never runs** (TEL-SW-02). **The API-level C++ setter, which ignores `OTEL_SDK_DISABLED`** (TEL-CPP-02). Setup compiles, and nothing is exported or the switch does nothing.

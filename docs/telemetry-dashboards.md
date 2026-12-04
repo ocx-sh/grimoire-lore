@@ -41,7 +41,7 @@ with that reason. A missing tool is never a pass.
 
 ## What is in it
 
-Ten non-negotiables in the index and 24 rows across the depth files, 16 of them
+Ten non-negotiables in the index and rows across the depth files, most of them
 MUST. They cover the delivery route and the spec-and-render generator, units
 and descriptions, quantile shape, burn-rate alerts, staleness, severities,
 rule tests, the storage ladder, reading Collector JSON, deduplication, reruns,

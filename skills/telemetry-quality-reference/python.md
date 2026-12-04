@@ -46,24 +46,26 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.py' ':(excl
 ## Pins and Protocol
 
 ```sh
-# TEL-PY-01: (1) the 1.45.0 line in manifests; (2) in uv.lock; (3) split minors in uv.lock
+# TEL-PY-01: (1) the 1.45.0 line in manifests; (2) in uv.lock; (3) split minors in uv.lock; (4) every spec that is not an exact `==1.N.M` pin
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/pyproject.toml' ':(glob)**/*requirements*.txt' \
   | xargs -0 -r grep -H -n -E -e 'opentelemetry-(api|sdk|exporter-otlp-proto-(http|grpc))[^0-9]*1\.45\.0([^0-9.]|$)' --
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/uv.lock' \
   | xargs -0 -r grep -H -A1 -E -e '^name = "opentelemetry-(api|sdk|exporter-otlp-proto-(http|grpc))"' -- | grep -E -e 'version = "1\.45\.0"'
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/uv.lock' \
   | xargs -0 -r awk 'function rep() { n = 0; for (k in v) n++; if (n > 1) print f ": split minors"; split("", v) } FNR == 1 { rep(); f = FILENAME } /^name = "opentelemetry-(api|sdk|exporter-otlp-proto-(http|grpc))"/ { w = 1; next } w && /^version = / { x = $3; gsub(/"/, "", x); split(x, p, "."); v[p[1] "." p[2]] = 1; w = 0 } END { rep() }'
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/pyproject.toml' ':(glob)**/*requirements*.txt' \
+  | xargs -0 -r grep -H -n -E -e '^[^#]*opentelemetry-(api|sdk|exporter-otlp-proto-(http|grpc))([^-a-z]|$)' -- | grep -v -E -e '==[[:space:]]*1\.[0-9]+\.[0-9]+'
 # TEL-PY-04: (a) review list, distro and gRPC exporter; (b) a file that selects the otlp exporter and never sets the protocol
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/pyproject.toml' ':(glob)**/*.py' \
-  | xargs -0 -r grep -H -n -E -e 'opentelemetry-distro|opentelemetry-instrument|otlp-proto-grpc' --
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/pyproject.toml' ':(glob)**/*.py' ':(exclude,glob)**/test_*.py' ':(exclude,glob)**/*_test.py' ':(exclude,glob)**/tests/**' \
+  | xargs -0 -r grep -H -n -E -e 'opentelemetry-distro|opentelemetry-instrument([^a-z]|$)|otlp-proto-grpc' -- | grep -v -E -e '^[^:]*:[0-9]+:[[:space:]]*#'
 git ls-files -z --cached --others --exclude-standard -- . ':(exclude,glob)**/*.md' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' ':(exclude,glob)**/*.go' ':(exclude,glob)**/*.cs' ':(exclude,glob)**/*.rs' \
   | HAS='OTEL_TRACES_EXPORTER[^[:alnum:]_]+otlp([^_[:alnum:]]|$)' LACKS='OTEL_EXPORTER_OTLP_PROTOCOL' xargs -0 -r awk -f "$CHECKS"/file_gate.awk -- 2>/dev/null
 ```
 
 | ID | Rule | Rationale | Verification | Severity |
 |---|---|---|---|---|
-| TEL-PY-01 | Pin `opentelemetry-api`, `opentelemetry-sdk` and every `opentelemetry-exporter-otlp-proto-*` to one `1.N.x` (1.45.3 as of 2026-12), and contrib, distro and semconv to the paired `0.(N+21)bX` (0.66b3). Never 1.45.0. | Split minors fail at import. 1.45.0 switched to a urllib3 transport that ignores `HTTPS_PROXY`, restored in 1.45.1 (probed). | See block TEL-PY-01; all three commands print nothing. In `uv.lock` the version is on the line after the name, which is why the second command uses `-A1`. | MUST |
-| TEL-PY-04 | Build the exporter from the HTTP class in code for CLIs, steps and scripts. Wherever the env configurator runs (`OTEL_TRACES_EXPORTER=otlp`, `opentelemetry-instrument`, the distro), set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` beside the endpoint. Keep `opentelemetry-distro` and `opentelemetry-instrument` out of CLIs and scripts. | The configurator maps `otlp` with no protocol to gRPC 4317 and the distro forces `grpc`, so an HTTP endpoint on 4318 gets a gRPC client. The uv bootstrap must be redone after every `uv sync`. | See block TEL-PY-04. (a) is a review list: hits belong only in service directories. (b) prints nothing; it is file-level, skips Go, C# and Rust sources, and matches env, JSON and dict forms but not `otlp_proto_http`. Red on `app.py` with `os.environ["OTEL_TRACES_EXPORTER"] = "otlp"` and on a `conf.json` with the same key. | MUST |
+| TEL-PY-01 | Pin `opentelemetry-api`, `opentelemetry-sdk` and every `opentelemetry-exporter-otlp-proto-*` to one `1.N.x` (1.45.3 as of 2026-12), and contrib, distro and semconv to the paired `0.(N+21)bX` (0.66b3). Never 1.45.0. Scope: CLIs, steps and services use exact `==` pins. A published library package (`TEL-LIB`) declares a lower bound on the API and is reviewed, not failed. | Split minors fail at import. 1.45.0 switched to a urllib3 transport that ignores `HTTPS_PROXY`, restored in 1.45.1 (probed). | See block TEL-PY-01; all four commands print nothing for a CLI, step or service. Command (4) lists every non-`==` spec (range, `~=`, unpinned); on a library each hit is a review item. In `uv.lock` the version is on the line after the name, which is why the second command uses `-A1`. | MUST |
+| TEL-PY-04 | Build the exporter from the HTTP class in code for CLIs, steps and scripts. Wherever the env configurator runs (`OTEL_TRACES_EXPORTER=otlp`, `opentelemetry-instrument`, the distro), set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` beside the endpoint. Keep `opentelemetry-distro` and `opentelemetry-instrument` out of CLIs and scripts. | The configurator maps `otlp` with no protocol to gRPC 4317 and the distro forces `grpc`, so an HTTP endpoint on 4318 gets a gRPC client. The uv bootstrap must be redone after every `uv sync`. | See block TEL-PY-04. (a) is a review list: hits belong only in service directories; it skips test files and comment lines. (b) prints nothing; it is file-level, skips Go, C# and Rust sources, and matches env, JSON and dict forms but not `otlp_proto_http`. Red on `app.py` with `os.environ["OTEL_TRACES_EXPORTER"] = "otlp"` and on a `conf.json` with the same key. | MUST |
 
 ## Exit, Timeout and Fork
 
