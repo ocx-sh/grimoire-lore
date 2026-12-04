@@ -20,6 +20,8 @@ handling an error once instead of logging and returning it (`GO-ERR-19`,
 you publish as your product's client, held to a stdlib-only runtime by
 `GO-MOD-10`. Without one, read it as "library".
 
+Exporting telemetry, reading `OTEL_*` or `TRACEPARENT`, or adding a telemetry opt-out? The `telemetry-quality` set governs it; install it beside this one.
+
 Contents: [Dates and Floors](#dates-and-floors) ·
 [Logging, Debug Endpoints and Container Sizing](#logging-debug-endpoints-and-container-sizing) ·
 [Settings That Must Not Ship](#settings-that-must-not-ship) ·
@@ -48,8 +50,10 @@ v2.14.0 (sloglint, gosec, depguard, perfsprint, prealloc), unless a row says oth
 - **Documented gaps.** PGO's payoff for a small binary is unmeasured beyond one
   fixture that got 6.83% slower. The `nogreenteagc` opt-out, forecast for removal
   in 1.27, is still accepted by 1.27.1, and no tracked issue gives a new date
-  (read 2026-09-26). Metric naming, OpenTelemetry and `tracebacklabels` have no
-  rule yet: they wait for a Go service to measure against.
+  (read 2026-09-26). OpenTelemetry integration and metric naming are the `TEL-GO`
+  and `TEL-SIG` rows of the `telemetry-quality` set
+  (`telemetry-quality-reference/go-and-dotnet.md`); `tracebacklabels` has no rule
+  yet and waits for a Go service to measure against.
 
 ## Logging, Debug Endpoints and Container Sizing
 

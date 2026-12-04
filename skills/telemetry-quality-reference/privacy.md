@@ -1,0 +1,163 @@
+---
+title: Identifiers, Payload and Privacy for Usage Telemetry
+summary: The TEL-PRIV rows, owning the installation id, the salted hash, the exported attribute allow-list, first-hop redaction, the never-collected list, the canary harness, crash consent, sampling by invocation id, CI, IP handling and the word anonymous
+---
+
+# Identifiers, Payload and Privacy for Usage Telemetry
+
+Owns what an exported usage record may contain and how the one stable identifier is made, stored and reset. Whether the tool may send at all, and the off ladder, is `consent.md`. Crash build settings, the telemetry page and deletion by id are `crash-and-governance.md`. The `service.instance.id` attribute and the attribute-constants module are `vocabulary.md`.
+
+Contents: [Dates and Versions](#dates-and-versions) · [Legal Frame](#legal-frame) · [Source Lists](#source-lists) · [Identity Rows](#identity-rows) · [Payload Rows](#payload-rows) · [Crash Consent, Sampling, CI and IP Rows](#crash-consent-sampling-ci-and-ip-rows) · [Calibration Instances](#calibration-instances) · [Ask the Owner](#ask-the-owner) · [What Agents Get Wrong Here](#what-agents-get-wrong-here)
+
+Terms: the **invocation id** is the per-process `service.instance.id`. The **installation id** is the stable per-device value. A **run id** is a CI run and never means the per-process value.
+
+## Dates and Versions
+
+Read 2026-12-04.
+
+| Fact | Source and source date | Rows | Re-check |
+|---|---|---|---|
+| Collector `redaction` processor: alpha for logs and metrics, beta for traces, fails closed for attributes (contrib 0.166.0) | [README](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/processor/redactionprocessor/README.md), 2026-12-04 | 08 | each contrib minor |
+| Semantic-convention stability of the privacy-relevant keys: `process.*` RC, `host.*` Development; `command_args` "SHOULD NOT be collected by default" | [process registry](https://opentelemetry.io/docs/specs/semconv/registry/attributes/process/), 2026-12-04 | 09 | each semconv minor |
+| Unsalted hashes of small domains "are reversible in practice" | [OTel handling sensitive data](https://opentelemetry.io/docs/security/handling-sensitive-data/), 2026-12-04 | 06 | 12 months |
+| Python's process resource detector adds `process.owner` and `process.executable.path` | opentelemetry-sdk Python process resource detector output, read 2026-12 | 10 | each SDK minor |
+| Measured: a blocklist redactor leaked 7 of 7 planted canaries, an allow-list 0 of 5 | measured with `checks/canary_payload.py` fixtures, 2026-12-04 | 07 | when the redactor changes |
+| gh samples on a hash of the invocation id and records the rate | [telemetry.go](https://github.com/cli/cli/blob/trunk/internal/telemetry/telemetry.go) L161-166, 2026-12 | 13 | 12 months |
+| Go answers adoption questions with counters and no id of any kind | [design post](https://research.swtch.com/telemetry-design) | 01 | 12 months |
+
+## Legal Frame
+
+Engineering guidance, not legal advice. As of 2026-12-04.
+
+| Instrument | Text relied on | Consequence | Rows |
+|---|---|---|---|
+| GDPR Recital 30 | "Natural persons may be associated with online identifiers provided by their devices, applications, tools and protocols" | An id seen with a source IP is personal data for whoever runs the collector | 05, 15, 16 |
+| Breyer, C-582/14 (2016-10-19) | a dynamic IP is personal data for a provider with "legal means which enable it to identify the data subject" | The collector operator holds id plus IP | 15, 16 |
+| EDPS v SRB, C-413/23 P (2025-09-04) | UNVERIFIED (2026-12-04): the judgment text returned an empty body twice, so paragraph numbers are not confirmed. Commentary reads it as holding that pseudonymised data is not automatically personal data for every recipient | At most it says an id held by a recipient with no IP or other linkable data may not be personal data for that recipient. It is never cited as support for a MUST | 16 |
+| GDPR Art. 17(1)(b) | erasure on withdrawal of consent | Opt-out deletes the id (TEL-PRIV-05) | 05 |
+
+## Source Lists
+
+Run the canary first: a pathspec that lists nothing prints nothing. A telemetry path is one containing `telemetry`, `otel` (left-bounded, never `hotel`) or `otlp`; the set pins that layout so these blocks find the code.
+
+```sh
+# canary: the telemetry code list must not be empty
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*telemetry*' ':(glob)**/*telemetry*/**' ':(glob)**/otel*' ':(glob)**/otel*/**' ':(glob)**/*otlp*' ':(glob)**/*otlp*/**' ':(exclude,glob)**/*.md' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' \
+  | tr '\0' '\n' | awk 'END { if (NR == 0) print "canary: nothing listed" }'
+```
+
+## Identity Rows
+
+```sh
+# TEL-PRIV-02: prints nothing
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*telemetry*' ':(glob)**/*telemetry*/**' ':(glob)**/otel*' ':(glob)**/otel*/**' ':(glob)**/*otlp*' ':(glob)**/*otlp*/**' ':(exclude,glob)**/*.md' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' \
+  | xargs -0 -r grep -H -n -s -E -e 'machine[-_]?id' -e 'MachineId' -e 'getmac' -e 'GetMACAddress' -e 'uuid[.]getnode' -e 'ProtectedID' -e 'node-machine-id' --
+# TEL-PRIV-02 control: prints the id module
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*telemetry*' ':(glob)**/*telemetry*/**' ':(glob)**/otel*' ':(glob)**/otel*/**' ':(glob)**/*otlp*' ':(glob)**/*otlp*/**' ':(exclude,glob)**/*.md' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' \
+  | xargs -0 -r grep -l -i -s -e uuid --
+# TEL-PRIV-03 anchor: must print the no-clobber creation call
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*telemetry*' ':(glob)**/*telemetry*/**' ':(glob)**/otel*' ':(glob)**/otel*/**' ':(glob)**/*otlp*' ':(glob)**/*otlp*/**' ':(exclude,glob)**/*.md' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' \
+  | xargs -0 -r grep -H -n -s -E -e 'create_new' -e 'O_EXCL' -e 'noclobber' -e 'RENAME_NOREPLACE' -e 'os[.]Link' --
+# TEL-PRIV-04: prints nothing ([|][|] is a literal "||")
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*telemetry*' ':(glob)**/*telemetry*/**' ':(glob)**/otel*' ':(glob)**/otel*/**' ':(glob)**/*otlp*' ':(glob)**/*otlp*/**' ':(exclude,glob)**/*.md' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' \
+  | xargs -0 -r grep -H -n -s -E -e '"<unknown>"' -e 'unwrap_or[(]"unknown' -e '[|][|] *"unknown"' -e 'or "unknown"' --
+# TEL-PRIV-05: PAGE is the telemetry page; its reset or delete lines must name the id path
+grep -n -i -E -e 'reset' -e 'delete' "${PAGE:?set PAGE to the page path}"
+# TEL-PRIV-06: each hash call must take the stored salt; read each hit
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob).claude/**' ':(glob)**/*telemetry*' ':(glob)**/*telemetry*/**' ':(glob)**/otel*' ':(glob)**/otel*/**' ':(glob)**/*otlp*' ':(glob)**/*otlp*/**' ':(exclude,glob)**/*.md' ':(exclude,glob)**/*.yml' ':(exclude,glob)**/*.yaml' ':(exclude,glob).agents/**' \
+  | xargs -0 -r grep -H -n -s -i -E -e 'sha-?(1|256|512)' -e 'md5' -e 'blake' -e 'createHash' -e 'base64' -e 'b64encode' -e 'btoa' --
+```
+
+| ID | Rule | Rationale | Verification | Severity |
+|---|---|---|---|---|
+| TEL-PRIV-01 | Send no identifier unless a written question (installs, retention) needs one. Prefer aggregate counters, which need none. | Go answers adoption questions with counters and no id of any kind. Argued, not measured, for small tools. | Manual: the payload schema has no `*.installation.id`, or the id links to the recorded question. | CONSIDER |
+| TEL-PRIV-02 | Make the only stable id a random 128-bit value from the OS CSPRNG (UUID v4). Never derive it from hardware, machine id, user, repository or path. | Argued from reset and linkability, not from a regulator text: a derived id survives deletion of the id file, so opt-out (TEL-PRIV-05) cannot reset it, and the same source gives the same value in other products. Exemplars differ (Go sends no id, dotnet hashes a MAC address). Kept MUST as a program decision. | See block TEL-PRIV-02: prints nothing; its control prints the id module. | MUST |
+| TEL-PRIV-03 | Create the id file only on an armed run that has a destination. Create it no-clobber (temp file then link or rename-noreplace, or `O_EXCL` or `create_new`). Keep it in the platform state directory or under the tool's own home directory, never a cache directory. | Consent precedes identity (TEL-USE-01). Parallel CI first runs fork the id. A cache wipe re-registers the installation. | Runtime: `checks/optout_matrix.py` rows unarmed and armed-without-endpoint leave the fresh `HOME` with no new file. Static: block TEL-PRIV-03 must print the creation call. | MUST |
+| TEL-PRIV-04 | When reading the id, refuse a symlink, a non-regular file, an oversize file or a malformed value. If the id cannot be read or created, omit the attribute. Never send `""`, `"<unknown>"`, `"unknown"` or `"null"`. | A placeholder pools every failing machine into one fake device. | See block TEL-PRIV-04: prints nothing. Unit tests with a symlink and a 1 MiB file assert no id. | MUST |
+| TEL-PRIV-05 | Opting out deletes the id and the salt. The telemetry page names the file and says that deleting it resets the id. | The id is pseudonymous personal data, and Art. 17(1)(b) gives erasure on withdrawal of consent. | Runtime: run the opt-out command, then check the file is gone. See block TEL-PRIV-05: the page's reset lines name the path. | SHOULD |
+| TEL-PRIV-06 | Hash only as `H(salt, value)` (salt concatenated before the value) with a random per-installation salt that is never serialised. If the salt cannot be loaded, use a fresh salt per call or drop the field. Never hash a low-entropy value unsalted. Never treat base64, hex or URL-encoding as anonymisation. | Unsalted hashes of small domains are reversible in practice. | See block TEL-PRIV-06 (locator): read each hit for the stored salt. A test with an unreadable salt asserts that two hashes of one input differ. | MUST |
+
+## Payload Rows
+
+```sh
+# TEL-PRIV-07: prints nothing
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob).claude/**' ':(glob)**/*telemetry*' ':(glob)**/*telemetry*/**' ':(glob)**/otel*' ':(glob)**/otel*/**' ':(glob)**/*otlp*' ':(glob)**/*otlp*/**' ':(exclude,glob)**/*.md' ':(exclude,glob)**/*.yml' ':(exclude,glob)**/*.yaml' ':(exclude,glob).agents/**' \
+  | xargs -0 -r grep -H -n -s -E -e 'record_exception' -e 'recordException' -e 'AddException' -e 'set_status[(].*format!' --
+# TEL-PRIV-08: prints nothing
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob).claude/**' ':(glob)**/*.yaml' ':(glob)**/*.yml' ':(exclude,glob).agents/**' \
+  | xargs -0 -r grep -H -n -s -E -e 'allow_all_keys: *true' --
+# TEL-PRIV-08 control: the Collector configs that carry a redaction processor (empty: the rule is checked where the Collector config lives)
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob).claude/**' ':(glob)**/*.yaml' ':(glob)**/*.yml' ':(exclude,glob).agents/**' \
+  | xargs -0 -r grep -l -s -F -e redaction --
+# TEL-PRIV-09: prints nothing
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob).claude/**' ':(glob)**/*.rs' ':(glob)**/*.go' ':(glob)**/*.py' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.cs' ':(glob)**/*.json' ':(exclude,glob)**/*test*' ':(exclude,glob)**/tests/**' ':(exclude,glob).agents/**' \
+  | xargs -0 -r grep -H -n -s -E -e 'process[.](command_line|command_args|executable[.]path|working_directory|owner|environment_variable)' -e 'host[.](name|ip|mac|id)([^a-z_.]|$)' -e 'host[.]cpu[.]model' -e 'cpuModel' -e 'memoryInMb' --
+# TEL-PRIV-10: prints nothing, then the detector setup sites to read
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob).claude/**' ':(glob)**/*.rs' ':(glob)**/*.go' ':(glob)**/*.py' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.cs' ':(exclude,glob).agents/**' \
+  | xargs -0 -r grep -H -n -s -E -e 'OTEL_EXPERIMENTAL_RESOURCE_DETECTORS.{0,4}(all|[*])' --
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' ':(glob)**/*.rs' ':(glob)**/*.go' ':(glob)**/*.py' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.cs' ':(exclude,glob)**/*test*' ':(exclude,glob)**/tests/**' \
+  | xargs -0 -r grep -H -n -s -E -e 'OTEL_EXPERIMENTAL_RESOURCE_DETECTORS' -e 'Resource::default[(]' -e 'Resource[.]detect' -e 'detectResources' --
+# TEL-PRIV-11: workflows that name both telemetry and a canary; must print the harness job
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' ':(glob).github/workflows/*' \
+  | xargs -0 -r grep -l -i -s -e telemetry -- | xargs -r grep -l -i -s -e canary --
+# TEL-PRIV-11 runtime: plant canaries in argv, env, proxy, cwd name and URL, run the tool armed at the sink; fails on any canary byte or an empty capture
+CHECKS=.claude/skills/telemetry-quality-reference/checks
+python3 -I "$CHECKS"/canary_payload.py --arm TOOL_TELEMETRY=1 --git-remote -- ./tool fetch CANARY_ARGV
+```
+
+| ID | Rule | Rationale | Verification | Severity |
+|---|---|---|---|---|
+| TEL-PRIV-07 | Define exported attribute keys as an allow-list in one checked-in constants module, with literal keys and closed-set or bounded values. Never export free text in usage telemetry. Use a redactor only for text that stays local and for URL values an operator's own traces must carry. | Measured: a blocklist config leaked 7 of 7 canaries and an allow-list 0 of 5. Free text and redactors apply per channel: usage records get the allow-list, operator traces may carry a redacted URL. | A unit test enumerates payload keys against the documented table. See block TEL-PRIV-07: prints nothing. Runtime: `checks/canary_payload.py` finds no canary. | MUST |
+| TEL-PRIV-08 | Where usage data passes a shared Collector or vendor gateway, enforce the allow-list again at the first hop (`redaction` processor, `allow_all_keys: false`, explicit `allowed_keys`). | Defence in depth. The processor fails closed for attributes; it is alpha for logs and metrics and beta for traces, as of 2026-12. | See block TEL-PRIV-08: prints nothing; its control lists the Collector configs with a `redaction` processor. An empty control means the repository holds no such config. | SHOULD |
+| TEL-PRIV-09 | Never collect, and publish as a "never collected" list that matches the schema: argv and flag values; environment-variable values; cwd, paths, home, user name or uid; `host.name`, `host.ip`, `host.mac`, `host.id`, CPU model or speed, exact memory, kernel or libc strings; git remote, branch, author or commit; credentials, headers, URL userinfo or query; private registry, repository or package names; error and panic text. A listed field ships only behind its own documented switch, and then salted when private. | These fields identify a person or customer, or fingerprint a device. Semantic conventions say `command_args` SHOULD NOT be collected by default, and `host.name` may be the FQDN (as of 2026-12). | See block TEL-PRIV-09: prints nothing (code and JSON; docs and tests excluded). A hit in an execution-record module that never reaches a usage payload is reviewed, not deleted. | MUST |
+| TEL-PRIV-10 | List SDK resource detectors explicitly. Never enable all detectors or merge an unfiltered `Resource.detect()` or `Resource::default()` into a usage payload. | Python's process detector adds `process.owner` and `process.executable.path`. | See block TEL-PRIV-10: the first command prints nothing; the second lists the detector setup sites to read. | SHOULD |
+| TEL-PRIV-11 | Run a canary harness in CI for every CLI that carries telemetry. Plant unique canaries in argv, env, the cwd name, URL userinfo and query, `*_PROXY`, the git remote and the crash path. Export to a Collector `debug` plus `file` exporter, or to the local sink. Fail on any canary byte or an empty capture. Keep a leaky positive control. | Reading code cannot prove a leak is absent. The harness design is this program's own and no external source requires it, hence SHOULD. TEL-PRIV-07 and TEL-PRIV-09 (MUST) carry the requirement it tests. | See block TEL-PRIV-11: a workflow names both telemetry and a canary, and `checks/canary_payload.py` exits 0 on the tool and 1 on its leaky fixture. Removing one field filter turns the job red. | SHOULD |
+
+## Crash Consent, Sampling, CI and IP Rows
+
+```sh
+# TEL-PRIV-12: SDK init sites; read each for the crash-consent guard
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob).claude/**' ':(glob)**/*.rs' ':(glob)**/*.go' ':(glob)**/*.py' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.cs' ':(exclude,glob).agents/**' \
+  | xargs -0 -r grep -H -n -s -E -e 'sentry::init' -e 'sentry_sdk[.]init' -e 'Sentry[.]init' -e 'SentrySdk[.]Init' --
+# TEL-PRIV-13: where each id is minted; read each hit
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob).claude/**' ':(glob)**/*telemetry*' ':(glob)**/*telemetry*/**' ':(glob)**/otel*' ':(glob)**/otel*/**' ':(glob)**/*otlp*' ':(glob)**/*otlp*/**' ':(exclude,glob)**/*test*' ':(exclude,glob)**/*.md' ':(exclude,glob).agents/**' \
+  | xargs -0 -r grep -H -n -s -E -e 'instance[._]id' -e 'installation[._]id' --
+# TEL-PRIV-15: in the repository that holds the Collector config, then the page
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob).claude/**' ':(glob)**/*.yaml' ':(glob)**/*.yml' ':(exclude,glob).agents/**' \
+  | xargs -0 -r grep -H -n -s -F -e client.address --
+grep -n -i -e 'IP address' "${PAGE:?set PAGE to the page path}"
+# TEL-PRIV-16: prints nothing when the schema carries an id
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.md' ':(glob)**/*.mdx' ':(glob)**/*.rs' ':(glob)**/*.py' ':(glob)**/*.ts' ':(exclude,glob).agents/**' ':(exclude,glob).claude/**' \
+  | xargs -0 -r grep -H -n -s -i -E -e 'anonym(ous|i[sz]ed?) +(usage|telemetry|analytics|data|statistics)' --
+```
+
+| ID | Rule | Rationale | Verification | Severity |
+|---|---|---|---|---|
+| TEL-PRIV-12 | Keep remote crash reporting off with zero network calls unless its own consent switch is on. Usage consent never implies it, and every TEL-USE-03 off source and the usage opt-out override it. Send a fixed schema only: error type, own-code frames with remapped paths, version, os, arch, invocation id (`service.instance.id`, TEL-ATTR-03). Never send the message, arguments, environment, breadcrumbs, locals or log tail. Build per TEL-CRASH-01. | Crash text is the highest-risk payload. VS Code ships a separate `crash` level, and EDPB para. 33 covers any proactive upload. | See block TEL-PRIV-12 (locator): read that each init site is guarded by the crash-consent read. Runtime: usage on, crash off, fresh `HOME`, forced panic: 0 connections. A crash canary test with canaries in argv, env and the panic message finds none in the payload. | MUST |
+| TEL-PRIV-13 | Sample on a hash of the invocation id (`service.instance.id`, TEL-ATTR-03), record `sample_rate` in the payload, and never sample crash reports or sample by installation id. | Sampling by invocation id keeps whole invocations in or out. Sampling by installation id drops entire users, and crash reports are rare events. | See block TEL-PRIV-13 (locator): the sampling function's input is the invocation id, and the schema has `sample_rate`. | SHOULD |
+| TEL-PRIV-14 | In CI, send no installation id and create no id file. Tag `ci`, and count CI usage by pipeline run id. Where the record carries `cicd.pipeline.run.id`, TEL-CORR-11 (MUST) makes dropping the id mandatory; this row covers the remaining CI records. | Ephemeral runners make installs equal runs. A persistent id next to a public CI run id links the installation to a GitHub actor. | Runtime: `checks/optout_matrix.py` row `CI=true` armed leaves no new file, and the `log` payload carries no id attribute. | SHOULD |
+| TEL-PRIV-15 | Make the receiving collector drop the client address (`client.address`, `net.peer.*`, source IP in access logs) before storage. State IP handling on the telemetry page, and say so when geography is derived from the IP before it is dropped. | An IP is personal data (Breyer, "legal means"; EDPB para. 55). Go does not record it with the report, and Sentry still derives geography with IP storage off. | See block TEL-PRIV-15: the Collector config deletes `client.address` (run where that config lives), and the page has an "IP address" line, with geography if derived. | SHOULD |
+| TEL-PRIV-16 | Never describe a payload that carries an installation id, an invocation id or any per-device value as "anonymous" or "anonymised": in docs, help text, changelogs, prompts and config descriptions. Say "pseudonymous" or describe the fields. | Recital 30 says persons "may be associated with online identifiers provided by their devices, applications, tools and protocols". Whoever runs the collector holds the id with the source IP, so for them the id is personal data (Breyer). The MUST rests on that pairing. UNVERIFIED (2026-12-04): EDPS v SRB may let a recipient with no IP or other linkable data treat the id as non-personal. This is read through commentary only and is not support for the rule. A tool cannot know who receives its records, so its docs never say "anonymous". | See block TEL-PRIV-16: with an id in the schema it prints nothing. | MUST |
+
+## Calibration Instances
+
+Known answers to check a procedure against.
+
+- TEL-PRIV-07: a blocklist redactor leaked 7 of 7 planted canaries and an allow-list 0 of 5 (measured with `checks/canary_payload.py` fixtures, 2026-12-04), so a regex redactor is never the pass.
+- TEL-PRIV-03 no-clobber creation: look for `create_new` in a Rust id module and `O_EXCL` in a C one.
+- A leaky tool that posts `process.command_line`, the working directory and a body built from an env secret is the positive control for TEL-PRIV-11 (`checks/fixtures/canary_payload/leaky_tool.py`).
+
+## Ask the Owner
+
+- Which written question needs an installation id (TEL-PRIV-01). Until one is written down, send no id.
+- Whether a `host.*` or path field is needed behind its own switch (TEL-PRIV-09). Until answered, the field stays out.
+- Who runs the collector. TEL-PRIV-15 binds that operator; with no default endpoint it is the adopter's.
+
+## What Agents Get Wrong Here
+
+1. **"Hashing anonymises" and derived ids.** `sha256(email)`, `uuid.getnode()`, base64 as obfuscation, a salt sent in the payload (TEL-PRIV-02, 06).
+2. **Free text into exported telemetry.** `record_exception(err)`, raw `url.full`, `sys.argv`, all detectors enabled, a regex redactor in place of an allow-list (TEL-PRIV-07, 09, 10, 11).
+3. **Eager or placeholder state.** The id file at first run or at arming before a destination exists, a racy write, `unwrap_or("unknown")`, a cache directory (TEL-PRIV-03, 04).
+4. **Population pollution.** CI counted as installations, a CI run id next to an installation id, the invocation id derived from the installation id (TEL-PRIV-13, 14).
+5. **Legal overconfidence on the word "anonymous"** (TEL-PRIV-16).
+6. **Crash text.** `str(exception)` or a panic message as the crash reason (TEL-PRIV-12).

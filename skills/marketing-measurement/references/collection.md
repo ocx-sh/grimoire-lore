@@ -121,6 +121,6 @@ Test a tool with its production host or its documented local-script variant. A t
 
 - `marketing-quality` rule: head tags, robots, the `positioning.toml` record and claims on copy surfaces.
 - `docs-instrument` and DOC-OBS-16 in `docs-quality`: a page-analytics script or the zero-result search beacon (DOC-NAV-10) satisfies MKT-MEAS-01 to 04 first.
-- `ux-cli`: CLI telemetry consent flows.
+- `telemetry-quality` (TEL-USE rows) and the `telemetry-instrument` skill: consent and opt-out for CLI and tool telemetry.
 - `github-presence`: GitHub traffic, stars and registry download reporting (CH-GH-23, CH-GH-25, CH-GH-26).
 - `release-notes`: tracking pixels in lifecycle email are owned-audience work, not this file.

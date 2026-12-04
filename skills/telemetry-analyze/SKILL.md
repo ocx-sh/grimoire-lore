@@ -1,0 +1,179 @@
+---
+name: telemetry-analyze
+description: Procedure for turning exported telemetry into answers, covering the metric set per use case (CLI, CI pipeline, build, batch job, service, library, desktop app, AI agent, test run), queries over Collector JSON files with DuckDB or over Prometheus, Loki and Tempo, CI queue time, rerun and flake rates from the provider's jobs API, and Grafana dashboards, Prometheus alerts and Sloth SLOs as code with their lints and tests. Use when someone asks which telemetry metrics to track, for a dashboard or alert on CLI usage, CI health, build cache hit rate, batch job freshness or agent token spend, to query OTLP or JSONL telemetry files, to compute a p95, flake rate or rerun rate, or to set up burn-rate alerts or an SLO. Not for emitting telemetry (telemetry-instrument), reviewing existing dashboards (telemetry-review), or web, docs-site or campaign analytics (marketing-measurement, docs-instrument).
+license: Apache-2.0
+metadata:
+  summary: Seven steps from the written question to a lint-clean dashboard, alert or recipe with golden output, and every number reported with its provenance
+  keywords: telemetry,metrics,dashboards,grafana,prometheus,alerting,burn-rate,slo,sloth,duckdb,promql,logql,traceql,otlp-json,flake-rate,cache-hit,telemetry-analyze
+  grim.requires.skills.telemetry-quality-reference: "./telemetry-quality-reference:0"
+  grim.requires.skills.telemetry-dashboards-reference: "./telemetry-dashboards-reference:0"
+---
+
+# telemetry-analyze
+
+Contents: [Stop condition](#stop-condition) · [Before you start](#before-you-start) ·
+[1 Questions](#1-write-the-questions) · [2 Metric set](#2-pick-the-metric-set) ·
+[3 Storage](#3-choose-the-storage-rung) · [4 Queries](#4-queries) ·
+[5 Dashboards](#5-dashboards) · [6 Alerts](#6-alerts-and-slos) · [7 Report](#7-report) ·
+[Ask the owner](#ask-the-owner) · [What agents get wrong](#what-agents-get-wrong-here) ·
+[Dates and versions](#dates-and-versions) · [Siblings](#siblings)
+
+The `telemetry-dashboards` rule loads when an agent edits a dashboard, an alert rule or a
+telemetry query. This skill is the explicit trigger: decide what to measure, query exported
+files, build a dashboard or an alert from nothing. It cites rule IDs and never restates a row.
+It ships nothing: the generator, recipes, lints and templates are in the two reference skills.
+
+## Stop condition
+
+Stop when the recipes, lints and tests pass, or each one that did not run is listed under
+`did not run:` with its reason. Stop and ask before any production alert threshold or SLO target:
+never invent one.
+
+## Before you start
+
+- `QREF` is `.claude/skills/telemetry-quality-reference`, `DREF` is
+  `.claude/skills/telemetry-dashboards-reference` (`~/.claude/skills/` when installed globally).
+  A missing skill means the set is not installed: say
+  `grim add ghcr.io/ocx-sh/lore/telemetry-quality` and
+  `grim add ghcr.io/ocx-sh/lore/telemetry-dashboards`, and stop.
+- Set the adopter's paths: `NS` (the project's Prometheus-form prefix), `DASH_DIR` (rendered
+  dashboards), `RULES_DIR` and `RULES_FILE` (alert rules), `DUCKDB` (the binary), `GRAFANA_URL`
+  (a throwaway Grafana, when one exists).
+- Tools: `python3` 3.11 or newer (standard library only). `duckdb`, `promtool`, `pint` and
+  `sloth` are external binaries at the versions `DREF/SKILL.md` pins. A missing binary goes
+  under `did not run:`. Never install one from the network during the run.
+- Put a recipe, a dashboard spec and its rules under the directory layout the
+  `telemetry-dashboards` rule loads by, or the rule will not load on your edit.
+
+## 1. Write the questions
+
+One line per question: what is asked, who acts on the answer, and what they do differently.
+A question nobody acts on is not measured (TEL-MET-01). Done: each question has an owner and
+an action.
+
+## 2. Pick the metric set
+
+Take the rows from `QREF/metric-sets.md` for the use case: CLI, CI pipeline, build, batch job,
+service, library, desktop app, AI agent or test run. Write a new row first when none fits, with
+its source, dimensions and the question it answers (TEL-MET-01). Rules for the instrument itself:
+one histogram per family, temporality, bucket sets, thresholds on boundaries (`QREF/metrics.md`,
+TEL-MET). Never put an identifier or a free value on a dimension (TEL-SIG-03). The owner signs
+off every threshold and SLO target. Done: every metric traces to a question from step 1.
+
+## 3. Choose the storage rung
+
+Use the ladder in `DREF/queries.md` (TEL-QRY-01). Default rung 1: the Collector file exporter
+(`QREF/templates/collector/file-handoff.yaml`) plus DuckDB, which needs no backend. Move up a
+rung only when a question needs live data, long retention or alerting. Done: the rung is named
+with the reason, and the reason is not "Grafana is nicer".
+
+## 4. Queries
+
+1. Copy the nearest recipe from `DREF/queries/` and adapt it. Read Collector JSON with an
+   explicit schema and `$.` paths, never auto-detect (TEL-QRY-02, TEL-QRY-03).
+2. Deduplicate on `(trace_id, span_id)` before counting. Group reruns by the run id and the
+   attempt of the CI run (TEL-QRY-05, TEL-QRY-06).
+3. Regenerate the fixture with seed 42, run the recipes, keep the golden diff clean
+   (TEL-QRY-11):
+
+   ```sh
+   python3 -I "$DREF"/checks/run_recipes.py --duckdb "$DUCKDB" "$DREF"/queries
+   ```
+
+   `DUCKDB` is the binary at the pinned version. Absent, the script prints
+   `did not run: duckdb absent`; copy that line into the report.
+4. Report every percentile with its provenance, exact or interpolated (TEL-QRY-07).
+5. Short-lived producers: no bare instant selector, and promote resource attributes instead of
+   joining `target_info` (TEL-QRY-08, TEL-QRY-09). The `otlp` DuckDB extension only under
+   100 MB (TEL-QRY-04).
+6. CI queue time, rerun and flake rates come from the provider's jobs API
+   (`DREF/queries/ci-github-api.sql`, TEL-MET-07, TEL-MET-08), never from spans alone.
+
+Done: each recipe has a fixture, a command, an engine version and a golden output.
+
+## 5. Dashboards
+
+1. Edit the data spec `DREF/generator/dashboard_specs.py` (set `--namespace` to the project's
+   prefix). Never hand-edit a rendered JSON file (TEL-DASH-01).
+2. Render and check the committed output:
+
+   ```sh
+   python3 -I "$DREF"/generator/dashboard_emit.py --namespace "$NS" --out "$DASH_DIR"
+   python3 -I "$DREF"/generator/dashboard_emit.py --namespace "$NS" --out "$DASH_DIR" --check
+   python3 -I "$DREF"/checks/dashboard_lint.py "$DASH_DIR"
+   ```
+
+3. When a throwaway Grafana is available, run
+   `python3 -I "$DREF"/checks/verify_dashboards.py --url "$GRAFANA_URL" "$DASH_DIR"` (TEL-DASH-06).
+   A dashboard never run against a live Grafana is unverified: say so.
+4. Route per `DREF/dashboards.md`. A use case with no shipped dashboard has its reason in
+   `QREF/metric-sets.md`; do not invent a panel set for it.
+
+Done: the lint is clean, the render matches the spec, and the live check ran or is named under
+`did not run:`.
+
+## 6. Alerts and SLOs
+
+1. Recording rules, then alert rules with a volume guard and a staleness alert for batch jobs
+   (`DREF/alerts.md`, TEL-DASH-08 to 13). Burn-rate alerts join two windows with `and` and carry
+   no `for:`.
+2. Every alert carries a `summary` and a `runbook_question`, and a severity.
+3. Write the cases in `tests.yml`, including a low-traffic case and an early-ending series.
+4. Sloth only for service SLOs (TEL-DASH-14): generate the rules in CI, never commit them.
+5. Run, each against the files you changed:
+
+   ```sh
+   python3 -I "$DREF"/checks/burn_lint.py "$RULES_DIR"
+   promtool check rules --lint=all --lint-fatal "$RULES_FILE"
+   pint --offline --config "$DREF"/checks/pint.hcl lint "$RULES_DIR"
+   promtool test rules "$RULES_DIR"/tests.yml
+   ```
+
+   pint also runs once on the seeded negative fixture, which must fail (TEL-DASH-12). A pint that
+   passes the negative is not checking.
+
+Done: every rule file has a pass or a named `did not run:`.
+
+## 7. Report
+
+Every number carries its provenance: the query, the window, the engine and its version, exact or
+interpolated. Every usage figure is labelled "opted-in cohort", never "users" (TEL-MET-10).
+List `ran:` and `did not run:` with reasons. End with the owner decisions still open.
+
+## Ask the owner
+
+- Alert thresholds, burn-rate windows and SLO targets for production.
+- Retention and who may query the data (TEL-GOV-02 for usage telemetry).
+- Which questions get a dashboard and which stay an ad-hoc recipe.
+
+## What agents get wrong here
+
+Cite the row; the fix is in the depth file.
+
+- Invent an SLO target or a threshold and present it as a recommendation (TEL-DASH-08).
+- Alert on a rate with no volume guard, or on a burn rate with `for:` stacked on two windows
+  (TEL-DASH-08, TEL-DASH-09).
+- Use a bare instant selector on a short-lived producer, or `target_info` joins (TEL-QRY-08,
+  TEL-QRY-09).
+- Count spans without deduplicating, or count a rerun as a new run (TEL-QRY-05, TEL-QRY-06).
+- Hand-edit a rendered dashboard, or hard-code a datasource uid (TEL-DASH-01, TEL-DASH-02).
+- A `histogram_quantile` over a sum that dropped `le` (TEL-DASH-04).
+- Put the run id, the attempt or a trace id on a metric dimension to make a panel (TEL-CI-09,
+  TEL-SIG-03).
+- Report a usage average as "what users do" (TEL-MET-10).
+- Ship a recipe with no golden output, or regenerate the golden with a different engine version
+  (TEL-QRY-11).
+
+## Dates and versions
+
+Read 2026-12-04. Tool pins (Grafana, Prometheus and promtool, pint, Sloth, DuckDB) are in
+`DREF/SKILL.md` with their read dates. This set installs none of promtool, pint or Sloth, and
+their rows are verified separately; if you have none, say so.
+Not studied: real backend pricing beyond the facts rows, profiles.
+
+## Siblings
+
+- `telemetry-instrument`: emit the signals this skill reads.
+- `telemetry-review`: grade an existing dashboard or alert change.
+- `telemetry-quality` rule: names, cardinality and units of what is measured.
+- `marketing-measurement` and `docs-instrument`: web, docs-site and campaign analytics.

@@ -5,6 +5,8 @@ answer, what a failure looks like from outside the process, and what must never
 appear in either. Read this before adding a logger, a `print()`, a `--json`
 mode, or any output path that carries a value the process did not produce.
 
+Exporting telemetry, reading `OTEL_*` or `TRACEPARENT`, or adding a telemetry opt-out? The `telemetry-quality` set governs it; install it beside this one.
+
 Contents: [The Library Logger](#the-library-logger) · [Handler Streams](#handler-streams) ·
 [Log Calls, Where They Exist](#log-calls-where-they-exist) ·
 [Failure Reporting](#failure-reporting) ·

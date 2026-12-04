@@ -1,0 +1,41 @@
+summary = "The telemetry set: a rule for instrumentation, usage telemetry, trace context and Collector configs, a rule for dashboards, alerts and queries, and skills to instrument, correlate, analyze and review"
+keywords = "telemetry,opentelemetry,otel,otlp,tracing,metrics,traceparent,ci,opt-out,do-not-track,privacy,collector,semantic-conventions,dashboards,grafana,prometheus,alerting,slo,duckdb,review"
+description = "Everything a repository that emits or reads telemetry needs to write, gate and review it: the telemetry-quality rule (a gate, twenty-one non-negotiables and twenty-six depth files on consent, privacy, exit behaviour, OTEL_* configuration, trace context across processes and CI runs, attribute and metric naming, Collector configs, build tools and eleven languages), the telemetry-dashboards rule for dashboards, alert rules, SLOs and queries, the telemetry-instrument skill that adds telemetry to a tool step by step, the telemetry-correlate skill that carries run identity across processes, jobs and reruns, the telemetry-analyze skill that turns exported telemetry into metrics, queries, dashboards and alerts, and the telemetry-review skill that grades a diff or a payload and reports what no tool decides."
+license = "Apache-2.0"
+repository = "https://github.com/ocx-sh/grimoire-lore"
+
+# Members are same-directory relative: this catalog publishes flat under
+# ghcr.io/ocx-sh/lore/<name>, so `./telemetry-quality` resolves against wherever
+# the bundle itself was pulled from. A mirror keeps working.
+#
+# MEMBERS CARRY NO TAG. Not a digest, not an exact version, not a floating
+# major, not `latest`. `latest` is a tag like any other, and naming it is still
+# a pin. A bundle is a *set*, not a snapshot: its job is to say "these belong
+# together", and the consumer's own `grimoire.lock` is what freezes them.
+#
+# Do not pass --pin when releasing this bundle.
+#
+# Two rules and four skills, split by what triggers them. `telemetry-quality`
+# loads when an agent edits a file under a telemetry path, a CI file or a
+# build-tool file; `telemetry-dashboards` loads on dashboard JSON, alert rules,
+# SLO specs and telemetry queries. Most instrumentation code has no name a glob
+# can rely on, so `telemetry-instrument` and `telemetry-correlate` are skills
+# that load on the task, `telemetry-analyze` does the same for analysis, and
+# `telemetry-review` is the on-demand trigger, because a rule only loads on an
+# edit. `telemetry-quality-reference` and `telemetry-dashboards-reference` carry
+# the depth files, checks scripts and templates. The rules and the skills
+# require them, so they are not members.
+#
+# This is a separate bundle from `ux-essentials` and `product-essentials`, and
+# there is no umbrella bundle over the sets. Nested bundles are invalid, and a
+# union bundle would be a second name for several sets.
+
+[rules]
+telemetry-quality = "./telemetry-quality"
+telemetry-dashboards = "./telemetry-dashboards"
+
+[skills]
+telemetry-instrument = "./telemetry-instrument"
+telemetry-correlate = "./telemetry-correlate"
+telemetry-analyze = "./telemetry-analyze"
+telemetry-review = "./telemetry-review"

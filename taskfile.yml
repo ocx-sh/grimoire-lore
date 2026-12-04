@@ -293,6 +293,43 @@ tasks:
           {{.PY}} "$s" --self-test || exit 1
         done
       #
+      # The telemetry set is checked WITHOUT a root, for the CSS and UX reason:
+      # telemetry-quality globs telemetry paths, CI files and two build-tool
+      # files, and no single tree carries Jenkins, Buildkite, Azure, CircleCI,
+      # Maven and Bazel at once. Glob liveness was measured in the held-out
+      # round instead (see docs/telemetry-quality.md). --forbid keeps workstation
+      # paths, the research corpus and the adopting tools' names out.
+      - "{{.PY}} .claude/skills/research-lang/scripts/check-artifacts.py --forbid '/home/mherwig' --forbid '.agents/research' --forbid 'research-lang/exemplars' --forbid 'ocx.sh' --forbid 'grimoire.rs' --forbid 'grimoire-rs/' --forbid 'ocx-sh/ocx' --forbid 'ocx-sh/website' --forbid '@ocx-sh/' --forbid 'grim-gui' --forbid 'sh.ocx' --forbid 'OCX_' --forbid 'GRIM_' --forbid 'ocx_' --forbid 'grim_' --forbid 'bep_to_otlp' --forbid 'ocx-mirror' --forbid 'indexbot' rules/telemetry-quality.md rules/telemetry-dashboards.md skills/telemetry-instrument skills/telemetry-correlate skills/telemetry-analyze skills/telemetry-review"
+      - |
+        for s in skills/telemetry-quality-reference/checks/*.py skills/telemetry-dashboards-reference/checks/*.py skills/telemetry-correlate/checks/*.py; do
+          {{.PY}} -I "$s" --self-test || exit 1
+        done
+      - "sh skills/telemetry-quality-reference/checks/telemetry-lint.sh --self-test"
+      - "bash skills/telemetry-quality-reference/checks/use-cases-lint.sh v_selftest"
+      - "{{.PY}} -I skills/telemetry-dashboards-reference/generator/dashboard_emit.py --check"
+      - "ocx exec duckdb -- {{.PY}} -I skills/telemetry-dashboards-reference/checks/run_recipes.py skills/telemetry-dashboards-reference/queries"
+      # Leak scan over EVERY shipped telemetry file: check-artifacts --forbid
+      # reads only .md, and the lifted scripts, SQL, YAML and fixtures carried
+      # fleet names in research (including regex-escaped forms no literal
+      # catches). Each scan captures the hits and fails when there are any: a
+      # leading "!" does not work here, because the task shell stops on the
+      # 123 that xargs returns when grep finds nothing before it negates.
+      - |
+        hits=$(git ls-files -z --cached --others --exclude-standard -- 'rules/telemetry-*' 'skills/telemetry-*' 'bundles/telemetry-*' 'docs/telemetry-*' \
+          | xargs -0 -r grep -n -H -F -e ocx.sh -e grimoire.rs -e grimoire-rs -e ocx-sh/ocx -e sh.ocx -e OCX_ -e GRIM_ -e ocx_ -e grim_ -e grim.command -e .agents/research -e /home/ -e mherwig -e bep_to_otlp -e ocx-mirror -e indexbot --) || true
+        [ -z "$hits" ] || { echo "$hits"; echo "fleet name in a shipped telemetry file"; exit 1; }
+      - |
+        hits=$(git ls-files -z --cached --others --exclude-standard -- 'rules/telemetry-*' 'skills/telemetry-*' 'bundles/telemetry-*' 'docs/telemetry-*' \
+          | xargs -0 -r grep -n -H -E -e 'sh\\+\.ocx' -e '(ocx|grim)\\?\|' -e '(^|[^-/a-z])ocx([^-a-z]|$)' --) || true
+        [ -z "$hits" ] || { echo "$hits"; echo "escaped or bare fleet name in a shipped telemetry file"; exit 1; }
+      # "run id" is the CI run (cicd.pipeline.run.id); the per-process id is
+      # the invocation id. A hit on a line with no CI word is the old sense.
+      - |
+        hits=$(git ls-files -z --cached --others --exclude-standard -- 'rules/telemetry-*' 'skills/telemetry-*' 'docs/telemetry-*' \
+          | xargs -0 -r grep -n -H -i -F -e 'run id' -e 'run_id' -- \
+          | grep -v -i -E 'CI|cicd|pipeline|workflow|attempt|rerun|GitHub|GitLab|Buildkite|CircleCI|Azure|Jenkins|bug-report field') || true
+        [ -z "$hits" ] || { echo "$hits"; echo "run id used for the per-process id"; exit 1; }
+      #
       # The structural half of the platform-facts check (row grammar, https
       # URLs, date forms, intervals, compiling expect patterns). `--today` is
       # pinned to a date before any row was written, so no row is ever overdue
@@ -324,6 +361,24 @@ tasks:
     desc: Fail when a platform-facts row is past its refresh date (not part of ci)
     cmds:
       - "{{.PY}} skills/channel-publishing/checks/facts_check.py skills/*/references/facts.md"
+
+  # The telemetry rows that need a tool the ocx index does not carry (as of
+  # 2026-12-04: promtool, pint, Sloth). Not part of `ci` or `verify`: a runner
+  # without the tools must not go red, and a missing tool is reported as
+  # `did not run:` in the report, never as a pass.
+  telemetry:tools:
+    desc: Run the telemetry rows that need promtool, pint or sloth (not part of ci; none is in the ocx index as of 2026-12-04)
+    cmds:
+      - |
+        for t in promtool pint sloth; do
+          command -v "$t" >/dev/null || { echo "did not run: $t absent"; exit 1; }
+        done
+      - promtool check rules --lint=all --lint-fatal skills/telemetry-dashboards-reference/alerting/recording.rules.yml skills/telemetry-dashboards-reference/alerting/alerts.rules.yml
+      - promtool test rules skills/telemetry-dashboards-reference/alerting/tests.yml
+      - pint --offline --config skills/telemetry-dashboards-reference/checks/pint.hcl lint skills/telemetry-dashboards-reference/alerting
+      # The seeded negative must fail: a policy that passes it checks nothing.
+      - "! pint --offline --config skills/telemetry-dashboards-reference/checks/pint.hcl lint skills/telemetry-dashboards-reference/checks/fixtures/alerts/neg2.rules.yml"
+      - sloth validate -i skills/telemetry-dashboards-reference/slo/
 
   build:
     desc: Build every publishable artifact without pushing anything

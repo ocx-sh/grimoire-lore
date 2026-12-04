@@ -15,6 +15,8 @@ It does not own the exit code or the stdout-versus-stderr payload contract
 secret masking (`TS-SEC`), or the lint wiring that runs any of these
 commands in CI (`TS-GATE`).
 
+Exporting telemetry, reading `OTEL_*` or `TRACEPARENT`, or adding a telemetry opt-out? The `telemetry-quality` set governs it; install it beside this one.
+
 Contents: [The Channel Per Runtime](#the-channel-per-runtime) ·
 [What a Catch Logs](#what-a-catch-logs) ·
 [Locale, Collation, Ordering](#locale-collation-ordering) ·

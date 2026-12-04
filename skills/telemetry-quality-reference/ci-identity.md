@@ -1,0 +1,151 @@
+---
+title: CI Run, Attempt and Job Identity
+summary: The TEL-CI rows owning one trace per CI run attempt, the provider table for GitHub, GitLab, Buildkite, CircleCI, Azure and Jenkins, derivation formulas, adoption of CI-injected context, cicd attributes, dispatch links, sampling across processes and the single root source
+---
+
+# CI Run, Attempt and Job Identity
+
+Owns how a trace and its identity attributes survive a CI run: which trace id a step uses, how reruns and dispatch hops link, which attributes every CI process carries, how sampling stays consistent across the processes of one run, and who emits the spans that carry derived ids. The env carrier, the parent ladder, per-child environment copies, wrappers and header leaks are TEL-CORR (`correlation.md`). Metric dimensions in general are TEL-SIG; the gateway's run-id string transform and the closing job's wiring are `pipeline.md`. Terms: the run id is the CI run (`cicd.pipeline.run.id`), the attempt is the CI run attempt, and the per-process id is the invocation id (`service.instance.id`).
+
+Contents: [Dates and Versions](#dates-and-versions) · [Provider Table](#provider-table) ·
+[Run Identity Rows](#run-identity-rows-tel-ci) · [What Agents Get Wrong Here](#what-agents-get-wrong-here)
+
+## Dates and Versions
+
+Read 2026-12-04. "Source date" is the date the page states about itself, or the date of its last release. Re-check a row on the event or interval in its last column.
+
+| Fact | Source and source date | Rows | Re-check |
+|---|---|---|---|
+| githubreceiver formula: trace id `sha256("%d%dt")[:32]`, root `"%d%ds"[16:32]`, job `"%d-j"`, queue `"%d-q"`, step `"%d-%s-s"`; the attempt link carries a trace id only; component stability alpha; contrib v0.166.0 | [trace_event_handling.go](https://raw.githubusercontent.com/open-telemetry/opentelemetry-collector-contrib/v0.166.0/receiver/githubreceiver/trace_event_handling.go), release 2026-11-24 | 01, 02, 12 | each contrib release |
+| githubreceiver gate `UseCheckRunID`: `stage: beta`, `from_version: "v0.151.0"`, "default: on" in the README; disable with `--feature-gates=-receiver.githubreceiver.UseCheckRunID` | [metadata.yaml](https://raw.githubusercontent.com/open-telemetry/opentelemetry-collector-contrib/v0.166.0/receiver/githubreceiver/metadata.yaml) and [README](https://raw.githubusercontent.com/open-telemetry/opentelemetry-collector-contrib/v0.166.0/receiver/githubreceiver/README.md), read 2026-12-04 | 02 | each contrib release |
+| githubreceiver writes `cicd.pipeline.run.id` as an INT resource attribute and has no attempt attribute | [model.go](https://raw.githubusercontent.com/open-telemetry/opentelemetry-collector-contrib/v0.166.0/receiver/githubreceiver/model.go), release 2026-11-24 | 06 | each contrib release |
+| gitlabreceiver trace id `sha256("%dt%s", pipelineID, finishedAt)`; no child or multi-project pipelines | [traces_event_handling.go](https://raw.githubusercontent.com/open-telemetry/opentelemetry-collector-contrib/v0.166.0/receiver/gitlabreceiver/traces_event_handling.go), release 2026-11-24 | 05, 08 | each contrib release |
+| GitLab `CI_TRACEPARENT` and `CI_TRACESTATE`: job only; trace id from the root pipeline id, zero-padded; first release UNVERIFIED (2026-12-04) | [predefined variables](https://gitlab.com/gitlab-org/gitlab/-/raw/master/doc/ci/variables/predefined_variables.md), docs commit 2026-06-17 | 05, 08 | 3 months |
+| GitLab span-id export flag `ci_traceparent_export_span_id` fully enabled on gitlab.com; flag removal pending | [work item 631980](https://gitlab.com/gitlab-org/gitlab/-/work_items/631980), 2026-10-19, updated 2026-10-29 | 05 | 3 months |
+| GitLab `CI_JOB_RETRY_COUNT` from 19.3; `CI_UPSTREAM_PIPELINE_ID` from 18.9 | [predefined variables](https://gitlab.com/gitlab-org/gitlab/-/raw/master/doc/ci/variables/predefined_variables.md), read 2026-12-04 | 06 | each GitLab minor |
+| GitLab built-in CI export: Beta, all tiers, GitLab.com and Self-Managed | [docs](https://docs.gitlab.com/operations/observability/ci_cd/), read 2026-12-04 | 05 | 6 months |
+| Buildkite agent injects `TRACEPARENT`, `TRACESTATE`, `UBER_TRACE_ID`, `X_B3_*`, `X_AMZN_TRACE_ID` from agent v3.100, with tracing on | [tracing.md](https://raw.githubusercontent.com/buildkite/docs/main/pages/agent/self_hosted/monitoring_and_observability/tracing.md), read 2026-12-04 | 05, 06 | each agent minor |
+| Jenkins OpenTelemetry plugin 3.1605.v37c3e29857e5 injects `TRACEPARENT`, `TRACESTATE`, `TRACE_ID`, `SPAN_ID` in sh, bat and powershell steps | [job-traces.md](https://raw.githubusercontent.com/jenkinsci/opentelemetry-plugin/main/docs/job-traces.md), release 2026-11-14 | 05 | each plugin release |
+| CircleCI rerun creates a new workflow id; "hard limit of 100 reruns", including reruns of reruns | [rerunWorkflow](https://circleci.com/docs/api/v2/operations/rerunWorkflow.md) and [workflows guide](https://circleci.com/docs/guides/orchestrate/workflows/), read 2026-12-04 | 13 | 12 months |
+| cicd semantic conventions: attributes, entities and spans Release Candidate; metrics Mixed; no attempt attribute | [registry](https://opentelemetry.io/docs/specs/semconv/registry/attributes/cicd/), read 2026-12-04 | 06, 09 | each semconv release |
+| `TraceIdRatioBased` is deprecated, behaviour frozen until 2027-01-01; ProbabilitySampler is Development | [trace SDK](https://opentelemetry.io/docs/specs/otel/trace/sdk/), read 2026-12-04 | 03, 08 | 2027-01-01 |
+| GitHub run ids on github.com have 11 digits (`47208085367`) | `gh run list` on a public repository, 2026-12-03 | 02 | 12 months |
+| GitHub re-run limits: at most 50 re-runs, within 30 days | [GitHub docs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs), read 2026-12-04 | 01 | 12 months |
+| `workflow_run` payload requires `run_attempt` and `previous_attempt_url` (community-maintained schema; GitHub's prose lists no fields) | [octokit schema](https://raw.githubusercontent.com/octokit/webhooks/main/payload-schemas/api.github.com/common/workflow-run.schema.json), read 2026-12-04 | 07 | 12 months |
+| Dispatch limits: `workflow_dispatch` 25 top-level inputs and 65,535 characters; `repository_dispatch` 10 top-level properties, under 64 KB, answers 204 with no run id | [events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows) and [REST](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event), read 2026-12-04 | 07 | 12 months |
+| Self-hosted runners "don't need to have a clean instance for every job execution" | [GitHub docs](https://docs.github.com/en/actions/concepts/runners/self-hosted-runners), read 2026-12-04 | 10 | 24 months |
+| Azure env names follow the documented dot-to-underscore mapping, of which the page gives one example, so the general mapping is inference | [predefined variables](https://learn.microsoft.com/en-us/azure/devops/pipelines/build/variables), read 2026-12-04 | 13 | 12 months |
+
+Provider behaviour was read from documentation and probed on Linux where a runner was available (2026-12-04). Windows and macOS runner behaviour is not measured.
+
+## Provider Table
+
+All values as of 2026-12-04. The Tekton and Argo row is UNVERIFIED (2026-12-04).
+
+| Provider | `cicd.pipeline.run.id` | `cicd.pipeline.task.run.id` | Attempt (TEL-CI-06) | Trace source | Job-to-job channel if carrying, and its exposure |
+|---|---|---|---|---|---|
+| GitHub | `GITHUB_RUN_ID` | `${{ job.check_run_id }}` (no env var) | run level: `GITHUB_RUN_ATTEMPT` | derive, TEL-CI-02 | none needed |
+| GitLab | `CI_PIPELINE_ID` (instance-unique) | `CI_JOB_ID` (new per retry) | job level: `CI_JOB_RETRY_COUNT` plus 1 (variable from GitLab 19.3; 0 on the first run) | adopt `CI_TRACEPARENT` (trace from the root pipeline id, padded, flag `-01`, shared by parent and child pipelines); else mint and carry | dotenv artifact: "Pipeline users can access dotenv file contents"; 5 KB and 20 variables by default on self-managed |
+| Buildkite | `BUILDKITE_BUILD_ID` (UUID) | `BUILDKITE_JOB_ID` (new per retry) | job level: `BUILDKITE_RETRY_COUNT` plus 1; a rebuild is a new build | adopt the agent's `TRACEPARENT` (agent v3.100 and later, tracing on); else mint and carry | `buildkite-agent meta-data`: build-scoped, 100 KB, no documented encryption |
+| CircleCI | `CIRCLE_WORKFLOW_ID` (UUID; a rerun creates a new workflow) | `CIRCLE_WORKFLOW_JOB_ID` | none: a rerun is a new workflow, hence a new run | derive from the workflow id, TEL-CI-13 | none needed (`$BASH_ENV` lasts within one job only) |
+| Azure Pipelines | `BUILD_BUILDID`, qualified by `SYSTEM_COLLECTIONURI` | `SYSTEM_JOBID` (per attempt) | job level: `SYSTEM_JOBATTEMPT` (1-based; also `SYSTEM_STAGEATTEMPT`) | derive from collection URI and build id, TEL-CI-13 | output variables reach only jobs that `dependsOn` the setter; `isSecret` masks logs only. Not used |
+| Jenkins | `BUILD_TAG` (unique per controller; a project decision, no source names one) | none (the plugin's `SPAN_ID` is the step span) | none: a rerun or replay is a new build | adopt the plugin's `TRACEPARENT` (sh, bat, powershell steps only); without the plugin, mint and carry | the step environment; the plugin's env-export option also exports OTLP headers (TEL-CORR-06) |
+| Tekton, Argo | CRD name or UID | pod attempt | UNVERIFIED (2026-12-04) | none known: pass explicitly (TEL-CORR-10) | UNVERIFIED (2026-12-04) |
+
+## Run Identity Rows (TEL-CI)
+
+Commands that contain a pipe sit in the block under the table, labelled by ID. `CHECKS` is the checks directory of this skill; the "has A and lacks B" blocks run `file_gate.awk` from it. A "gate" prints nothing when it passes; a "locator" lists sites to read. The greps read one line at a time.
+
+| ID | Rule | Rationale | Verification | Severity |
+|---|---|---|---|---|
+| TEL-CI-01 | Where the provider has a run-level attempt (GitHub), one trace is one run attempt: a rerun starts a new trace, and the root span of attempt N links to attempt N-1's derived trace id at creation. The link carries the trace id only, no span id, as the githubreceiver writes it, so either emitter writes the same link. Whoever emits the root adds the link (TEL-CI-12). Where the provider's own trace spans job retries (GitLab, Buildkite), keep that trace and record the retry as the job attempt (TEL-CI-06). | Reruns come up to 30 days later, at most 50 times, and "re-run failed jobs" runs a partial set. One trace per run mixes attempts with no ordering signal. Splitting a platform trace orphans the CI's own spans. | After a GitHub rerun: two trace ids for one `cicd.pipeline.run.id`, and the attempt-2 root has one link to the attempt-1 trace id with an empty span id (reproduced 2026-12-04). Runtime test, no static check. | MUST |
+| TEL-CI-02 | On GitHub Actions derive with the githubreceiver formula exactly. Trace id = first 32 hex of `sha256("<GITHUB_RUN_ID><GITHUB_RUN_ATTEMPT>t")`: decimal, no separator. Root span id = hex 17 to 32 of `sha256("<run><attempt>s")`. Job span id = hex 17 to 32 of `sha256("<check_run_id>-j")`. Never invent another GitHub derivation. Feed one backend tenant per GitHub instance. With the receiver deployed, pin its version and keep the `receiver.githubreceiver.UseCheckRunID` gate on. | Interop: in-step spans join the receiver's spans with no carrier. The formula was confirmed in source at contrib v0.166.0 and reproduced bit for bit by a Go copy of the receiver function. With the gate off, job, step and queue ids hash job names instead, so a `<check_run_id>-j` parent names a span that never exists. The formula has no separator: `(1234567890,12)` and `(12345678901,2)` hash alike (verified), hence the tenant clause. A collision needs a run id about 10 times smaller and an attempt of 10 or more, which on github.com puts the colliding runs years apart; the real exposure is a young GitHub Enterprise Server or two instances writing into one backend. | See block TEL-CI-02: the two hashes print nothing when they equal the published values for run `9876543210`, attempt `1`; the tool's unit test asserts both. The last command prints nothing when no file turns the gate off. | MUST |
+| TEL-CI-03 | Derive an id only as a prefix of a cryptographic hash. Never pad, count or timestamp a run id into a trace id. Set the W3C random flag (`-03`) only on hash-prefix or CSPRNG ids; an adopted CI id keeps its own flags. | A left-padded id sampled 100 percent under the legacy `TraceIdRatioBased` sampler and 0 percent under the 56-bit composite sampler; SHA-256 prefixes sampled 0.490 to 0.501 at a 50 percent ratio. GitLab's padded id carries `-01` as the CI sets it. | Runtime test, no static check. Unit test: the sampled fraction of 5000 consecutive run ids at ratio 0.5 lies in 0.45 to 0.55. A reviewer reads every `-03` writer against its id source. | MUST |
+| TEL-CI-04 | On GitHub never carry a minted trace id through job `outputs:`. Every job re-derives. | Under "re-run failed jobs", unselected jobs "keep their outputs from the previous attempt", so re-run jobs would join the attempt-1 trace. | See block TEL-CI-04: the gate prints nothing; the locator lists files that declare outputs and mention a trace id, and each `outputs:` block there is read. | MUST |
+| TEL-CI-05 | Adopt a trace context the CI injects: GitLab `CI_TRACEPARENT` and `CI_TRACESTATE` (read under that name), the Buildkite agent's and the Jenkins plugin's `TRACEPARENT`. Never re-derive, re-pad or reformat a CI-supplied id. In a GitLab job script, `export TRACEPARENT="$CI_TRACEPARENT"` before a tool that reads only `TRACEPARENT`. | A `TRACEPARENT`-only reader on GitLab starts a new root beside GitLab's own job span. GitLab's padding (decimal digits or hex) is UNVERIFIED (2026-12-04), so any re-derivation guesses; that is the reason for the adopt rule, and no row rests on the padding. Do not assume GitLab injects nothing: it injects `CI_TRACEPARENT` (docs commit 2026-06-17). | The unit test case (e) of TEL-CORR-02. See block TEL-CI-05: the gate prints nothing; the locator shows the adopt line in each traced GitLab job. | MUST |
+| TEL-CI-06 | Every CI process carries `cicd.pipeline.run.id` (string), `cicd.pipeline.task.name` and `cicd.pipeline.task.run.id`, read per the provider table. On GitHub it also carries `<reverse-domain>.ci.run.attempt` (int; never `cicd.pipeline.run.attempt`), and the task run id is `${{ job.check_run_id }}` passed in from the workflow. Where the provider counts job retries, it carries `<reverse-domain>.ci.job.attempt`, 1-based (`CI_JOB_RETRY_COUNT` plus 1, `BUILDKITE_RETRY_COUNT` plus 1, `SYSTEM_JOBATTEMPT` as is). It sends no run-attempt attribute where the provider has none. A gateway in front of a githubreceiver or gitlabreceiver converts their integer run id to a string. | The run id alone merges attempts. As of 2026-12 the cicd registry has no attempt attribute. Both receivers write the run id as an int, which breaks joins. The GitLab and Buildkite counters start at 0, so an unconverted value reports the first run as attempt 0. `GITHUB_JOB` is the job key, not the numeric id. | See block TEL-CI-06: the gate prints nothing; the locator lists code files that use the run id and never the attempt, each to review (a label or URL passes). Each `CI_JOB_RETRY_COUNT` or `BUILDKITE_RETRY_COUNT` hit must add 1 (reading check). A gateway canary shows a string run id. | MUST |
+| TEL-CI-07 | A dispatch or trigger hop passes the dispatcher's `TRACEPARENT` as one input, payload field or GitLab trigger variable named `parent_traceparent`. The child derives or adopts its own trace and puts a link to that value on the first span it emits itself. It never exports the value as `TRACEPARENT`. For `workflow_run`, build the target from `github.event.workflow_run.id` and `github.event.workflow_run.run_attempt` (the root span id of that run, TEL-CI-02). | A dispatched run is a new run with its own id, rerunnable on its own. As a parent, its reruns would pollute the dispatcher's trace. The `workflow_run` payload schema requires `run_attempt` (community-maintained, so this stays SHOULD). GitLab parent-child pipelines share one trace and need no link. | See block TEL-CI-07: file level, so a file with one compliant site hides a second. A `workflow_run.id` hit is a violation only if it builds a trace link without `run_attempt`. Runtime: the child trace has one link to the dispatcher's trace id. | SHOULD |
+| TEL-CI-08 | CI processes sample with `parentbased_always_on`, and downsampling happens once, at a Collector, keyed by trace id. Never mix `TraceIdRatioBased` with a composite or ProbabilitySampler across processes of one run. Downsample traces whose id the CI pads (GitLab) only with `probabilistic_sampler` in its default `hash_seed` mode or with `tail_sampling`, never the 56-bit `proportional` or `equalizing` modes. | With per-role ratios of 0.5, 0.25 and 0.75, derived ids gave 102 partial traces of 153; minted ids plus `ParentBased` gave 0 of 114. Legacy and composite samplers agreed on 2550 of 5000 ids. A padded id's low 56 bits are a small pipeline number, which sampled 0 percent under the 56-bit sampler in one measurement; GitLab's exact padding is UNVERIFIED (2026-12-04), which is why the GitLab clause is SHOULD. | See block TEL-CI-08: the gate prints nothing (`[=:]` also catches the YAML mapping form); the two locators are read, the second against GitLab sources. | MUST (GitLab clause SHOULD) |
+| TEL-CI-09 | Run id, attempt, check-run id, commit and trace id never appear as metric dimensions or as resource attributes on exported metrics. Drop the run-entity attributes from metrics before export (a view or a Collector `resource` processor). TEL-SIG-03 owns the general cardinality budget. | The semantic-convention cicd metrics page lists none of them and calls run-entity association high-cardinality and opt-in ([cicd metrics](https://opentelemetry.io/docs/specs/semconv/cicd/cicd-metrics/)). | A CI smoke test dumps metric attribute keys and asserts that none of `cicd.pipeline.run.id`, `*.ci.run.attempt`, `*.ci.job.attempt` or `cicd.pipeline.task.run.id` appears. Runtime test, no static check. | MUST |
+| TEL-CI-10 | Every run-scoped scratch file, cache key or idempotency key includes the attempt: `${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}` on GitHub, the task run id elsewhere. | A key built from the run id alone is shared by every attempt, so attempt 2 reads attempt 1's leftovers. Self-hosted runners keep state between jobs. Generic hygiene, hence SHOULD. | See block TEL-CI-10: each hit that builds a path, cache key or idempotency key is a violation; labels and URLs pass. | SHOULD |
+| TEL-CI-11 | The first step of every traced GitHub job publishes `TRACEPARENT`, `OTEL_RESOURCE_ATTRIBUTES` and `OTEL_TRACES_SAMPLER=parentbased_always_on` to `$GITHUB_ENV`, parented to the job span, with the check-run id passed in from the workflow as `${{ job.check_run_id }}`. That step reads none of the values it writes. A composite action may default an input to `${{ job.check_run_id }}`; it never uses `GITHUB_JOB` and never invents `GITHUB_JOB_ID` or `GITHUB_CHECK_RUN_ID`. | `GITHUB_ENV` is visible to later steps only ([workflow commands](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands)). The `job` context is documented for workflow steps; published composite actions use it in a step `env:` or an input default, but a value inside one was not observed: UNVERIFIED (2026-12-04). Job id equals check-run id for every inspected matrix and reusable-workflow job. The job span is the default parent: step names are fragile, since duplicate names in one job share a span id. | See block TEL-CI-11: the locator hits every traced job or its action; the gate prints nothing. A step-order read: the reader's step comes after the writer's. | SHOULD |
+| TEL-CI-12 | Emit the spans that carry derived GitHub ids (root, job, queue, step) from exactly one source for each attempt: the githubreceiver, or one closing `if: always()` job, never both. An in-step tool uses a derived id only as a parent reference and never exports a span with it. The closing job never fails the workflow on a delivery error. | Two emitters of one span id give a duplicate span: an in-step "job span" duplicates the receiver's. A closing job reproduced the receiver's ids bit for bit and stored the attempt link locally. Backend handling of a duplicate `(trace id, span id)` pair is UNVERIFIED (2026-12-04), and a dedup on that key silently keeps one of two different bodies. | Conditional: runs only where a Collector config exists. See block TEL-CI-12: the first locator finds configs with a `github:` receiver, the second finds workflows with the closing job; both lists must not name the same repository. Reading heuristic: no in-step exporter sets a span id computed with the `-j`, `-q`, `t` or `s` suffixes. | SHOULD |
+| TEL-CI-13 | Where the CI injects no trace context, derive from a seed every job of the run can read: CircleCI `CIRCLE_WORKFLOW_ID`; Azure `SYSTEM_COLLECTIONURI` and `BUILD_BUILDID`. Trace id = first 32 hex of `sha256("circleci:<workflow id>t")` or `sha256("azdo:<collection uri>:<build id>t")`; root span = hex 17 to 32 of the same input ending `s`; flag `-03`. Mint and carry only where no shared seed exists or injection is off (Buildkite without agent tracing: `meta-data`; GitLab without `CI_TRACEPARENT`: dotenv; Jenkins without the plugin), and carry the traceparent only. Never carry it through Azure output variables. | Azure outputs reach only jobs that `dependsOn` the setter, so a carried id breaks on fan-in. A CircleCI rerun creates "The ID of the newly-created workflow", so the seed gives one trace per attempt with no channel. The formula is a project proposal (no receiver exists to join) and its environment behaviour is unprobed (2026-12-04): SHOULD, not MUST. | See block TEL-CI-13: the two hashes print nothing when they equal the published values; a test asserts both; the last command prints nothing. | SHOULD |
+| TEL-CI-14 | After a GitHub "re-run failed jobs", count a job as executed in attempt N only if its `started_at` is at or after that attempt's `run_started_at`. A missing attempt-N span for a carried-over job is normal, not a failure. | The attempt-2 jobs listing holds every job, each with a new job id and `run_attempt=2`, but carried-over jobs keep attempt-1 timestamps and no process runs for them. Observed once (32 jobs listed, 2 re-run, 2026-12-04); the docs are silent, so this rests on one observation. | See block TEL-CI-14, compared with the attempt's `run_started_at` (needs `gh` and network; otherwise `did not run:`). Dashboard queries filter by start time, never by job-name presence. Runtime check, no static check. | CONSIDER |
+
+```sh
+# TEL-CI-02 gate: each hash prints nothing when it equals the published value (run 9876543210, attempt 1)
+printf %s 98765432101t | sha256sum | cut -c1-32 | grep -v -x -F -e 416fc0ce6d61cb128b288e983f594864
+printf %s 98765432101s | sha256sum | cut -c17-32 | grep -v -x -F -e 00e6b232dd4f2fd7
+# TEL-CI-02 gate: the receiver gate switched off anywhere outside prose
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob)**/*.md' \
+  | xargs -0 -r grep -H -n -E -e 'feature-gates=[^ ]*-receiver\.githubreceiver\.UseCheckRunID' --
+# TEL-CI-04 gate: a trace id on the same line as a job output
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
+  | xargs -0 -r grep -H -n -i -E -e 'traceparent' -e 'trace_id' -- | grep -E -e 'outputs' -e 'GITHUB_OUTPUT'
+# TEL-CI-04 locator: files that declare outputs and mention a trace id anywhere
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.github/workflows/*.yml' ':(glob)**/.github/workflows/*.yaml' ':(glob)**/.github/actions/*/action.yml' \
+  | HAS='outputs:' ALSO='traceparent|trace_id|TRACEPARENT' xargs -0 -r awk -f "$CHECKS"/file_gate.awk
+# TEL-CI-05 gate: a trace id built from the GitLab pipeline id
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob)**/*.md' \
+  | xargs -0 -r grep -H -n -E -e 'CI_PIPELINE_ID' -- | grep -i -E -e 'trace' -e '%032' -e 'zfill' -e ':0>32'
+# TEL-CI-05 locator: the adopt line in each traced GitLab job
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.gitlab-ci.yml' ':(glob)**/*.gitlab-ci.yml' \
+  | xargs -0 -r grep -H -n -E -e 'TRACEPARENT' --
+# TEL-CI-06 gate: the invented attribute name
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob)**/*.md' \
+  | xargs -0 -r grep -H -n -E -e 'cicd\.pipeline\.run\.attempt' --
+# TEL-CI-06 locator: code files that read the run id and never the attempt (docs excluded)
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.github/workflows/*.yml' ':(glob)**/.github/actions/*/action.yml' ':(glob)**/*.py' ':(glob)**/*.rs' ':(glob)**/*.sh' \
+  | HAS='GITHUB_RUN_ID' LACKS='GITHUB_RUN_ATTEMPT|run_attempt' xargs -0 -r awk -f "$CHECKS"/file_gate.awk
+# TEL-CI-06 locator: retry counters; each hit must add 1
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob)**/*.md' \
+  | xargs -0 -r grep -H -n -E -e 'CI_JOB_RETRY_COUNT' -e 'BUILDKITE_RETRY_COUNT' --
+# TEL-CI-07 locator: dispatch files with no parent_traceparent
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.github/workflows/*.yml' ':(glob)**/.github/actions/*/action.yml' ':(glob)**/*.sh' ':(glob)**/*taskfile*.yml' \
+  | HAS='gh workflow run|/dispatches|repository_dispatch' LACKS='parent_traceparent' xargs -0 -r awk -f "$CHECKS"/file_gate.awk
+# TEL-CI-07 locator: workflow_run consumers; read each hit
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.github/workflows/*.yml' \
+  | xargs -0 -r grep -H -n -E -e 'workflow_run\.id' --
+# TEL-CI-08 gate: a sampler setting other than parentbased_always_on
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' ':(glob)**/*.sh' \
+  | xargs -0 -r grep -H -n -E -e 'OTEL_TRACES_SAMPLER[=:]' -- | grep -v -E -e 'parentbased_always_on'
+# TEL-CI-08 locator: ratio samplers anywhere outside prose, then 56-bit Collector modes
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob)**/*.md' \
+  | xargs -0 -r grep -H -n -i -E -e 'TraceIdRatioBased' -e 'traceidratio' --
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
+  | xargs -0 -r grep -H -n -E -e 'mode: *(proportional|equalizing)' --
+# TEL-CI-10 locator: the run id not followed by the attempt; a hit that builds a path, cache key or idempotency key is a violation
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.github/workflows/*.yml' ':(glob)**/.github/actions/*/action.yml' ':(glob)**/*.py' ':(glob)**/*.rs' ':(glob)**/*.sh' \
+  | xargs -0 -r grep -H -n -E -e 'GITHUB_RUN_ID([^A-Za-z_]|$)' -- | grep -v -E -e 'ATTEMPT' -e 'run_attempt'
+# TEL-CI-11 locator: every traced job or its action passes the check-run id
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.github/workflows/*.yml' ':(glob)**/.github/actions/*/action.yml' \
+  | xargs -0 -r grep -H -n -E -e 'job\.check_run_id' --
+# TEL-CI-11 gate: variables that do not exist
+git ls-files -z --cached --others --exclude-standard -- ':(exclude,glob)**/*.md' \
+  | xargs -0 -r grep -H -n -E -e 'GITHUB_(JOB_ID|CHECK_RUN_ID)' --
+# TEL-CI-12 locator: Collector configs with a github receiver, then workflows with the closing job (pinned job key otel-close-run)
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*collector*.yaml' ':(glob)**/*collector*.yml' \
+  | xargs -0 -r grep -H -n -E -e '^[[:space:]]+github:' --
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.github/workflows/*.yml' ':(glob)**/.github/workflows/*.yaml' \
+  | xargs -0 -r grep -H -n -E -e '^[[:space:]]+otel-close-run:' --
+# TEL-CI-13 gate: each hash prints nothing when it equals the published value
+printf %s 'circleci:5034460f-c7c4-4c43-9457-de07e2029e7bt' | sha256sum | cut -c1-32 | grep -v -x -F -e 542b311fe5ae0c5ac7a4c6ef7e81a1ae
+printf %s 'azdo:https://dev.azure.com/example/:4711t' | sha256sum | cut -c1-32 | grep -v -x -F -e 748fa43a5ff524d7c497c6b404e73fc7
+# TEL-CI-13 gate: a trace id carried through an Azure output variable
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.yml' ':(glob)**/*.yaml' \
+  | xargs -0 -r grep -H -n -E -e 'isOutput=true' -- | grep -i -E -e 'trace'
+# TEL-CI-14 locator: REPO is owner/name and RUN a run id; compare each started_at with the attempt's run_started_at
+gh api "repos/$REPO/actions/runs/$RUN/attempts/2/jobs" --jq '.jobs[] | [.name, .started_at] | @tsv'
+```
+
+## What Agents Get Wrong Here
+
+Ranked by how often each appears, grouped by mechanism.
+
+1. **Provider-blind CI identity**: saying "GitLab, CircleCI and Azure inject nothing, mint and carry" (training before 2026-06); re-deriving a GitLab id from `CI_PIPELINE_ID`; reporting `CI_JOB_RETRY_COUNT` as the attempt, so the first run reads 0; carrying a trace id in Azure outputs or a GitLab dotenv across all jobs; assuming CircleCI keeps the workflow id on rerun (TEL-CI-05, 06, 13).
+2. **Identity conflation**: `GITHUB_RUN_ID` alone; inventing `cicd.pipeline.run.attempt`, `GITHUB_JOB_ID` or `GITHUB_CHECK_RUN_ID`; treating `GITHUB_JOB` as numeric; a dispatcher's traceparent as the child's parent; a trace id on usage records next to an installation id (TEL-CI-06, 07, 11, TEL-CORR-11).
+3. **Id, sampling and emitter quality**: a left-padded run id as trace id; a new GitHub derivation; `-03` on ids that are not random; per-step `TraceIdRatioBased`; mixing legacy and composite samplers; a 56-bit Collector mode over GitLab ids; emitting a "job span" from inside a step while the receiver also emits it; turning the `UseCheckRunID` gate off (TEL-CI-02, 03, 08, 12).
+4. **Carrying what each job can derive**: trusting job `outputs:` after "re-run failed jobs"; reading `$GITHUB_ENV` in the step that wrote it (TEL-CI-04, 11).
+5. **Run id as a metric label**: run id, attempt or trace id on a metric, so series count grows per run (TEL-CI-09).
+6. **Counting carried-over jobs after a partial rerun** as executed in the new attempt (TEL-CI-14).
