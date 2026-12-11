@@ -1,0 +1,43 @@
+{
+  "created": "2026-12-11T16:24:39+01:00",
+  "description": "Argument-surface design for command-line tools and tool families - flags, operands and subcommands, flag value grammar (switches and --no- negation, optional values, lists, KEY=VALUE maps, durations, the -- marker and passthrough), env var and config key binding and precedence, one vocabulary of flag names, short letters and verbs across tools, and compatible evolution through deprecation windows and tombstones. Use when adding, renaming or removing a flag, subcommand, operand, environment variable or config key; choosing a flag name, short letter or verb; designing a boolean, list or optional-value flag; handling -- or passing arguments through to a child process; deciding flag, env and config precedence; deprecating a spelling; or reviewing a CLI's arguments for consistency. Not for help text, --version, error wording, colour or destructive-command UX (ux-cli), not for the shape of JSON output (json-documents), and not for exit-code tables or stdout and stderr routing (the language rule sets).",
+  "keywords": [
+    "cli",
+    "arguments",
+    "argv",
+    "flags",
+    "options",
+    "operands",
+    "subcommands",
+    "verbs",
+    "switches",
+    "negation",
+    "optional-value",
+    "lists",
+    "double-dash",
+    "passthrough",
+    "env-vars",
+    "config-keys",
+    "precedence",
+    "short-flags",
+    "vocabulary",
+    "deprecation",
+    "tombstone",
+    "breaking-change",
+    "clap",
+    "argparse",
+    "cobra",
+    "commander",
+    "click"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "cli-arguments",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/cli-arguments",
+  "schema": 1,
+  "summary": "What a command line accepts and how it may change - value grammar, command shape, the flag, env and config seam, one vocabulary across a tool family, and deprecation - with lint scripts over a dumped argument surface"
+}

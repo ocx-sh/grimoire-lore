@@ -1,0 +1,33 @@
+{
+  "created": "2026-12-11T16:24:39+01:00",
+  "description": "On-demand audit of a command-line tool, or a family of tools, against the cli-arguments and json-documents rule sets: flag grammar, command shape, the shared vocabulary, deprecation, the flag, env and config seam, JSON document shape, key naming and encoding, schema_version and breaking changes, and JSON Schemas. Use when someone asks to review, audit or check a CLI's arguments, flags, subcommands, env vars or config keys, its JSON output, error documents or schemas, a release for breaking changes, or several tools for consistent spelling. Not for fixing findings unless asked, not for help text, error wording or colour, which is ux-review, and not for MCP tool design, which is ux-agent-interfaces.",
+  "keywords": [
+    "cli",
+    "arguments",
+    "flags",
+    "subcommands",
+    "env-vars",
+    "config-keys",
+    "json",
+    "json-schema",
+    "schema-version",
+    "breaking-change",
+    "deprecation",
+    "vocabulary",
+    "tool-family",
+    "consistency",
+    "review",
+    "audit",
+    "cli-json-review"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "cli-json-review",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/cli-json-review",
+  "schema": 1,
+  "summary": "Runs the argument and JSON checks over one tool or a tool family, then one pass per dimension, refutes each finding, and reports findings by rule severity with what ran and what did not"
+}
