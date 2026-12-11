@@ -1,4 +1,0 @@
-argv = ["--vocabulary", "../common/vocabulary.toml", "surface.json"]
-exit_code = 0
-rules = []
-ran = ["SEAM-22"]

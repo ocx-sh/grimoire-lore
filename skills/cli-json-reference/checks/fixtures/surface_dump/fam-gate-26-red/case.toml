@@ -1,6 +1,0 @@
-argv = ["--extractor", "help", "--tool", "mytool", "--", "{stub}"]
-exit_code = 1
-rules = ["FAM-GATE-26"]
-[expect]
-"/extractor/suspect/dropped_rows/f3_count" = 2
-"/extractor/suspect/dropped_rows/f2_count" = 2

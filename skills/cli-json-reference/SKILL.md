@@ -27,7 +27,7 @@ Depth for the `cli-arguments` and `json-documents` skills and the `cli-json-revi
 
 ## checks/
 
-The scripts the verification cells run. Set `CHECKS=.claude/skills/cli-json-reference/checks` (`$CLAUDE_CONFIG_DIR/skills/cli-json-reference/checks` when installed globally). Each script is one Python 3.11 standard-library file, runs as `python3 -I`, takes `--help`, exits 0 clean, 1 on findings and 2 on bad usage, broken input or no rule able to run, and carries `--self-test` over `checks/fixtures/`. The last two lines of a plain report are `ran:` and `did not run:`; a rule on the second line is unchecked, never passed.
+The scripts the verification cells run. Set `CHECKS=.claude/skills/cli-json-reference/checks` (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/cli-json-reference/checks` when installed globally). Each script is a Python 3.11 standard-library file (with `_common.py` beside it), runs as `python3 -I`, takes `--help`, exits 0 clean, 1 on findings and 2 on bad usage, broken input or no rule able to run, and carries `--self-test` over `checks/fixtures/`. The last two lines of a plain report are `ran:` and `did not run:`; a rule on the second line is unchecked, never passed.
 
 | Script | Decides | Reads |
 |---|---|---|
@@ -42,8 +42,9 @@ Templates and data the scripts read:
 
 | File | Use |
 |---|---|
+| `_common.py` | The code the six scripts share: strict JSON and TOML readers, the report, the exemption and ledger gates, the command-line contract. Imported, never run on its own; `--self-test` runs its own cases |
 | `vocabulary.toml` | The family registry template, commented line by line. Copy it to the repository root that owns the family, then edit the `[[tool]]` rows. Its end holds the commented formats of `exemptions.toml` and `ledger.toml` |
 | `surface.schema.json` | The JSON Schema of `surface.json` v1. `surface_dump.py` validates every dump against it before writing; an owned tool's own exporter targets it |
-| `fixtures/` | Planted inputs for `--self-test`, one directory per script. Test data, never a template |
+| `fixtures/` | One `<script>.json` archive of planted inputs per script, unpacked to a temp dir by `--self-test`. Test data, never a template |
 
 Run a script with `--help` for its flags. [checks.md](checks.md) has the CI block, the rotation step and the red demo.

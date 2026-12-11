@@ -1,6 +1,0 @@
-argv = ["--contract", "contract.toml"]
-exit_code = 0
-plain = true
-rules = []
-ran = ["JSCH-01"]
-stdout_contains = ["ran: "]

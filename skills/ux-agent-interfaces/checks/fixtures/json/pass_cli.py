@@ -22,13 +22,16 @@ while i < len(args):
 
 
 def fail(code, slug, message, retryable=False):
+    command = (
+        rest[0] if rest[:1] in (["about"], ["describe"]) else ""
+    )  # "" when no subcommand resolved
     if os.environ.get("FIXTURE_LEGACY"):
         err = {"code": slug, "exit": code, "retryable": retryable, "message": message}
-        doc = {"schema_version": 1, "command": " ".join(rest[:1]) or "mytool", "error": err}
+        doc = {"schema_version": 1, "command": command, "error": err}
     else:
         doc = {
             "schema_version": 1,
-            "command": " ".join(rest[:1]) or "mytool",
+            "command": command,
             "exit_code": code,
             "error": {
                 "kind": slug,

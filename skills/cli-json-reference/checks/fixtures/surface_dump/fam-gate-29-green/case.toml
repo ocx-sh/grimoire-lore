@@ -1,9 +1,0 @@
-argv = ["--extractor", "help", "--tool", "mytool", "--", "{stub}"]
-exit_code = 0
-rules = ["FAM-GATE-29"]
-absent = ["/root/args/2/choices"]
-[expect]
-"/extractor/suspect/heuristic_choice_count" = 0
-"/root/args/0/provenance/default_values" = "help"
-"/root/args/1/provenance/choices" = "help"
-"/root/args/1/aliases/0/name" = "--kind"

@@ -1,4 +1,0 @@
-argv = ["--vocabulary", "../common/vocabulary.toml", "surface.json"]
-exit_code = 1
-rules = ["ARGS-VAL-18"]
-ran = ["ARGS-VAL-18"]

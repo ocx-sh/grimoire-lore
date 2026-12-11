@@ -1,6 +1,0 @@
-argv = ["--contract", "contract.toml", "--baseline", "baseline"]
-exit_code = 0
-rules = []
-ran = []
-plain = true
-stdout_contains = ["fidelity: ", "verdicts: document=doc direction=output"]

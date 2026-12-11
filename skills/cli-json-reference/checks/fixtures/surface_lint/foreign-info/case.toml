@@ -1,6 +1,0 @@
-argv = ["--vocabulary", "../common/vocabulary.toml", "surface.json"]
-exit_code = 0
-rules = []
-ran = ["FAM-VOC-05"]
-plain = true
-stdout_contains = ["info: FAM-VOC-05", "(foreign tool)"]

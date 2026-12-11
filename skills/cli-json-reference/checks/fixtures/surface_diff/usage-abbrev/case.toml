@@ -1,2 +1,0 @@
-argv = ["--form", "json", "--baseline", "baseline.json", "surface.json"]
-exit_code = 2

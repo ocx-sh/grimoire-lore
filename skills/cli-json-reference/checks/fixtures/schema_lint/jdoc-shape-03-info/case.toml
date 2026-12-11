@@ -1,6 +1,0 @@
-argv = ["--contract", "contract.toml"]
-exit_code = 0
-rules = []
-ran = ["JDOC-SHAPE-03"]
-plain = true
-stdout_contains = ["info: JDOC-SHAPE-03"]

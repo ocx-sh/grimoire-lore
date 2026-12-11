@@ -2,8 +2,9 @@
 #
 # One file at the root of the repository that owns the tool family. Every check
 # script reads it with --vocabulary PATH. Copy this template, then edit it: the
-# rows below are the catalog's portable defaults. A row marked "pinned" is a house
-# default; override it once, in this file, and record why in the row.
+# rows below are the catalog's portable defaults. A row marked "pinned" is a house default.
+# Override it once, in this file, with a TOML comment on that line naming the decision file
+# (docs/decisions/...). A pinned rule with no value here takes a [[pin]] row in exemptions.toml.
 #
 # What this file is for:
 #   - pinned declarations only: names, letters, types, policies (FAM-VOC, JDOC-NAME-02);
@@ -34,13 +35,13 @@ foreign_env = ["NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "CI", "TERM", "HOME", "
 
 # ---------------------------------------------------------------------------
 # Tools. A tool not listed here is foreign: its hits print as info, never as a
-# finding (scope rule G1). Without any --vocabulary, every tool counts as family.
+# finding (the foreign-tool scope rule). Without any --vocabulary, every tool counts as family.
 # ---------------------------------------------------------------------------
 
 [[tool]]
 name = "mytool"               # equals surface.json "tool"
 runtime = "rust"              # rust | go | node | swift | python
-owned = true                  # true: the dump must come from the parser model, never a help walk (FAM-GATE-01)
+owned = true                  # true: your repository builds this tool. With no parser-model exporter yet, the help walk draws one FAM-GATE-01 SHOULD finding, the honest record; false only for a tool you do not build (its hits are notes)
 env_prefix = "MYTOOL"         # SEAM-01: env vars are MYTOOL_<NAME>
 local_verbs = []              # leaf verbs outside [verbs] this tool may use (ARGS-CMD-06)
 report_then_fail = []         # command paths that print a report and exit non-zero (JDOC-SHAPE-29)
@@ -135,7 +136,7 @@ type = "string"
 meaning = "bounded field selection; names listed in help"
 scope = "command"
 value_name = "FIELD"
-forbid = ["--query", "--jq", "--filter", "--template", "--jsonpath", "--go-template"]
+forbid = ["--query", "--jq", "--template", "--jsonpath", "--go-template"]
 owner = "SEAM-24"
 
 [[flag]]
@@ -609,6 +610,11 @@ top_level = 30
 # command = "copy"
 # operands = ["SOURCE", "DESTINATION"]
 # category = "intrinsic_pair"   # intrinsic_pair | program_inputs | subject_placement | revision_pathspec
+# [[operand_pair]]
+# tool = "mytool"
+# command = "config set"
+# operands = ["KEY", "VALUE"]
+# category = "intrinsic_pair"
 
 # [[concept]]                 # ARGS-CMD-02: role-keyed synonyms, key = <role>.<concept>
 # key = "subject.package"     # role: subject | dest | ctx
@@ -634,7 +640,7 @@ key_case = "snake"            # pinned. ^[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*$ (JDOC
 enum_case = "snake"           # pinned
 discriminator = "type"        # pinned (JDOC-NAME-06)
 timestamp_digits = 0          # pinned. fractional-second digits of every instant (JDOC-NAME-12)
-enums_open = false            # true: every output enum is open tool-wide (JDOC-EVO-16)
+enums_open = []              # pointers of output enums that are open tool-wide, e.g. "/properties/status" (JDOC-EVO-16)
 map_paths = []                # objects whose keys are data, e.g. "/platforms" (JDOC-NAME-01, FAM-GATE-10)
 float_paths = []              # where a fractional number is allowed (JDOC-NAME-21)
 portable_paths = []           # path values declared portable (JDOC-NAME-25)

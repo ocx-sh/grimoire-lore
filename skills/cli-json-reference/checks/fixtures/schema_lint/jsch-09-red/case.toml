@@ -1,4 +1,0 @@
-argv = ["--contract", "contract.toml"]
-exit_code = 1
-rules = ["JSCH-09"]
-ran = ["JSCH-09"]

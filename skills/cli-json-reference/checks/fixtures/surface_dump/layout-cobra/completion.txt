@@ -1,5 +1,0 @@
-Usage:
-  mytool completion [flags]
-
-Flags:
-  -h, --help   help for completion

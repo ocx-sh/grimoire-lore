@@ -1,4 +1,0 @@
-argv = ["--contract", "contract.toml", "--baseline", "baseline"]
-exit_code = 1
-rules = ["FAM-GATE-17"]
-ran = ["FAM-GATE-17"]

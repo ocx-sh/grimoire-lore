@@ -1,6 +1,0 @@
-schema_version = 1
-
-[[term]]
-concept = "digest"
-canonical = ["digest", "*_digest"]
-forbidden = ["^sha256$"]

@@ -1,5 +1,0 @@
-Usage: mytool package [OPTIONS]
-
-Options:
-  -n, --dry-run  Preview and write nothing
-  -h, --help     Print help

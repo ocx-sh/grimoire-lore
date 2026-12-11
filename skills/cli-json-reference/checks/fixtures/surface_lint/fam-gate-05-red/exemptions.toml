@@ -1,8 +1,0 @@
-schema_version = 1
-
-[[exemption]]
-rule = "FAM-VOC-06"
-tool = "t"
-pointer = "add --force0"
-reason = "stays until 2.0"
-decision = "decision.md"

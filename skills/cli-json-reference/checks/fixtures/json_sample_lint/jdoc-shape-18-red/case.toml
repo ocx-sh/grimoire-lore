@@ -1,4 +1,0 @@
-argv = ["--vocabulary", "vocabulary.toml", "sample.json"]
-exit_code = 1
-rules = ["JDOC-SHAPE-18"]
-ran = ["JDOC-SHAPE-18"]

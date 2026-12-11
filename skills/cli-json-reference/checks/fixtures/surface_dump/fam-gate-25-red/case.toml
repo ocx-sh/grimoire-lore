@@ -1,5 +1,0 @@
-argv = ["--extractor", "argparse-ast", "--tool", "mytool", "cli.py"]
-exit_code = 0
-rules = ["FAM-GATE-25"]
-lost = ["help"]
-absent = ["/root/args/1/help", "/root/args/0/help"]

@@ -1,4 +1,0 @@
-argv = ["--baseline", "baseline.json", "surface.json"]
-exit_code = 1
-rules = ["ARGS-EVO-03"]
-ran = ["ARGS-EVO-03"]

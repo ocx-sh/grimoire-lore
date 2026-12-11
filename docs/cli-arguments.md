@@ -35,7 +35,8 @@ tombstones.
 The skill ranks failures by how often each class showed up across the measured
 tools. First is habit transfer, such as `--x false`, `-o json` or
 `--dry-run=client` copied from another tool. Then comes synonym invention:
-`--threads` beside `--jobs`, `--cwd`, or a `delete` command. Then comes
+`--threads` beside `--jobs`, `--cwd`, or a `delete` command where `remove`
+is meant. Then comes
 parser convenience over contract, such as an optional value that swallows the
 next operand. Then comes a rename treated as a refactor, which deletes the old
 spelling in the same change.

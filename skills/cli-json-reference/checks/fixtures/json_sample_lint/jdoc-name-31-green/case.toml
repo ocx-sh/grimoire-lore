@@ -1,4 +1,0 @@
-argv = ["a.json", "b.json"]
-exit_code = 0
-rules = []
-ran = ["JDOC-NAME-31"]

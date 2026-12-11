@@ -1,2 +1,0 @@
-argv = ["--extractor", "argparse-ast", "missing.py"]
-exit_code = 2

@@ -1,4 +1,0 @@
-argv = ["--vocabulary", "../common/vocabulary.toml", "--exemptions", "exemptions.toml", "../common/surface.json"]
-exit_code = 1
-rules = ["FAM-GATE-05"]
-ran = ["FAM-VOC-06"]

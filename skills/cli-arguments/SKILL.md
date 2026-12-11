@@ -24,27 +24,29 @@ Contents: [Procedure](#procedure) · [Before you start](#before-you-start) ·
 
 Run the steps in order. Stop when every row you touched has a pass, a finding or a named `did not run`.
 
-1. **Classify the change.** Input: the diff or the request. Output: the list of surfaces it touches (a flag's value, an operand or verb, a rename or removal, an env var or config key or output flag, a name or letter). Done when each surface maps to one row of [Where the depth is](#where-the-depth-is).
+1. **Classify the change.** Input: the diff or the request. Output: the list of surfaces it touches (a flag's value, an operand or verb, a rename or removal, an env var or config key or output flag, a name or letter). First run `"$BIN" SUB --help` for every spelling the request names: a spelling that does not exist where the request puts it, or that carries another meaning elsewhere, goes back to the requester before any design. A whole-tool or whole-family audit with no change is the `cli-json-review` skill's job: load it instead. Done when each surface maps to one row of [Where the depth is](#where-the-depth-is).
 2. **Read only the routed files.** Read each file the classification named, in full, and no other. Done when you hold the row IDs and the block names your change touches.
-3. **Apply the judgment tests.** Run each named test of [Judgment rules](#judgment-rules) whose rows you touched, and look every new name up in `vocabulary.toml` and the sibling tools' help first (FAM-VOC-13). Done when each test has a written answer: pass, or a finding marked `unverified: reading heuristic ID`.
-4. **Run the deterministic checks.** Dump the surface, lint it with the family's other dumps, and diff it against the last release when a baseline exists (commands below). Then run the depth file's shell block for every touched MUST row that no script decides. Done when every touched MUST row has a pass, a finding, or a `did not run:` entry with its reason.
-5. **Report.** One line per finding as `path: ID SEVERITY: message` (a surface finding's path is `tool command path --flag`), then a `ran:` line and a `did not run:` line. A reading-heuristic finding says `unverified: reading heuristic ID`. Never report a skipped row as a pass, and never report a Linux pass for macOS or Windows. Done when the two summary lines are the last two lines.
+3. **Apply the judgment tests.** Run each named test of [Judgment rules](#judgment-rules) whose rows you touched, and look every new name up in `vocabulary.toml` and the sibling tools' help first (FAM-VOC-13). Done when each test has a written answer: pass, or a finding marked `unverified: reading heuristic ID`. List the commands that already carry a long name with `jq -r --arg F --url '.. | objects | select(has("path") and has("args")) | select(any(.args[]?; .long == $F)) | .path | join(" ")' a.json`.
+4. **Run the deterministic checks.** Dump the surface, lint it with the family's other dumps, and diff it against the last release when `baseline/surface.json` exists (commands below). For a change not built yet, copy the dump, add the planned commands and flags in the shape `checks/surface.schema.json` defines, and lint and diff the copy; label those results `planned`. Then run the depth file's shell block for every touched MUST row that no script decides. Watch each probe fail once on an argv it must reject (for ARGS-VAL-01, `--SW=maybe`) before you trust its pass. Done when every touched MUST row has a pass, a finding, or a `did not run:` entry with its reason.
+5. **Report.** One line per finding as `path: ID SEVERITY: message` (a surface finding's path is `tool command path --flag`; an exemption `pointer` may copy it as printed), then a `ran:` line and a `did not run:` line. A reading-heuristic finding says `unverified: reading heuristic ID`. Never report a skipped row as a pass, and never report a Linux pass for macOS or Windows. Each script prints its own `ran:` and `did not run:` lines: merge them into one pair, naming the script before each entry. Done when that pair is the last two lines.
 
 ## Before you start
 
-- `CHECKS` is `.claude/skills/cli-json-reference/checks`, or `$CLAUDE_CONFIG_DIR/skills/cli-json-reference/checks` when installed globally. Not installed: the `checks/` directory beside the `cli-json-reference` skill's `SKILL.md`.
-- `BIN` is the binary under test at a version you name (an installed release and a dev build differ), `SUB` one command path word, `SCRIPT` a Python argparse source file. Each depth file defines the rest of its variables.
+- `CHECKS` is `.claude/skills/cli-json-reference/checks`, or `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/cli-json-reference/checks` when installed globally. Not installed: the `checks/` directory beside the `cli-json-reference` skill's `SKILL.md`.
+- `BIN` is the absolute path of the binary under test, at a version you name (an installed release and a dev build differ); pass that version to `surface_dump.py` as `--tool-version "$VERSION"`. `TOOL` is its `[[tool]] name` in `vocabulary.toml`, `SUB` one command path word, `SCRIPT` a Python argparse source file. Each depth file defines the rest of its variables.
 - Tools: `python3` 3.11 or newer, standard library only, run as `python3 -I`. The shell blocks also use `git`, `jq`, `timeout` and `script` (util-linux; `script -q` on macOS).
 - Probe environment: an empty scratch directory, `HOME` set to an empty directory, stdin from `/dev/null`, `NO_COLOR=1`, the tool's offline flag, and required operands stubbed. An env probe starts with `env -i PATH="$PATH" HOME="$T"`. A usage exit with another cause (no project file found) is not a rejection.
+- When `python3` on `PATH` is a version-manager shim, the empty `HOME` of a probe breaks it: resolve a real interpreter first (`command -v python3`, or `/usr/bin/python3`) and use that path.
+- A project file you do not have yet: leave its flag out, and the rows that need it print under `did not run:`; passing a missing path exits 2. A file holding only `schema_version = 1` is valid, so start `ledger.toml`, `retirements.toml` and `exemptions.toml` that way. Run `schema_lint.py` only when the change touches a config schema listed in `contract.toml`; otherwise report `did not run: schema_lint.py (no config schema)`.
 
 The files the project keeps (**pinned** names), each at the root of the repository that owns the family:
 
 | File | Holds | Start it from |
 |---|---|---|
-| `vocabulary.toml` | The registry: `[[tool]]`, `[[flag]]`, `[[short]]`, `[[term]]`, `[verbs]`, `[exit.usage]`, `[[env_exception]]`, `[[operand_pair]]` | `cp "$CHECKS"/vocabulary.toml vocabulary.toml`, then set `family` and one `[[tool]]` row per binary (`name`, `runtime`, `owned`, `env_prefix`) |
+| `vocabulary.toml` | The registry: `[[tool]]`, `[[flag]]`, `[[short]]`, `[[term]]`, `[verbs]`, `[exit.usage]`, `[[env_exception]]`, `[[operand_pair]]` | `cp "$CHECKS"/vocabulary.toml vocabulary.toml`, then set `family` and one `[[tool]]` row per binary (`name`, `runtime`, `owned`, `env_prefix`); set `owned = true` for every tool your repository builds, even before it has a parser-model exporter (the help walk then draws one FAM-GATE-01 SHOULD finding, the honest record), and `owned = false` only for a tool you do not build |
 | `exemptions.toml` | `[[exemption]]` and `[[pin]]` rows, each with a `reason` and a `decision` file that exists | The commented format at the end of the template |
 | `ledger.toml` | `[[break]]` rows that acknowledge a classified change | The commented format at the end of the template |
-| `retirements.toml` | Every deprecated, retired and hidden spelling (`old`, `new`, `status`, `since`, `removal`) | `schema_version = 1` and one `[[retirement]]` row per spelling |
+| `retirements.toml` | Every deprecated, retired and hidden spelling (`old`, `new`, `status`, `since`, `removal`) | `schema_version = 1` and one `[[retirement]]` row per spelling; `old` and `new` are the spelling after the tool name (`package upload`, or `config registry add --url` for a flag) |
 | `baseline/surface.json` | The dump taken at the last release tag | `surface_dump.py` against the tagged release binary, never against `main` |
 | `stability.md` | The version policy, the deprecation switch, the experimental list | The policy text of ARGS-EVO-10 |
 
@@ -67,18 +69,18 @@ Every row blocks a merge within its scope. Each ID resolves to a row with ration
 | 9 | Argv, env and config decide the verb, the target set and the accepted operands. Stdin is data only on `-` or in a documented filter, and its terminal state gates a prompt and nothing else. | ARGS-CMD-25 |
 | 10 | Every `--check` flag and `check` command exits 0 when nothing would change, the declared pending-work code when something would, and a third code for every error, a missing input included. | ARGS-CMD-15 |
 | 11 | Dispatch to an external `BIN-NAME` only for a name that is not a built-in, alias, hidden deprecated or retired name, and resolve it only from absolute PATH entries. | ARGS-CMD-17, ARGS-CMD-23 |
-| 12 | Classify every change against the dump of the last release tag, never `main`, and resolve each non-INFO change with a `ledger.toml` row and a breaking marker commit. | ARGS-EVO-01, FAM-GATE-12, FAM-GATE-16 |
+| 12 | Classify every change against the dump of the last release tag, never `main`, and resolve each non-INFO change with a `ledger.toml` row, and each breaking change with a breaking marker commit. | ARGS-EVO-01, FAM-GATE-12, FAM-GATE-16 |
 | 13 | Remove or rename a command, alias, long flag, short letter, choice or env var only through a deprecation window, or before 1.0 through a hard break that meets all five ARGS-EVO-09 conditions. Never give a retired name or a short letter a new meaning within a major line. | ARGS-EVO-02, ARGS-EVO-05, ARGS-EVO-09 |
 | 14 | Change a default only in a breaking release that ships a switch restoring the old value. Add new input as optional; never make an argument required, insert an operand, or narrow an arity or a type. | ARGS-EVO-03, ARGS-EVO-04 |
 | 15 | A deprecated spelling behaves exactly like its replacement and prints one stderr line `warning: OLD is deprecated and will be removed in X.Y.Z; use NEW` in every output mode, JSON included. | ARGS-EVO-06 |
 | 16 | A retired spelling prints `error: OLD was removed in X.Y.Z` and a last `help:` line on stderr with empty stdout, exits the usage code (78 for an env or config spelling), and resolves before typo suggestion and plugin dispatch. | ARGS-EVO-08 |
-| 17 | Name every env var that backs a setting `PREFIX_` plus the config key path (the long flag when config is not sectioned), upper-cased with `-` and `.` as `_`. List every other spelling as an `[[env_exception]]` row. | SEAM-01 |
+| 17 | Name every env var that backs a setting `PREFIX_` plus the config key path (the long flag when config is not sectioned), upper-cased with `-` and `.` as `_`. List every other spelling as an `[[env_exception]]` row; foreign standards (`NO_COLOR`, `CI`, `OTEL_*`) go in the `foreign_env` list instead. | SEAM-01 |
 | 18 | An invalid env or config value exits 78 naming the variable (or the file and key) and never falls through to a lower layer. Resolve env before any conflict check, so a set-but-false env twin never counts as the flag. | SEAM-05, SEAM-08 |
 | 19 | Declare `--format plain\|json` once at the root with `--json` as its exact alias, and recover the mode after a failed parse. `-o/--output` is a destination, never a format. `--format json` writes the same bytes to a pty and a pipe. | SEAM-20, SEAM-22, SEAM-23 |
 | 20 | Print `<redacted>` for secret keys and URL userinfo in every config dump, and hash or sign exactly the bytes a document flag read. | SEAM-15, SEAM-26 |
 | 21 | One long flag name has one value type and one meaning on every command of every family tool, and no registered forbidden synonym appears as a flag, an alias or a JSON key. | FAM-VOC-02, FAM-VOC-03 |
 | 22 | Bind `-h` only to `--help`, `-V` only to `--version` and `-v` only to a countable `--verbose`. A tool with no `-v` rejects it with the usage code. | FAM-VOC-05 |
-| 23 | Suppress a finding only through an `exemptions.toml` row that matches `(rule, tool, pointer)` and cites a decision file that exists. A `did not run` line is never a pass. | FAM-GATE-05, FAM-GATE-02 |
+| 23 | Suppress a finding only through an `exemptions.toml` `[[exemption]]` row that matches `(rule, tool, pointer)`, or a `[[pin]]` row for a pinned default, each citing a decision file that exists. A `did not run` line is never a pass. | FAM-GATE-05, FAM-GATE-02 |
 
 Shipped rows on the same surface are cited, never restated: UX-CLI-07 (one verb per meaning per level), UX-CLI-11 (no prefix abbreviation), UX-CLI-12 (global flag position, one letter per long name), UX-ACT-13 (`--dry-run`), UX-ACT-17 (`--force` against consent), UX-AGENT-01 and UX-AGENT-02 (the machine-output flag) and UX-AGENT-03 (one JSON document on every exit). `exemptions.toml` never suppresses a UX or language-set finding.
 
@@ -89,18 +91,19 @@ SHOULD and CONSIDER rows (ARGS-VAL-03 to 07, 11, 13, 15 to 18, 23, 28; ARGS-CMD-
 Dump each tool once, lint the family's dumps in one run (the cross-tool rows need them together), and diff against the release baseline.
 
 ```sh
-python3 -I "$CHECKS"/surface_dump.py --extractor help --vocabulary vocabulary.toml --retirements retirements.toml -o surface.json -- "$BIN"
-python3 -I "$CHECKS"/surface_dump.py --extractor argparse-ast --retirements retirements.toml -o surface.json "$SCRIPT"
-python3 -I "$CHECKS"/surface_lint.py --vocabulary vocabulary.toml --exemptions exemptions.toml surface.json sibling.json
-python3 -I "$CHECKS"/surface_diff.py --baseline baseline/surface.json --ledger ledger.toml --vocabulary vocabulary.toml surface.json
-python3 -I "$CHECKS"/schema_lint.py --contract contract.toml --vocabulary vocabulary.toml --exemptions exemptions.toml
+# one dump per tool: help for a binary, argparse-ast for a script
+python3 -I "$CHECKS"/surface_dump.py --extractor help --tool "$TOOL" --tool-version "$VERSION" --vocabulary vocabulary.toml --retirements retirements.toml -o a.json -- "$BIN"
+python3 -I "$CHECKS"/surface_dump.py --extractor argparse-ast --tool "$TOOL" --retirements retirements.toml -o b.json "$SCRIPT"
+python3 -I "$CHECKS"/surface_lint.py --vocabulary vocabulary.toml --exemptions exemptions.toml a.json b.json
+python3 -I "$CHECKS"/surface_diff.py --baseline baseline/surface.json --ledger ledger.toml --vocabulary vocabulary.toml a.json
+python3 -I "$CHECKS"/schema_lint.py --contract contract.toml --vocabulary vocabulary.toml --exemptions exemptions.toml  # only when contract.toml lists a config schema
 python3 -I "$CHECKS"/surface_lint.py --self-test
 ```
 
 | Script | Decides | Needs |
 |---|---|---|
 | `surface_dump.py` | Nothing: it writes `surface.json` and one `fidelity:` line on stderr | The binary after `--` (help walk) or an argparse file (AST, never executed); `--retirements` for ARGS-EVO-07 |
-| `surface_lint.py` | The dump halves of ARGS-VAL-01, 03 to 06, 10, 12 to 14, 17, 18, 23; ARGS-CMD-01 to 06, 09, 10, 12, 20; ARGS-EVO-07, 13, 15; SEAM-01, 02, 16, 20 to 22, 24; FAM-VOC-01 to 07, 09, 12, 22 to 26; FAM-GATE-05, 06 | One or more dumps, `--vocabulary`, `--exemptions`; with no dump it runs the registry rows only |
+| `surface_lint.py` | The dump halves of ARGS-VAL-01, 03 to 06, 10, 12 to 14, 17, 18, 23; ARGS-CMD-01 to 06, 09, 10, 12, 20; ARGS-EVO-07, 13, 15; SEAM-01, 02, 16, 20 to 22, 24; FAM-VOC-01 to 07, 09, 12, 22 to 26; FAM-GATE-05, 06; ARGS-VAL-02 and 19 (SHOULD, no shipped row), 08 and 20 (notes), all four retired from the shipped tables and not reused; ARGS-CMD-11 (note), 13 and 16 (SHOULD, no shipped row) | One or more dumps, `--vocabulary`, `--exemptions`; with no dump it runs the registry rows only |
 | `surface_diff.py` | ARGS-EVO-01 to 05, 09, 10, 22 through change codes G01 to G13, R01 to R03 and D01 | `--baseline` at the last release tag, `--ledger`; parser-model dumps on both sides for G09 |
 | `schema_lint.py` | SEAM-03 and SEAM-04 on a config schema; FAM-VOC-03 and FAM-VOC-20 on schema keys | `--contract contract.toml` listing the config schema with `role = "config"` |
 | `json_sample_lint.py` | FAM-VOC-03, 15, 16 on emitted keys; the path class SEAM-17 points at | A captured document and `--tool`; the json-documents skill owns the rest |
@@ -160,12 +163,12 @@ House decisions. An adopter overrides each once, in the file the table names, an
 | Lists repeat, identifier lists also split on `,`; a repeated scalar is a usage error; a repeated map key is last-wins unless help says `duplicate keys are an error` | ARGS-VAL-13, 15, 16 | a `[[pin]]` row |
 | `<DURATION>` is `^[0-9]+(ms\|s\|m\|h\|d)$`, sizes use `B KiB MiB GiB`, no unit in a flag name; an instant is RFC 3339 or a duration read as "ago"; `--` is mandatory on passthrough | ARGS-VAL-18, 22, 33 | a `[[pin]]` row |
 | The operand-pair categories, the verb registry and noun leaves, `update`/`upgrade`/`sync`, group depth 3, singular group names, `--check` as the only gate spelling | ARGS-CMD-01, 06, 08, 10, 18 | `vocabulary.toml` |
-| Usage code 64 (2 under argparse), config-error code 78, pending-work code 65 in sysexits tools and 1 in 0/1/2 tools | FAM-VOC-10, ARGS-CMD-15, SEAM-05 | `vocabulary.toml` |
+| Usage code 64 (2 under argparse), config-error code 78, the pending-work exit code, declared in the tool's stability document: 1 in 0/1/2 tools, and in a sysexits tool a code its error table does not use (the catalog's UX-AGENT table and TS-CLI-01 give 65 to `data`, so a tool on those tables declares a different pending code) | FAM-VOC-10, ARGS-CMD-15, SEAM-05 | usage codes: `[exit.usage]` in `vocabulary.toml`; the pending-work and config-error codes: the tool's stability document |
 | Config keys in snake_case; env booleans `1 true yes on` and `0 false no off`; an empty env value means unset and `none` clears; layer order flag > env > explicit file > project > user > system > default; help tags `[env: X]`, `[config: a.b]`, `[default: v]`; the human format `plain` | SEAM-03, 06, 07, 10, 16, 21 | `vocabulary.toml`; one setting's deviation is an `[[env_exception]]` row |
 | Letters: bound `-h -V -v -q -j -o -g -y -u -n -C`, `-c` bound-weak, `-f -i -l -W -?` reserved; no short on `--force`; `--config` the tool's file, `--project` the project's; Cargo's `--locked` and `--frozen`; `-C/--directory`; `--no-input`; a switch `--dry-run`; no valued `--version` | FAM-VOC-02, 04b, 06, 07, 09, 22 to 24, 26 | the `vocabulary.toml` row |
 | The warning and tombstone lines; `TOOL_DEPRECATIONS=allow\|warn\|deny`, default `warn`; windows of 2 minors and 120 days on 0.x, 2 releases and 12 months from 1.0; all of 0.x one major line; window closure at 12 months; help prefixes `(Deprecated: use NEW)` and `(experimental)` | ARGS-EVO-05, 06, 08, 11, 12, 13, 15, 20 | `stability.md` |
 
-ARGS-VAL-07, 16 and 18 are house rows that no measured foreign tool follows yet.
+ARGS-VAL-07 and 18 are house rows that no measured foreign tool follows yet; of the measured foreign tools only cargo follows ARGS-VAL-16.
 
 ## Ask the owner
 
@@ -176,15 +179,16 @@ Do not decide these. Propose a default and ask.
 - Every `[[exemption]]` and `[[pin]]` row and the decision file it cites, and every override of a pinned default.
 - A new bound short letter, a verb added to `[verbs]` or `local_verbs`, a new `[[operand_pair]]` category, an `[[env_exception]]`, and the meaning of a shipped `--profile`.
 - The env prefix, the pending-work exit code and the version policy in `stability.md`.
-- Whether a tool is family or foreign, and whether a surface mirrors a third-party CLI and is exempt as a whole.
+- Whether a tool is family or foreign; a tool that mirrors a third-party CLI argument for argument stays out of `[[tool]]`.
 - Closing a window as a removal or as a documented synonym (ARGS-EVO-20).
+- Whether a new flag gets an env var and a config key. If it does, SEAM-01 names them.
 
 ## What agents get wrong here
 
 Ranked by how often each class showed up across the measured CLIs, check scripts, parsers and held-out tools.
 
 1. **Habit transfer from another tool.** `--x false` and `--force=true`, `--format JSON`, `-o json`, `--format text`, `@file`, `--dry-run=client`, and no `--` before a child's flags. ARGS-VAL-01, 17, 22; SEAM-21, 22, 25; FAM-VOC-26.
-2. **Synonym invention.** `--threads` beside `--jobs`, `--cwd`, `--out`, a `delete` or `info` leaf, an env name derived from prose. FAM-VOC-03, 13, 22; ARGS-CMD-06, 07; SEAM-01.
+2. **Synonym invention.** `--threads` beside `--jobs`, `--cwd`, `--out`, a `delete` leaf for a manifest entry (that is `remove`), an `info` leaf, an env name derived from prose. FAM-VOC-03, 13, 22; ARGS-CMD-06, 07; SEAM-01.
 3. **Parser convenience over contract.** `Option<Option<T>>`, `nargs="+"`, `trailing_var_arg`, `env =` with a parser default, `conflicts_with` beside an env binding, a hand-coded conflict. ARGS-VAL-10, 12, 22; SEAM-08, 11; ARGS-CMD-05.
 4. **Rename treated as a refactor.** The old spelling deleted in the same change, a silent alias called a deprecation, a warning without the replacement or the version. ARGS-EVO-02, 06, 07, 08.
 5. **Silent acceptance read as success.** `--since=banana`, `--author --oneline`, a surplus operand, `TOOL_OFFLINE=banana`, each at exit 0. ARGS-VAL-23, 33; ARGS-CMD-24; SEAM-05.

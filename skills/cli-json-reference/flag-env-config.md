@@ -24,37 +24,38 @@ Measured 2026-12-11 with minimal programs unless a row says otherwise.
 | gh pretty-prints and colours JSON on a pty; jq, npm, pip and cargo write byte-equal JSON to a pty and a pipe | probe, 2026-12-11 | every 12 months |
 | curl `-d @file` strips CR and LF while `--data-binary` keeps the bytes; kubectl `--allow-missing-template-keys` defaults to true; `NO_COLOR` means "present and not empty, regardless of value" | curl manual page, kubectl get reference, no-color.org, read 2026-12-11 | every 12 months |
 
-**Pinned defaults** (house decisions; override each once in `vocabulary.toml` with the reason in the row, and list a per-setting deviation as an `[[env_exception]]` row): config keys in snake_case so that the key equals the JSON key (SEAM-03); exactly `1 true yes on` and `0 false no off`, ASCII case-insensitive and untrimmed (06); an empty env value means unset, and `none` clears a default (07); the layer order flag > env > explicit file > project > user > system > default (10); bracket help tags `[env: X]`, `[config: a.b]`, `[default: v]`, `[merge: replace]` (16); the human `--format` value `plain` (21). cargo's `--config` above env is a recorded foreign deviation, not a defect.
+**Pinned defaults** (house decisions; override the `--format` values once in the `--format` `[[flag]]` row of `vocabulary.toml` and every other default once in the tool's stability document, with the reason; list a per-setting deviation as an `[[env_exception]]` row): config keys in snake_case so that the key equals the JSON key (SEAM-03); exactly `1 true yes on` and `0 false no off`, ASCII case-insensitive and untrimmed (06); an empty env value means unset, and `none` clears a default (07); the layer order flag > env > explicit file > project > user > system > default (10); bracket help tags `[env: X]`, `[config: a.b]`, `[default: v]`, `[merge: replace]` (16); the human `--format` value `plain` (21). cargo's `--config` above env is a recorded foreign deviation, not a defect.
 
 ## Variables and scope
 
-`CHECKS=.claude/skills/cli-json-reference/checks` (`$CLAUDE_CONFIG_DIR/skills/cli-json-reference/checks` when installed globally). The scripts need Python 3.11 and the standard library. For the probes: `BIN` the binary; `SUB` one cheap offline read-only command whose `--format json` output shows the resolved value of the setting under test (a provenance or context command); `T` an empty scratch directory; `BOOL_ENV`, `ENUM_ENV` and `LIST_ENV` a boolean, an enum and a list env var from the tool's env table, with `FLAG` and `LIST_FLAG` the long flags they back (no dashes); `NO_ENV` a `_NO_` kill switch; `PARTNER` a flag that conflicts with `FLAG`; `DOCFLAG` and `DOCFLAG2` two flags that read a document; `JSON_CMD` one full command line in JSON mode; `DUMP` a command that prints config; `PATH_KEY` a path-valued config key; `BAD_LIST` a malformed list, path or spec value; `PREFIX` the tool's env prefix; `TOOL` its `[[tool]]` name; `SCRIPT` a Python argparse file.
+`CHECKS=.claude/skills/cli-json-reference/checks` (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/cli-json-reference/checks` when installed globally). The scripts need Python 3.11 and the standard library. For the probes: `BIN` the binary; `ECHO_SUB` one cheap offline read-only command whose `--format json` output shows the resolved value of the setting under test (a provenance or context command); `T` an empty scratch directory; `BOOL_ENV`, `ENUM_ENV` and `LIST_ENV` a boolean, an enum and a list env var from the tool's env table, with `FLAG` and `LIST_FLAG` the long flags they back (no dashes); `NO_ENV` a `_NO_` kill switch; `PARTNER` a flag that conflicts with `FLAG`; `DOCFLAG` and `DOCFLAG2` two flags that read a document; `JSON_CMD` one full command line in JSON mode; `DUMP` a command that prints config; `PATH_KEY` a path-valued config key; `BAD_LIST` a malformed list, path or spec value; `PREFIX` the tool's env prefix; `TOOL` its `[[tool]]` name; `VERSION` the X.Y.Z of the binary you ran; `SCRIPT` a Python argparse file.
 
 - **Hermetic runs.** Every line that sets a variable starts with `env -i PATH="$PATH" HOME="$T"`, so no exported tool variable leaks in; run every other line from `$T` with `HOME="$T"` exported. Write config files only inside `$T`.
 - **Usage code** means the runtime's usage code (FAM-VOC-10: 64, or 2 under argparse per PY-CLI-05). **Config-error exit** means 78 (EX_CONFIG).
-- **Scope.** Rows bind the tools listed in the registry's `[[tool]]` table. A foreign tool checked with the same scripts gets `info:` lines, never findings. A third-party format a tool mirrors is exempt as a whole through one registry line naming the spec.
+- **Scope.** Rows bind the tools listed in the registry's `[[tool]]` table. A foreign tool checked with the same scripts gets `info:` lines, never findings. A tool that mirrors a third-party CLI argument for argument is exempt as a whole: leave it out of `[[tool]]`, so its hits print as `info:`, and name the mirrored CLI in the stability document.
 - **absent.** A family tool that lacks the surface a row checks (no `--format`, no `--fields`) gets `absent:`, which is a finding when `vocabulary.toml` lists that surface for the tool.
-- **Not in this file:** SEAM-12 (list merge mode) has no measured agent failure beyond one fleet divergence; SEAM-14 (`config why` provenance command) and SEAM-18 (`--no-config` and `--no-project` switches) are house features no measured foreign tool ships, so they add a command rather than correct a diff an agent writes, and the 0.1 scripts defer their probes; SEAM-27 (one spelling across config, provenance, output and input) has no 0.1 script and no adopter with all three schemas; SEAM-28 (CI output channels) is CONSIDER. SEAM-19 is a pointer. Each number above is retired from the shipped tables and not reused.
+- **Not in this file:** SEAM-12 (list merge mode) has no measured agent failure beyond one divergence in one measured CLI; SEAM-14 (`config why` provenance command) and SEAM-18 (`--no-config` and `--no-project` switches) are house features no measured foreign tool ships, so they add a command rather than correct a diff an agent writes, and the scripts in `checks/` defer their probes; SEAM-27 (one spelling across config, provenance, output and input) has no script in `checks/` and no adopter with all three schemas; SEAM-28 (CI output channels) is CONSIDER. SEAM-19 is a pointer. Each number above is retired from the shipped tables and not reused.
 
 ## Surface lint
 
 Dump each tool, then lint the family's dumps together. A help walk does not recover `config_key` or `value_type`, so SEAM-01 derives from the long flag only and the `[config:]` half of SEAM-16 prints `did not run: SEAM-16 (field config_key lost)`. That line is never a pass: read the config schema for those halves.
 
 ```sh
-python3 -I "$CHECKS"/surface_dump.py --extractor help --vocabulary vocabulary.toml -o surface.json -- "$BIN"
-python3 -I "$CHECKS"/surface_dump.py --extractor argparse-ast -o surface.json "$SCRIPT"
-python3 -I "$CHECKS"/surface_lint.py --vocabulary vocabulary.toml --exemptions exemptions.toml surface.json
+# one dump per tool: help for a binary, argparse-ast for a script
+python3 -I "$CHECKS"/surface_dump.py --extractor help --tool "$TOOL" --tool-version "$VERSION" --vocabulary vocabulary.toml --retirements retirements.toml -o a.json -- "$BIN"
+python3 -I "$CHECKS"/surface_dump.py --extractor argparse-ast --tool "$TOOL" --retirements retirements.toml -o b.json "$SCRIPT"
+python3 -I "$CHECKS"/surface_lint.py --vocabulary vocabulary.toml --exemptions exemptions.toml a.json b.json
 ```
 
 | ID | Rule | Rationale | Verification | Severity |
 |---|---|---|---|---|
-| SEAM-01 | Name every env var that backs a setting `<PREFIX>_` plus the setting's name in upper case with `-` and `.` changed to `_`, taken from the config key path when the tool has sectioned config (`term.color` gives `PREFIX_TERM_COLOR`) and from the long flag otherwise, and list every other spelling, foreign standards such as `NO_COLOR` and `CI` included, as an `[[env_exception]]` row with a reason. | An agent derives `TOOL_LOG_LEVEL` from `--log-level` while one measured CLI reads `TOOL_LOG`, so the setting is silently ignored; that CLI breaks the rule 3 ways. cargo derives `CARGO_TERM_COLOR` from the key, not from `--color`. | `surface_lint.py`: no SEAM-01 line (it also reports an unprefixed var, an unlinked var equal to a derived name, and a stale exception row). | MUST |
+| SEAM-01 | Name every env var that backs a setting `<PREFIX>_` plus the setting's name in upper case with `-` and `.` changed to `_`, taken from the config key path when the tool has sectioned config (`term.color` gives `PREFIX_TERM_COLOR`) and from the long flag otherwise, and list every other spelling as an `[[env_exception]]` row with a reason; foreign standards (`NO_COLOR`, `CI`, `OTEL_*`) go in the `foreign_env` list instead. | An agent derives `TOOL_LOG_LEVEL` from `--log-level` while one measured CLI reads `TOOL_LOG`, so the setting is silently ignored; that CLI breaks the rule 3 ways. cargo derives `CARGO_TERM_COLOR` from the key, not from `--color`. | `surface_lint.py`: no SEAM-01 line (it also reports an unprefixed var, an unlinked var equal to a derived name, and a stale exception row). | MUST |
 | SEAM-02 | Give a different setting a different stem, and give one setting exactly one env name with the same type, list grammar and meaning as its flag, never a second alias such as `X` beside `DEFAULT_X`. | One measured CLI's `TOOL_CONFIG` is a telemetry file list while its `--config` names the project file. `AWS_REGION` against `AWS_DEFAULT_REGION` needs a precedence note forever. | `surface_lint.py`: no SEAM-02 line; then Read: stem-twin read, "Does setting the var have exactly the effect of passing the flag with that value?" | SHOULD |
 | SEAM-16 | Generate `[env: PREFIX_X]`, `[config: a.b]`, `[default: v]` and, for a list, `[merge: replace]` in each flag's help from the one table that joins flag, env var and key, and read flag-backed env vars nowhere outside that table. | One measured CLI names an env var in 1 of 569 help rows and hand-codes fallbacks; another writes "Equivalent env var" in prose on 14 flags. Help is an agent's only discovery path. | `surface_lint.py`: no SEAM-16 line; source half: see block SEAM-16. | SHOULD |
 | SEAM-20 | Declare `--format plain\|json` once as a root global with `--json` as its exact alias, exit with the usage code when the two contradict (`--json --format plain`), and after a failed parse take the output mode from the recovered matches, else from one bounded scan of the exact tokens `--json`, `--format json` and `--format=json` that stops at `--`. | One measured CLI is last-wins and its companion JSON-wins, and `tool bogus --json` printed text while `tool --json bogus` printed JSON. clap and click drop a `--json` after the first bad token, so only a bounded scan recovers it. | `surface_lint.py`: no SEAM-20 line; behaviour: see block SEAM-20; source: see block SEAM-16/20. | MUST |
 | SEAM-21 | Name the human value of `--format` `plain`, never `text`. | aws `text` is tab-separated and gcloud `text` is flattened `key: value`, so the word names no format. 14 of 58 measured check scripts say `text` while their CLIs say `plain`. | `surface_lint.py`: no SEAM-21 line and no `absent: SEAM-21` note. | SHOULD |
 | SEAM-22 | Make `-o/--output` take a destination path with `-` for stdout and never a format, make `--json` a switch that takes no value and means "emit JSON", and offer field selection only as `--fields <list>`. | Agents copy `kubectl -o json` and `az -o json`. One measured check script takes `--json FILE` as its input, so an agent passes nothing to it. A valued `--json` breaks the UX-AGENT-02 alias; a foreign `--json <fields>` (gh) is `info:`. | `surface_lint.py`: no SEAM-22 line; behaviour: see block SEAM-22. | MUST |
-| SEAM-24 | Ship no embedded query or template flag (`--query`, `--jq`, `--template`, `--jsonpath`, `--go-template`, or a `--filter` or `--select` that takes a free-form expression), and make an unknown `--fields` name exit with the usage code naming it. | A query flag is a second public contract with shell-specific quoting and silent-empty failures: kubectl `--allow-missing-template-keys` defaults to true. Agents add `--jq` "for convenience". | `surface_lint.py`: no SEAM-24 line (it reports `--filter` and `--select` by name: apply Read: expression test, and exempt an enumerated one); `--fields` probe: see block SEAM-22. | SHOULD |
+| SEAM-24 | Ship no embedded query or template flag (`--query`, `--jq`, `--template`, `--jsonpath`, `--go-template`, or a `--filter` or `--select` that takes a free-form expression), and make an unknown `--fields` name exit with the usage code naming it. | A query flag is a second public contract with shell-specific quoting and silent-empty failures: kubectl `--allow-missing-template-keys` defaults to true. Agents add `--jq` "for convenience". | `surface_lint.py`: no SEAM-24 line (it reports every `--filter` and `--select` by name: apply Read: expression test, and give an enumerated one an exemption row). `--fields` probe: see block SEAM-22. | SHOULD |
 
 ```sh
 # SEAM-16/20 source: env reads outside the table module, and argv literals outside declarations, help text and tests
@@ -71,7 +72,7 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(glob
 
 ## Env and layer probes
 
-No 0.1 script runs these. Run each line in `$T`; a probe that cannot reach the resolved value offline is reported as `did not run`, never as a pass.
+No script in `checks/` runs these. Run each line in `$T`; a probe that cannot reach the resolved value offline is reported as `did not run`, never as a pass.
 
 | ID | Rule | Rationale | Verification | Severity |
 |---|---|---|---|---|
@@ -85,29 +86,28 @@ No 0.1 script runs these. Run each line in `$T`; a probe that cannot reach the r
 
 ```sh
 # SEAM-04: zero.out equals unset.out (feature on); the =1 run turns it off
-env -i PATH="$PATH" HOME="$T" "$BIN" "$SUB" --format json > unset.out
-env -i PATH="$PATH" HOME="$T" "$NO_ENV=0" "$BIN" "$SUB" --format json > zero.out; cmp unset.out zero.out
-env -i PATH="$PATH" HOME="$T" "$NO_ENV=1" "$BIN" "$SUB" --format json
+env -i PATH="$PATH" HOME="$T" "$BIN" "$ECHO_SUB" --format json > unset.out
+env -i PATH="$PATH" HOME="$T" "$NO_ENV=0" "$BIN" "$ECHO_SUB" --format json > zero.out; cmp unset.out zero.out
+env -i PATH="$PATH" HOME="$T" "$NO_ENV=1" "$BIN" "$ECHO_SUB" --format json
 # SEAM-05: each exits 78 with the variable name on stderr; exit 0, or a message naming only the flag, is the finding
-env -i PATH="$PATH" HOME="$T" "$BOOL_ENV=banana" "$BIN" "$SUB"; echo "exit $?"
-env -i PATH="$PATH" HOME="$T" "$ENUM_ENV=banana" "$BIN" "$SUB"; echo "exit $?"
-env -i PATH="$PATH" HOME="$T" "$LIST_ENV=$BAD_LIST" "$BIN" "$SUB"; echo "exit $?"
+env -i PATH="$PATH" HOME="$T" "$BOOL_ENV=banana" "$BIN" "$ECHO_SUB"; echo "exit $?"
+env -i PATH="$PATH" HOME="$T" "$ENUM_ENV=banana" "$BIN" "$ECHO_SUB"; echo "exit $?"
+env -i PATH="$PATH" HOME="$T" "$LIST_ENV=$BAD_LIST" "$BIN" "$ECHO_SUB"; echo "exit $?"
 # SEAM-06: the first 9 values resolve on or off; y and " 1" exit 78
-for v in 1 0 true false yes no on off TRUE y ' 1'; do env -i PATH="$PATH" HOME="$T" "$BOOL_ENV=$v" "$BIN" "$SUB" --format json; echo "[$v] exit $?"; done
+for v in 1 0 true false yes no on off TRUE y ' 1'; do env -i PATH="$PATH" HOME="$T" "$BOOL_ENV=$v" "$BIN" "$ECHO_SUB" --format json; echo "[$v] exit $?"; done
 # SEAM-07: cmp is silent, and the list resolves to no entries
-env -i PATH="$PATH" HOME="$T" "$LIST_ENV=" "$BIN" "$SUB" --format json > empty.out; cmp unset.out empty.out
-# SEAM-08: the loop exits 0 three times with PARTNER effective from the flag; then the usage code; then 0 (only when FLAG takes a value)
-for v in 0 '' 1; do env -i PATH="$PATH" HOME="$T" "$BOOL_ENV=$v" "$BIN" "$SUB" --"$PARTNER" --format json; echo "[$v] exit $?"; done
-"$BIN" "$SUB" --"$FLAG" --"$PARTNER"; echo "exit $?"
-"$BIN" "$SUB" --"$FLAG"=false --"$PARTNER"; echo "exit $?"
+env -i PATH="$PATH" HOME="$T" "$LIST_ENV=" "$BIN" "$ECHO_SUB" --format json > empty.out; cmp unset.out empty.out
+# SEAM-08: the loop exits 0 three times with PARTNER effective from the flag; then the usage code
+for v in 0 '' 1; do env -i PATH="$PATH" HOME="$T" "$BOOL_ENV=$v" "$BIN" "$ECHO_SUB" --"$PARTNER" --format json; echo "[$v] exit $?"; done
+"$BIN" "$ECHO_SUB" --"$FLAG" --"$PARTNER"; echo "exit $?"
 # SEAM-09: both runs resolve the list [a, b]; the empty value gives no entries (SEAM-07)
-env -i PATH="$PATH" HOME="$T" "$LIST_ENV=a,b" "$BIN" "$SUB" --format json
-env -i PATH="$PATH" HOME="$T" "$BIN" "$SUB" --"$LIST_FLAG" a --"$LIST_FLAG" b --format json
+env -i PATH="$PATH" HOME="$T" "$LIST_ENV=a,b" "$BIN" "$ECHO_SUB" --format json
+env -i PATH="$PATH" HOME="$T" "$BIN" "$ECHO_SUB" --"$LIST_FLAG" a --"$LIST_FLAG" b --format json
 # SEAM-10: explicit.toml sets the setting to false. The first reports true with source env, the second false with source flag
-env -i PATH="$PATH" HOME="$T" "$BOOL_ENV=1" "$BIN" --config "$T/explicit.toml" "$SUB" --format json
-env -i PATH="$PATH" HOME="$T" "$BOOL_ENV=1" "$BIN" --config "$T/explicit.toml" "$SUB" --no-"$FLAG" --format json
+env -i PATH="$PATH" HOME="$T" "$BOOL_ENV=1" "$BIN" --config "$T/explicit.toml" "$ECHO_SUB" --format json
+env -i PATH="$PATH" HOME="$T" "$BOOL_ENV=1" "$BIN" --config "$T/explicit.toml" "$ECHO_SUB" --no-"$FLAG" --format json
 # SEAM-13: reports false with source flag
-env -i PATH="$PATH" HOME="$T" "$BOOL_ENV=1" "$BIN" "$SUB" --no-"$FLAG" --format json; echo "exit $?"
+env -i PATH="$PATH" HOME="$T" "$BOOL_ENV=1" "$BIN" "$ECHO_SUB" --no-"$FLAG" --format json; echo "exit $?"
 ```
 
 ## Output and document probes
@@ -125,23 +125,23 @@ env -i PATH="$PATH" HOME="$T" "$BIN" "$DUMP" --format json > d1.out 2>&1; env -i
 grep -c -F -e CANARY d1.out d2.out
 # SEAM-17: the first resolves the key to $T/proj/d; the sample lint reports no JDOC-NAME-25 line
 mkdir -p "$T/proj" "$T/other"; printf '%s = "d"\n' "$PATH_KEY" > "$T/proj/cfg.toml"
-cd "$T/other" && "$BIN" --config "$T/proj/cfg.toml" "$SUB" --format json
-cd "$T" && "$BIN" --config proj/cfg.toml "$SUB" --format json > paths.json
+cd "$T/other" && "$BIN" --config "$T/proj/cfg.toml" "$ECHO_SUB" --format json
+cd "$T" && "$BIN" --config proj/cfg.toml "$ECHO_SUB" --format json > paths.json
 python3 -I "$CHECKS"/json_sample_lint.py --tool "$TOOL" --vocabulary vocabulary.toml paths.json
 # SEAM-22: o.out stays empty (a file named json, or an error naming -o as a path); --fields zz-nope exits with the usage code naming zz-nope
-"$BIN" "$SUB" -o json > o.out; echo "exit $?"; wc -c o.out
-"$BIN" "$SUB" --fields zz-nope; echo "exit $?"
-# SEAM-20: both contradictions exit with the usage code; each error run prints one JSON document with schema_version, empty stderr, the usage code
-"$BIN" "$SUB" --json --format plain; echo "exit $?"; "$BIN" "$SUB" --format plain --json; echo "exit $?"
+"$BIN" "$ECHO_SUB" -o json > o.out; echo "exit $?"; wc -c o.out
+"$BIN" "$ECHO_SUB" --fields zz-nope; echo "exit $?"
+# SEAM-20: both contradictions exit with the usage code; each error run prints exactly one JSON document with `schema_version` on stdout and exits the usage code
+"$BIN" "$ECHO_SUB" --json --format plain; echo "exit $?"; "$BIN" "$ECHO_SUB" --format plain --json; echo "exit $?"
 "$BIN" zz-no-such-command --json; echo "exit $?"
-"$BIN" "$SUB" --zz-no-such-flag --format json; echo "exit $?"
+"$BIN" "$ECHO_SUB" --zz-no-such-flag --format json; echo "exit $?"
 "$BIN" zz-no-such-command --format=bad; echo "exit $?"   # SEAM-20: this line and the next print no JSON
 "$BIN" zz-no-such-command -- --json; echo "exit $?"
 # SEAM-23 (util-linux script; on macOS use script -q pty.out sh -c): cmp is silent and the ESC count is 0
 GH_PAGER=cat PAGER=cat timeout 30 script -qec "$JSON_CMD 2>/dev/null" /dev/null < /dev/null | tr -d '\r' > pty.out
 sh -c "$JSON_CMD" > pipe.out; cmp pty.out pipe.out; tr -d -c '\033' < pipe.out | wc -c
 # SEAM-26: the digest the tool records equals the sha256sum line (shasum -a 256 on macOS)
-printf '{"b":1,\r\n"a":2}\r\n' > d.json; sha256sum d.json; "$BIN" "$SUB" --"$DOCFLAG" d.json --format json
+printf '{"b":1,\r\n"a":2}\r\n' > d.json; sha256sum d.json; "$BIN" "$ECHO_SUB" --"$DOCFLAG" d.json --format json
 ```
 
 ## Source screens
@@ -159,8 +159,8 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(glob
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.rs' ':(glob)**/*.py' ':(glob)**/*.ts' ':(glob)**/*.js' ':(glob)**/*.go' \
   | xargs -0 -r grep -H -n -F -e "strip_prefix('@')" -e "starts_with('@')" -e 'startswith("@")' -e "startswith('@')" -e 'file://' --
 # SEAM-25 behaviour: s.out equals f.out; two stdin readers exit with the usage code naming both flags
-"$BIN" "$SUB" --"$DOCFLAG" - < d.json > s.out; "$BIN" "$SUB" --"$DOCFLAG" d.json > f.out; cmp s.out f.out
-"$BIN" "$SUB" --"$DOCFLAG" - --"$DOCFLAG2" - < d.json; echo "exit $?"
+"$BIN" "$ECHO_SUB" --"$DOCFLAG" - < d.json > s.out; "$BIN" "$ECHO_SUB" --"$DOCFLAG" d.json > f.out; cmp s.out f.out
+"$BIN" "$ECHO_SUB" --"$DOCFLAG" - --"$DOCFLAG2" - < d.json; echo "exit $?"
 ```
 
 ## Judgment tests

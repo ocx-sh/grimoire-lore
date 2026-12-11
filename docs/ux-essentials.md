@@ -33,8 +33,8 @@ edit.
 `ux-review` exists because a rule only loads on an edit. Grading a page nobody
 is touching, or a whole branch, needs a trigger someone can name.
 
-The skills carry no rules of their own. They cite the `ux-quality` row IDs, such
-as the action tiers and the shared error-wording rows, and never restate them.
+Each skill owns its own row prefix and cites the `ux-quality` row IDs, such as
+the action tiers and the shared error-wording rows, instead of restating them.
 
 `cli-arguments` and `json-documents` are skills for the same reason as `ux-cli`:
 no glob reaches every parser definition or every place a document is built.

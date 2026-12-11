@@ -1,4 +1,0 @@
-argv = ["--contract", "contract.toml", "--vocabulary", "vocabulary.toml"]
-exit_code = 1
-rules = ["SEAM-04"]
-ran = ["SEAM-04"]

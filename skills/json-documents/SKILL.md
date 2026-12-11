@@ -24,7 +24,7 @@ Contents: [Procedure](#procedure) · [Before you start](#before-you-start) ·
 
 Run the steps in order. Stop when every row you touched has a pass, a finding or a named `did not run`.
 
-1. **Classify the change.** Input: the diff or the request. Output: the list of things it touches (a key or enum value, a scalar encoding, the root or list shape, an empty or error result, a stream, a version marker, a reader, a schema or its generator, a schema for an LLM, the output-selection flags). Done when each item maps to one row of [Where the depth is](#where-the-depth-is).
+1. **Classify the change.** Input: the diff or the request. Output: the list of things it touches (a key or enum value, a scalar encoding, the root or list shape, an empty or error result, a stream, a version marker, a reader, a schema or its generator, a schema for an LLM, the output-selection flags). Done when each item maps to one row of [Where the depth is](#where-the-depth-is). A whole-tool audit with no change is the `cli-json-review` skill's job: load it instead.
 2. **Read only the routed depth files.** Done when every ID you touched resolves to a row you have read, with its rationale and verification.
 3. **Apply the judgment tests.** For each touched key, reader or schema that a test in [Judgment rules](#judgment-rules) names, write down the answer to its question. Done when each test has an answer. A failed test is a finding marked `unverified: reading heuristic ID`.
 4. **Run the deterministic checks.** Commands in [Deterministic checks](#deterministic-checks). Done when each script exits 0, or you hold its findings and its `did not run:` line, and every MUST row no script decides has the result of its shell block or reader fixture from the routed file.
@@ -32,8 +32,11 @@ Run the steps in order. Stop when every row you touched has a pass, a finding or
 
 ## Before you start
 
-- `CHECKS` is `.claude/skills/cli-json-reference/checks` (`$CLAUDE_CONFIG_DIR/skills/cli-json-reference/checks` when installed globally). Not installed: `CHECKS=<dir of the cli-json-reference skill>/checks`.
-- `BIN` is the binary under test, `TOOL` its `[[tool]].name` in `vocabulary.toml`, and `SCHEMA` one schema file.
+- `CHECKS` is `.claude/skills/cli-json-reference/checks` (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/cli-json-reference/checks` when installed globally). Not installed: `CHECKS=<dir of the cli-json-reference skill>/checks`.
+- `BIN` is the absolute path of the binary under test (cases run in an empty temporary directory): `BIN=$(command -v mytool)` or `BIN=$PWD/target/release/mytool`. `TOOL` is its `[[tool]].name` in `vocabulary.toml`, and `SCHEMA` one schema file.
+- `TOOL` must equal the `[[tool]] name` and every `--tool` value; a mismatch makes the tool foreign and its hits notes.
+- Before you lint samples, declare the tool's presence policy: open one captured document; if the tool writes `null` for an absent optional value, set `presence = "null"` in its `[[tool]]` row, otherwise keep the pinned `omit`. A wrong policy floods JDOC-SHAPE-06.
+- A document with no schema: lint its captured samples in cases or file mode, report the schema rows and JDOC-EVO-16 as `did not run: (no schema)`, and propose the schema under Ask the owner with each output enum marked open or closed. A project file you do not have: leave its flag out, so its rows print under `did not run:`; passing a missing path exits 2. Run `schema_lint.py` and `schema_diff.py` only when `contract.toml` exists.
 - Tools: `python3` 3.11 or newer (standard library only). Optional: `uvx` for the pinned instance validator `check-jsonschema==0.40.0` (checked 2026-12-11), `jq` and `script` for the shell blocks.
 - Files the project keeps beside its sources (**pinned** names; formats in `cli-json-reference/checks.md`):
 
@@ -42,9 +45,9 @@ Run the steps in order. Stop when every row you touched has a pass, a finding or
 | `vocabulary.toml` | the family registry: `[[tool]]`, `[[term]]`, `[kind]`, `[error_kinds]`, `[exit.usage]`, `[json]`, `[json.presence]` | `cp "$CHECKS"/vocabulary.toml vocabulary.toml`, then edit the `[[tool]]` rows and keep every **pinned** value you do not override |
 | `exemptions.toml` | `[[exemption]]` rows (rule, tool, pointer, reason, decision) and `[[pin]]` rows (a tool-wide override) | the commented format at the end of the template; first line `schema_version = 1` |
 | `ledger.toml` | `[[break]]` rows that acknowledge a change the diff reports | the same template section; first line `schema_version = 1` |
-| `contract.toml` | one `[[schema]]` entry per schema: `path`, `document`, `tool`, `direction`, `class`, `role` | write it by hand; every schema the repository commits is listed |
-| `cases.toml` | one `success`, `empty`, `not_found` and `usage` case per JSON-emitting command | write it by hand; `argv` is the list after the binary |
-| `baseline/` | the schemas and `contract.toml` of the last release tag, plus `RELEASE` | copy them from the tag; never from `main` |
+| `contract.toml` | one `[[schema]]` entry per schema: `path`, `document`, `tool`, `direction`, `class`, `role` | write it by hand; list every schema the repository commits. Set `published = true` on a schema served at its `$id` (without it JSCH-02 and 03 print `did not run`), and `source_format = "toml"` on the schema of a TOML file |
+| `cases.toml` | per JSON-emitting command: `success` and `usage` always, `not_found` when it takes a required operand, `empty` when it takes none | write it by hand; `argv` is the list after the binary, `cwd` a prepared fixture directory relative to `cases.toml` |
+| `baseline/` | the release tag's `contract.toml` and the schemas at the paths it lists, unchanged, plus `RELEASE` (block Rotation in `cli-json-reference/checks.md`); a schema added since that tag has no baseline entry and prints `info: ... new since the baseline` | copy them from the tag; never from `main` |
 
 ## Non-negotiables
 
@@ -56,7 +59,7 @@ Every row blocks a merge within its scope: the tools `vocabulary.toml` lists und
 | 2 | Emit every instant as RFC 3339 UTC ending `Z`, whole seconds unless the family opts into 3, 6 or 9 fraction digits, and every duration as a non-negative integer under a key ending `_ms`, `_seconds` or `_days`. | JDOC-NAME-12, 15 |
 | 3 | Never emit a number beyond ±9007199254740991: a 64-bit id, hash, inode or nanosecond epoch is a decimal string. Never emit `NaN` or `Infinity`. | JDOC-NAME-17, 20 |
 | 4 | Spell every digest as one lowercase string `sha256:` (or `sha384:`, `sha512:`) plus hex, never bare hex, `sha256=` or an object. | JDOC-NAME-22 |
-| 5 | Emit each key once per object, and parse authored or untrusted JSON input with the duplicate-rejecting `strict_loads`. | JDOC-NAME-27, FAM-GATE-07 |
+| 5 | Emit each key once per object, and parse authored or untrusted JSON in a gate script with `strict_loads` (FAM-GATE-07). | JDOC-NAME-27, FAM-GATE-07 |
 | 6 | Give each key one JSON type and one value grammar across every document of the tool. Booleans are `true` or `false` and counts are integers, never `null`, omitted or a string; a third state is an enum with `unknown`. | JDOC-NAME-31, JDOC-SHAPE-09 |
 | 7 | Emit every machine document as one JSON object whose root type and top-level keys depend on the command and its flags, never on how many entities matched. | JDOC-SHAPE-01 |
 | 8 | Follow the declared presence policy: under `omit` no `null` outside `opaque_paths`, under `null` every optional key in every document. | JDOC-SHAPE-06 |
@@ -69,7 +72,7 @@ Every row blocks a merge within its scope: the tools `vocabulary.toml` lists und
 | 15 | A new output enum value or union tag is additive only when the baseline schema marked that enum `x-extensible-enum: true`. Otherwise it bumps. | JDOC-EVO-16 |
 | 16 | A consumer checks `schema_version` before any other key and refuses an unsupported value naming the value, the supported set and an upgrade step. It decodes an unknown enum value or record `type` into an unknown arm that keeps the raw string, never into success. | JDOC-EVO-13, 17 |
 | 17 | A reader of a wire file that many tool versions read ignores unknown members unless a `requires` gate says otherwise. A reader of a project config rejects them with exit 78 naming the key, the file and the line. | JDOC-EVO-14, 20 |
-| 18 | Declare `$schema` 2020-12 and an absolute `$id` `https://<host>/schemas/<kind>/v<N>.json`. A breaking change ships at `v<N+1>.json`, and earlier majors stay served. | JSCH-01, 02, 03 |
+| 18 | Declare `$schema` 2020-12 and an absolute `$id` `https://<host>/schemas/<kind>/v<N>.json`. A breaking change ships at `v<N+1>.json` and earlier majors stay served; an editor schema (`input-strict`, `input-fleet`) keeps its URL and records `tool-releases:` in `$comment`. | JSCH-01, 02, 03 |
 | 19 | Close each object node by the class its `contract.toml` entry records, and close a composition with `unevaluatedProperties: false` on the composing node, never `additionalProperties: false` on an `allOf` branch. | JSCH-08, 09 |
 | 20 | Keep `null` out of every schema of a TOML file: no `"null"` type, no null arm, no `default: null`. Strip it inside the generator. | JSCH-10 |
 | 21 | Gate every generated schema with a byte-equal golden per kind, and change a golden only in a commit that names the schema change. Every published root constrains the instance. | JSCH-06, 22 |
@@ -83,11 +86,11 @@ SHOULD and CONSIDER rows (JDOC-NAME-02, 08 to 11, 13, 14, 16, 18, 19, 21, 23, 25
 
 ```sh
 CHECKS=.claude/skills/cli-json-reference/checks
-python3 -I "$CHECKS"/schema_lint.py --contract contract.toml --vocabulary vocabulary.toml --exemptions exemptions.toml
-python3 -I "$CHECKS"/schema_diff.py --contract contract.toml --baseline baseline --ledger ledger.toml
+python3 -I "$CHECKS"/schema_lint.py --contract contract.toml --vocabulary vocabulary.toml --exemptions exemptions.toml  # only when contract.toml exists
+python3 -I "$CHECKS"/schema_diff.py --contract contract.toml --baseline baseline --ledger ledger.toml  # only when contract.toml exists
 python3 -I "$CHECKS"/json_sample_lint.py --cases cases.toml --vocabulary vocabulary.toml --exemptions exemptions.toml -- "$BIN"
 python3 -I "$CHECKS"/json_sample_lint.py --tool "$TOOL" --vocabulary vocabulary.toml --exemptions exemptions.toml out.json stream.jsonl
-python3 -I "$CHECKS"/surface_dump.py --extractor help --vocabulary vocabulary.toml -o surface.json -- "$BIN"
+python3 -I "$CHECKS"/surface_dump.py --extractor help --tool "$TOOL" --vocabulary vocabulary.toml -o surface.json -- "$BIN"
 python3 -I "$CHECKS"/surface_lint.py --vocabulary vocabulary.toml --exemptions exemptions.toml surface.json
 uvx check-jsonschema==0.40.0 --check-metaschema "$SCHEMA"
 python3 -I "$CHECKS"/schema_lint.py --self-test
@@ -112,10 +115,11 @@ No script decides these. Report a failed test as `unverified: reading heuristic 
 | Test | Question | IDs | File |
 |---|---|---|---|
 | Dictionary-or-record | Who chooses this object's key strings, and can one contain `/ . @ ~`? | JDOC-NAME-09 | naming-and-encoding.md |
-| Third-state | Does `false` carry exactly one meaning, forever? | JDOC-NAME-11, JDOC-SHAPE-09 | naming-and-encoding.md |
+| Third-state | Does `false` carry exactly one meaning, forever? | JDOC-NAME-11 | naming-and-encoding.md |
 | Identifier | What does a caller do with this value besides print it or look it up? | JDOC-NAME-19 | naming-and-encoding.md |
 | Portability | Can another machine, a CI runner or a cache read this document? | JDOC-NAME-25 | naming-and-encoding.md |
 | Homogeneous-sequence | Is the result one list of records of one kind? | JDOC-SHAPE-02 | document-shape.md |
+| Not-computed | Does this boolean or count have a state beyond its values? | JDOC-SHAPE-09 | document-shape.md |
 | Stand-in | Does the consumer treat this value and absence as the same state? | JDOC-SHAPE-10 | document-shape.md |
 | Entity-or-set | Does the operand name a thing or describe a set? | JDOC-SHAPE-12 | document-shape.md |
 | Empty-versus-failed | Can the caller tell "nothing matched" from "a source failed" on stdout alone? | JDOC-SHAPE-13 | document-shape.md |
@@ -126,7 +130,7 @@ No script decides these. Report a failed test as `unverified: reading heuristic 
 | Document-class | Who writes this document, who reads it, and how far apart can their versions be? | JDOC-EVO-19 | versioning.md |
 | Skip | If an old reader skips this member and carries on, what goes wrong? | JDOC-EVO-30 | versioning.md |
 | Closure-class | Who writes this file, and how many reader versions read it? | JSCH-08 | json-schema.md |
-| Default-and-unit | From the description alone, can a caller decide to omit this property and name its unit? | JSCH-16 | json-schema.md |
+| Default-and-unit | From the description and the node's `default`, `minimum`, `maximum`, `format` and `enum`, can a caller decide to omit this property and name its unit? | JSCH-16 | json-schema.md |
 | Consumer | Is this schema read by a validator, or compiled into a grammar by a model API? | JSCH-18, 25 | json-schema.md |
 | Expression | Does this `--filter` or `--select` take a language, or a closed set? | SEAM-24 | flag-env-config.md |
 | Same-concept | Does an existing key or term already carry this concept? | FAM-VOC-13 | family-vocabulary.md |
@@ -148,7 +152,7 @@ Read the one file that fits the task. Each opens with its dates and versions. Th
 
 ## Pinned defaults
 
-House decisions. An adopter overrides each once, in `vocabulary.toml` where the template has a value, else as one `[[pin]]` row in `exemptions.toml` naming the rule and its decision file. Never per call site, never per key. JDOC-NAME-17, 20 and 27 are not exemptible, and the marker's name and integer type are MUST, not pinned.
+House decisions. An adopter overrides each once, in `vocabulary.toml` where the template has a value, else as one `[[pin]]` row in `exemptions.toml` naming the rule and its decision file. Never per call site, never per key. JDOC-NAME-17, 20 and 27 are not exemptible, and the marker's name and integer type are MUST, not pinned. A grandfathered marker spelling is recorded as versioning.md's JDOC-EVO-01 note says, never as a `[[pin]]`.
 
 - snake_case keys and enum values; the discriminator `type` (JDOC-NAME-01, 06).
 - Whole-second instants (`[json].timestamp_digits = 0`); the suffixes `_at` and `_date`, not `_time` (JDOC-NAME-12, 13).

@@ -1,9 +1,0 @@
-schema_version = 1
-
-[[schema]]
-path = "doc.schema.json"
-document = "doc"
-tool = "t"
-direction = "input"
-class = "input-strict"
-reader = "strict"

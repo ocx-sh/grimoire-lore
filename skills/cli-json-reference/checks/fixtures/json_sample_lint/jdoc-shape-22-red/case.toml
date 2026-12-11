@@ -1,4 +1,0 @@
-argv = ["stream.jsonl"]
-exit_code = 1
-rules = ["JDOC-SHAPE-22"]
-ran = ["JDOC-SHAPE-22"]

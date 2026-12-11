@@ -1,4 +1,0 @@
-argv = ["--contract", "contract.toml"]
-exit_code = 1
-rules = ["FAM-VOC-20"]
-ran = ["FAM-VOC-20"]

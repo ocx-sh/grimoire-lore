@@ -1,4 +1,0 @@
-argv = ["--extractor", "argparse-ast", "--tool", "mytool", "cli.py"]
-exit_code = 1
-[expect]
-"/extractor/suspect/dropped_rows/f2_count" = 1

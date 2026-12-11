@@ -120,8 +120,8 @@ def check_error_doc(doc: dict, code: int | None, classes: set[str], legacy: bool
             "MUST",
             f"`exit_code` {exit_field!r} differs from process exit {code}",
         )
-    if not isinstance(doc.get("command"), str) or not doc["command"].strip():
-        add("UX-AGENT-09", "MUST", "`command` is missing or not a non-empty string")
+    if not isinstance(doc.get("command"), str):
+        add("UX-AGENT-09", "MUST", "`command` is missing or not a string")
     if not isinstance(err.get("context"), dict):
         add("UX-AGENT-09", "MUST", "`error.context` is missing or not an object")
     if has_null(doc):
@@ -279,6 +279,12 @@ def self_test() -> int:
     fmt = ["--format", "json"]
     good = check([py, str(HERE / "fixtures/json/pass_cli.py")], cases, Options(fmt, "--json", 20))
     expect(not good, f"clean fixture reported {good}")
+    unresolved = check(
+        [py, str(HERE / "fixtures/json/pass_cli.py")],
+        {"usage": "--bogus"},
+        Options(fmt, "--json", 20),
+    )
+    expect(not unresolved, f'usage error with "command": "" reported {unresolved}')
     bad = check(
         [py, str(HERE / "fixtures/json/fail_cli.py")],
         cases,

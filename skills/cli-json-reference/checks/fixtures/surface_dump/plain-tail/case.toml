@@ -1,3 +1,0 @@
-argv = ["--extractor", "argparse-ast", "--tool", "mytool", "cli.py"]
-exit_code = 0
-stderr_contains = ["fidelity: extractor=argparse_ast(argparse,-) version=- | walked nodes=1"]

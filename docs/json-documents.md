@@ -2,7 +2,7 @@
 
 Design rules for JSON that a program emits or reads: reports, error documents,
 config, manifest, lock and state files, JSON Lines streams, and the JSON Schemas
-that describe them. The skill has 24 non-negotiables, 20 named reading tests and
+that describe them. The skill has 24 non-negotiables, 21 named reading tests and
 stdlib scripts that lint schemas, captured output and the diff against the last
 release.
 
@@ -24,7 +24,7 @@ copies the spelling of the last tool it read. The skill makes every document of
 a tool family predictable from the others, so the agent's guess is right.
 
 That means snake_case keys and a `type` discriminator, RFC 3339 UTC instants,
-integer durations with a unit suffix, no number past 2^53 and no `NaN`. It means
+integer durations with a unit suffix, no number past 2^53-1 and no `NaN`. It means
 one object root, a declared policy for `null` against absent, an empty list for
 an empty set and an error for a missing item, and one error document. It covers
 the `schema_version` marker, when a change breaks, how readers treat unknown
@@ -46,7 +46,7 @@ lints the bytes and values. `schema_diff.py` compares the schemas against the
 last release and fails on a break that no ledger row acknowledges. A check that
 lacks its input prints under `did not run:` and is never a pass. Every
 house default, such as snake_case or whole-second timestamps, can be overridden
-once in `vocabulary.toml`.
+once, in `vocabulary.toml` or as one `[[pin]]` row in `exemptions.toml`.
 
 ## What it does not cover
 

@@ -1,9 +1,0 @@
-schema_version = 1
-
-[[tool]]
-name = "mytool"
-
-[exit.usage]
-python = 2
-rust = 64
-class = [2, 64]

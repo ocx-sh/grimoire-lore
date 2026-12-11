@@ -26,11 +26,11 @@ Stop when every dimension in scope has findings, `clean` or a `did not run:` ent
 
 ## Before you start
 
-- `CHECKS` is `.claude/skills/cli-json-reference/checks` (`$CLAUDE_CONFIG_DIR/skills/cli-json-reference/checks` when installed globally). Not installed: the `checks/` directory beside the `cli-json-reference` skill's `SKILL.md`. That skill is a requirement of this one and installs with it.
+- `CHECKS` is `.claude/skills/cli-json-reference/checks` (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/cli-json-reference/checks` when installed globally). Not installed: the `checks/` directory beside the `cli-json-reference` skill's `SKILL.md`. That skill is a requirement of this one and installs with it.
 - Tools: `python3` 3.11 or newer, standard library only, run as `python3 -I`. Optional: `uvx` for the pinned validator, `jq`, `timeout` and `script` for the probe blocks. A missing tool puts its rows under `did not run:`.
-- `BIN` is the binary under test at a version you name. An installed release and a dev build differ: say which one you ran. `TOOL` is its `[[tool]].name` in `vocabulary.toml`.
+- `BIN` is the binary under test at a version you name. An installed release and a dev build differ: say which one you ran. `TOOL` is its `[[tool]].name` in `vocabulary.toml`. `VERSION` is the X.Y.Z you ran.
 - Probe environment, for every binary run: an empty scratch directory, `HOME` set to an empty directory, stdin from `/dev/null`, `NO_COLOR=1`, the tool's offline flag. Never run a probe that writes outside the scratch directory or reaches a registry you do not own.
-- The project files the scripts read (**pinned** names, formats in `cli-json-reference/checks.md`): `vocabulary.toml`, `exemptions.toml`, `ledger.toml`, `retirements.toml`, `contract.toml`, `cases.toml`, `baseline/`. A missing file is an input gap, never a pass: its rows go under `did not run:` with the file name.
+- The project files the scripts read (**pinned** names, formats in `cli-json-reference/checks.md`): `vocabulary.toml`, `exemptions.toml`, `ledger.toml`, `retirements.toml`, `contract.toml`, `cases.toml`, `baseline/`. A project file the target does not have is an input gap, never a pass: leave its flag out, and the script lists the rows that need it under `did not run:` with the file name; passing a missing path exits 2. You may write `cases.toml`, `contract.toml` and a draft `vocabulary.toml` in the scratch directory to run the scripts, and list each under Needs the owner. Never write `exemptions.toml`, `ledger.toml` or `baseline/`.
 - The house defaults this skill applies are the **pinned** rows of `cli-arguments` and `json-documents`. An adopter overrides each once, in the file those skills name. An override at one call site is a finding.
 
 ## 1. Scope the review
@@ -49,8 +49,11 @@ A tool not under `[[tool]]` is foreign: its hits are `info:` lines, never findin
 Size, before any pass:
 
 ```sh
-git diff --numstat --merge-base origin/HEAD | awk '{n+=$1+$2} END{print n+0}'
+BASE=$(git merge-base HEAD origin/HEAD 2>/dev/null || git merge-base HEAD origin/main) || exit 2   # replace origin/main with your default branch
+git diff --numstat "$BASE" | awk '{n+=$1+$2} END{print n+0}'
 ```
+
+A target with no diff (an installed binary) writes `size: n/a` and takes the help walk's `capped` as its only limit.
 
 **Refuse more than one pass can hold** and ask for a split. Scrutiny per line falls with size. The **pinned** limits: a diff over 2,000 changed lines; a help walk that exits 1 with `capped=true` in its fidelity line (more than `--max-nodes`, default 400 command nodes); more than one tool's schemas in one schema pass. Split a large tool by command group and a family by tool, and say which part this report covers. Done: every target has a type, a version and a baseline or `no baseline`.
 
@@ -59,12 +62,12 @@ git diff --numstat --merge-base origin/HEAD | awk '{n+=$1+$2} END{print n+0}'
 Run the scripts first. They decide what a reader would argue about, and their `did not run:` lines say which passes must carry the load. Each script exits 0 clean, 1 on findings and 2 on bad usage, broken input or no rule able to run. Read the findings and the last two lines of every run, never only the exit code.
 
 ```sh
-python3 -I "$CHECKS"/surface_dump.py --extractor help --vocabulary vocabulary.toml --retirements retirements.toml -o surface.json -- "$BIN"
-python3 -I "$CHECKS"/surface_lint.py --vocabulary vocabulary.toml --exemptions exemptions.toml surface.json
-python3 -I "$CHECKS"/surface_diff.py --baseline baseline/surface.json --ledger ledger.toml --vocabulary vocabulary.toml surface.json
+python3 -I "$CHECKS"/surface_dump.py --extractor help --tool "$TOOL" --tool-version "$VERSION" --vocabulary vocabulary.toml --retirements retirements.toml -o "$TOOL".json -- "$BIN"
+python3 -I "$CHECKS"/surface_lint.py --vocabulary vocabulary.toml --exemptions exemptions.toml "$TOOL".json
+python3 -I "$CHECKS"/surface_diff.py --baseline baseline/surface.json --ledger ledger.toml --vocabulary vocabulary.toml "$TOOL".json
 python3 -I "$CHECKS"/schema_lint.py --contract contract.toml --vocabulary vocabulary.toml --exemptions exemptions.toml
 python3 -I "$CHECKS"/schema_diff.py --contract contract.toml --baseline baseline --ledger ledger.toml
-python3 -I "$CHECKS"/json_sample_lint.py --cases cases.toml --surface surface.json --vocabulary vocabulary.toml --exemptions exemptions.toml -- "$BIN"
+python3 -I "$CHECKS"/json_sample_lint.py --cases cases.toml --surface "$TOOL".json --vocabulary vocabulary.toml --exemptions exemptions.toml -- "$BIN"
 uvx check-jsonschema==0.40.0 --check-metaschema "$SCHEMA"
 ```
 
@@ -107,8 +110,8 @@ Skip a dimension the target lacks (a tool with no JSON mode has no document pass
 
 Run this step when the target is more than one tool. The cross-tool rows (FAM-VOC-02, 07, 12 among them) compare only the dumps of one call, so one call it is.
 
-1. **One registry.** Use the family's `vocabulary.toml`. None exists: build a draft from the template (`cp "$CHECKS"/vocabulary.toml vocabulary.toml`, set `family`, one `[[tool]]` row per binary with `name`, `runtime`, `owned`, `env_prefix`) and mark every row you could not confirm as a Needs the owner item. Never commit the draft as decided.
-2. **One dump per tool, one lint over all.** Dump each tool, then `python3 -I "$CHECKS"/surface_lint.py --vocabulary vocabulary.toml --exemptions exemptions.toml a.json b.json c.json`. Lint every tool's captured documents with its own `--tool`.
+1. **One registry.** Use the family's `vocabulary.toml`. None exists: build a draft from the template (`cp "$CHECKS"/vocabulary.toml vocabulary.toml`, set `family`, one `[[tool]]` row per binary with `name`, `runtime`, `owned`, `env_prefix`) and mark every row you could not confirm as a Needs the owner item. Never commit the draft as decided. Set `owned = true` for every tool the family builds, even with no exporter; the resulting FAM-GATE-01 SHOULD finding is reported, not worked around.
+2. **One dump per tool, one lint over all.** Dump each tool, then `python3 -I "$CHECKS"/surface_lint.py --vocabulary vocabulary.toml --exemptions exemptions.toml "$TOOL_A".json "$TOOL_B".json`, one `"$TOOL".json` per tool, all in one call. Lint every tool's captured documents with its own `--tool`.
 3. **The drift table.** For each concept two tools spell differently, write one row: concept, each tool's spelling with its command path or JSON pointer, the rule, and the spelling the registry pins. A concept the registry does not pin yet is a Needs the owner item, not a finding.
 
 ```
@@ -128,8 +131,9 @@ Before you report, try to disprove each finding. This is where false positives d
 2. **Scope.** The tool is under `[[tool]]`, the document is not a borrowed format, and the command is not a passthrough or a mirrored third-party surface. Out of scope: drop it.
 3. **Exemption and pin.** An `exemptions.toml` row matching `(rule, tool, pointer)` with an existing decision file, or a `[[pin]]` row naming the rule, makes it `exempt:`, not a finding. A row with no decision file is itself a FAM-GATE-05 finding.
 4. **Exception clause.** Read the row's own exceptions in the depth file (a fixed arity N>1 under ARGS-VAL-12, a registered `[[operand_pair]]` under ARGS-CMD-01, a `report_then_fail` command under JDOC-SHAPE-29). A matching clause kills the finding.
-5. **One defect, one finding.** Deduplicate by path or command and rule. A second rule goes in `also:`.
-6. **Scenario.** No concrete input, state and wrong outcome means a style opinion: drop it. Hedged wording ("may", "might", "could", "possibly") moves it to Needs human review.
+5. **Extractor limit.** A finding that rests on a field the fidelity line lists under `lost=` or `suspect` (a value type the registry guessed, an env name read from help prose, a leaf whose output mode is unknown) goes to Needs human review with that reason, never to Findings.
+6. **One defect, one finding.** Deduplicate by path or command and rule. A second rule goes in `also:`.
+7. **Scenario.** No concrete input, state and wrong outcome means a style opinion: drop it. Hedged wording ("may", "might", "could", "possibly") moves it to Needs human review.
 
 ## 6. Report
 
@@ -162,7 +166,7 @@ ran: surface_dump.py (help, mytool 1.3.2), surface_lint.py, surface_diff.py (bas
 did not run: schema_diff.py (no baseline/ schemas), ARGS-VAL-12 (field arity lost), JSCH dimension (no schemas in target)
 ```
 
-Every finding carries `at:` (a `file:line`, a command path with its flag, or a JSON pointer), `rule:`, `scenario:`, `evidence:`, `severity:` and `fix:`. Order Findings by severity, then by path. List SHOULD and CONSIDER apart from MUST: they never block, and a declined one is never re-raised. The last two lines are `ran:` and `did not run:`. End with a count per severity and per tool. A Needs human review item never counts toward a pass.
+Every finding carries `at:` (a `file:line`, a command path with its flag, or a JSON pointer), `rule:`, `scenario:`, `evidence:`, `severity:` and `fix:`. Order Findings by severity, then by path. List SHOULD and CONSIDER apart from MUST: they never block, and a declined one is never re-raised. Put the count per severity and per tool directly above `ran:`. The last two lines are `ran:` and `did not run:`. A Needs human review item never counts toward a pass.
 
 ## The MUST list
 
@@ -170,14 +174,14 @@ A hedge against the scoped skills not having fired: the merge-blocking rows in o
 
 - **Grammar** (ARGS-VAL-01, 10, 12, 14, 21, 22, 26, 29, 33): a boolean is a value-less switch; an optional value attaches with `=` only; one flag occurrence consumes one argv element; never comma-split a domain that can hold a comma; the first bare `--` ends options and is never a value; parse filters and instants before the work; a caller value reaching a child's argv is guarded and spawned without `sh -c`.
 - **Command shape** (ARGS-CMD-01, 15, 17, 23, 24, 25): one operand kind per command; `--check` exits 0, the pending-work code or a third code for any error; externals never shadow a built-in or retired name and resolve only from absolute PATH entries; declared operand arity; stdin is data only on `-` or a documented filter.
-- **Evolution** (ARGS-EVO-01 to 06, 08, 09): classify against the last release tag; remove or rename only through a window; a deprecated spelling works and warns `warning: OLD is deprecated and will be removed in X.Y.Z; use NEW`; a retired spelling prints its tombstone and exits the usage code.
+- **Evolution** (ARGS-EVO-01 to 06, 08, 09): classify against the last release tag; remove or rename only through a window; a deprecated spelling works and warns `warning: OLD is deprecated and will be removed in X.Y.Z; use NEW`; a retired spelling prints its tombstone and exits the usage code, or 78 for an env or config spelling.
 - **Seam** (SEAM-01, 05, 08, 15, 20, 22, 23, 26): env names derive from the key path; an invalid env or config value exits 78 naming it; env resolves before conflict checks; one `--format plain|json` at the root with `--json` as its alias; `-o` is a destination; the same JSON bytes on a pty and a pipe; secrets print `<redacted>`.
 - **Vocabulary** (FAM-VOC-02, 03, 05): one long name, one type and one meaning across the family; no registered forbidden synonym; `-h`, `-V` and `-v` bound only to help, version and verbose.
 - **Naming and encoding** (JDOC-NAME-01, 06, 12, 15, 17, 20, 22, 27, 31): snake_case keys and enum values; a string `type` tag on every union arm; RFC 3339 UTC instants ending `Z`; integer durations with a unit suffix; no number beyond 2^53 and no `NaN`; `sha256:` digests; no duplicate keys; one type per key.
 - **Document shape** (JDOC-SHAPE-01, 06, 09, 12, 22, 23, 25, 29): an object root that does not depend on the match count; the declared presence policy; counts and booleans never `null`; empty match exits 0 with `"items": []`, a missing exact name is `not_found`; streams open with `start` and close with one `end`; the findings record; the family error envelope.
 - **Versioning** (JDOC-EVO-01, 05, 06, 13, 14, 16, 17, 20): the marker is integer `schema_version`; bump by 1 on a break or a semantic change, never on an addition; new enum values are additive only where marked extensible; consumers check the marker first and keep unknown values; wire readers tolerate unknown members, project-config readers reject them with 78.
 - **Schemas** (JSCH-01, 02, 03, 06, 08, 09, 10, 18, 22): 2020-12 and a versioned absolute `$id`; a break ships a new `$id`; closure per document class and `unevaluatedProperties` on a composition; no `null` in a TOML schema; byte-equal goldens; only the `llm-portable` profile goes to an LLM API.
-- **Gates** (FAM-GATE-02, 05, 07, 10, 12, 16): `did not run` is never a pass; exemptions need a decision file and go stale when they match nothing; parse untrusted JSON with `strict_loads`; key case is decided on schemas only; the baseline is the last release tag; every diff change has a ledger row.
+- **Gates** (FAM-GATE-02, 05, 07, 10, 12, 14, 16, 23): `did not run` is never a pass; exemptions need a decision file and go stale when they match nothing; parse untrusted JSON with `strict_loads`; key case is decided on schemas only; the baseline is the last release tag; every schema is in `contract.toml` with its direction, and an open input root with its reader; every diff change has a ledger row; check scripts exit 0, 1 or 2 and set `allow_abbrev=False`.
 
 Shipped rows on the same surface are cited, never restated, and `exemptions.toml` never suppresses them: UX-CLI-07, 11, 12, UX-ACT-13, 17 and UX-TEXT (the `ux-cli` skill), UX-AGENT-01 to 14 (the `ux-agent-interfaces` skill), and the language sets' exit-code and stream rows. A finding against one of those goes to that skill's owner, never into this report's exemption advice.
 

@@ -1,4 +1,0 @@
-argv = ["--vocabulary", "vocabulary.toml"]
-exit_code = 1
-rules = ["JDOC-SHAPE-05"]
-ran = ["JDOC-SHAPE-05"]

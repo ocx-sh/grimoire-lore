@@ -47,10 +47,10 @@ them are MUST.
 ## Open decisions
 
 One envelope spelling is decided: `kind` and a top-level `exit_code`, as the
-Rust and Swift CLI contracts both pin. Three decisions about the language CLI
-contracts are not settled: an exit code for `conflict`, exit 69 against 75 for
-connection failures, and a required `retryable` field. The affected rows ship
-at the severity the skill states. Each names the decision it waits on.
+Rust and Swift CLI contracts both pin. One decision is open: whether `conflict`
+gets its own exit code. Until it lands, a conflict keeps the class slug
+`conflict` on the existing code. The affected rows ship at the severity the
+skill states. Each names the decision it waits on.
 
 ## What it does not cover
 

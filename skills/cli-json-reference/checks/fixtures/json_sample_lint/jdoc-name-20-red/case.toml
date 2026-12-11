@@ -1,4 +1,0 @@
-argv = ["sample.json"]
-exit_code = 1
-rules = ["JDOC-NAME-20"]
-ran = ["JDOC-NAME-20"]

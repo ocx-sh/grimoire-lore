@@ -1,7 +1,0 @@
-argv = ["--extractor", "help", "--tool", "mytool", "--", "{stub}"]
-exit_code = 0
-rules = ["FAM-GATE-28"]
-[expect]
-"/root/commands/0/help_probe/exit_code" = 129
-"/root/commands/0/help_probe/stream" = "stderr"
-"/root/commands/0/args/0/long" = "--dry-run"

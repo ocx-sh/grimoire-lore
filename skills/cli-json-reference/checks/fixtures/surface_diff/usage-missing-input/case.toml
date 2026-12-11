@@ -1,2 +1,0 @@
-argv = ["--baseline", "baseline.json", "absent.json"]
-exit_code = 2

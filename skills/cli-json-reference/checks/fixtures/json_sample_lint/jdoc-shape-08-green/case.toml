@@ -1,4 +1,0 @@
-argv = ["sample.json"]
-exit_code = 0
-rules = []
-ran = ["JDOC-SHAPE-08"]

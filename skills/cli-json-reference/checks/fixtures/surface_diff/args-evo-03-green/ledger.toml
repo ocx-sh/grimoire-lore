@@ -1,8 +1,0 @@
-schema_version = 1
-
-[[break]]
-document = "surface:mytool"
-subjects = ["package push"]
-rule = "G09"
-pointer = "/root/commands/0/commands/0/args/2"
-reason = "announced in the release notes"

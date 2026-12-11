@@ -26,6 +26,10 @@
       "description": "Release of the tool that was read, for example 2.47.1. Absent when the tool does not report one.",
       "minLength": 1
     },
+    "provenance": {
+      "$ref": "#/$defs/provenance",
+      "description": "Route of the top-level fields a caller supplies; today only tool_version, with route caller."
+    },
     "extractor": {
       "$ref": "#/$defs/extractor",
       "description": "Route and fidelity of the extraction."
@@ -91,11 +95,12 @@
         "output_mode",
         "env_vars",
         "exit_codes",
-        "retirements"
+        "retirements",
+        "tool_version"
       ]
     },
     "route": {
-      "description": "How a field value was obtained. native: the parser model. help: a documented help marker. completion: a shell completion script. capture: an in-process capture of the parser. prose: mined from help sentences. heuristic: a help pattern that is not a documented marker. registry: mapped through vocabulary.toml.",
+      "description": "How a field value was obtained. native: the parser model. help: a documented help marker. completion: a shell completion script. capture: an in-process capture of the parser. prose: mined from help sentences. heuristic: a help pattern that is not a documented marker. registry: mapped through vocabulary.toml. caller: given on the command line of the extractor, such as --tool-version.",
       "enum": [
         "native",
         "help",
@@ -103,7 +108,8 @@
         "capture",
         "prose",
         "heuristic",
-        "registry"
+        "registry",
+        "caller"
       ]
     },
     "provenance": {
@@ -122,6 +128,7 @@
         "bool",
         "count",
         "int",
+        "float",
         "string",
         "path",
         "glob",
@@ -211,12 +218,6 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "Processes started to build the dump."
-        },
-        "elapsed_ms": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "Wall time to build the dump, in milliseconds."
         },
         "capped": {
           "type": "boolean",

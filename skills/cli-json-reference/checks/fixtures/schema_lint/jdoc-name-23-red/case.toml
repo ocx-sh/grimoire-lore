@@ -1,4 +1,0 @@
-argv = ["--contract", "contract.toml", "--vocabulary", "vocabulary.toml"]
-exit_code = 1
-rules = ["JDOC-NAME-23"]
-ran = ["JDOC-NAME-23"]

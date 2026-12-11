@@ -1,4 +1,0 @@
-argv = ["--vocabulary", "vocabulary.toml", "surface.json"]
-exit_code = 0
-rules = []
-ran = ["FAM-GATE-01"]
