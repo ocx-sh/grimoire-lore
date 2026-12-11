@@ -1,0 +1,38 @@
+{
+  "created": "2026-12-11T17:31:09+01:00",
+  "description": "Everything a repository that ships a command-line tool needs to design, check and review its interface, with no page or stylesheet rule: the ux-cli skill that checks a tool by running it, the ux-agent-interfaces skill for JSON output, MCP servers and agent tool approval, the cli-arguments skill for flag grammar, command shape, env and config binding, one vocabulary across a tool family and deprecation, the json-documents skill for the spelling, shape, versioning and schemas of JSON a program emits or reads, and the cli-json-review skill that audits a tool or a tool family against both.",
+  "keywords": [
+    "cli",
+    "command-line",
+    "help-text",
+    "first-run",
+    "no-color",
+    "dry-run",
+    "json-output",
+    "error-envelope",
+    "mcp",
+    "tool-approval",
+    "arguments",
+    "flags",
+    "subcommands",
+    "env-vars",
+    "config-keys",
+    "deprecation",
+    "json-schema",
+    "schema-version",
+    "breaking-change",
+    "vocabulary",
+    "review"
+  ],
+  "kind": "bundle",
+  "license": "Apache-2.0",
+  "name": "cli-essentials",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/cli-essentials",
+  "repository": "https://github.com/ocx-sh/grimoire-lore",
+  "schema": 1,
+  "summary": "The command-line tool set: skills for what a CLI prints, its JSON output and MCP surface, argument and JSON document design, and an on-demand review"
+}
