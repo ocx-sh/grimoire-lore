@@ -1,0 +1,40 @@
+{
+  "created": "2026-12-11T16:24:39+01:00",
+  "description": "Design and review rules for JSON a program emits or reads - report and error documents, config, manifest, lock and state files, JSON Lines streams and their JSON Schemas - covering key and enum spelling, null versus absent, timestamps, durations, sizes, ids and large numbers, root shape, empty results, pagination and ordering, schema_version and breaking changes, reader strictness on unknown fields, schema dialect, $id, closure and generation, and the schema an LLM API consumes. Use when adding or renaming a JSON field, choosing null or omitting a key, adding an enum, timestamp, duration, size or id, deciding what an empty result or a missing item returns, paginating, bumping a version, deciding whether a reader rejects unknown fields, or writing, generating or diffing a JSON Schema, including one for an LLM tool or structured output. Not for MCP tool names, descriptions and approval, or whether a CLI has a JSON mode at all, which is ux-agent-interfaces, and not for flag grammar, which is cli-arguments.",
+  "keywords": [
+    "json",
+    "json-schema",
+    "jsonl",
+    "json-lines",
+    "schema-version",
+    "breaking-change",
+    "null",
+    "absent",
+    "snake-case",
+    "timestamp",
+    "duration",
+    "large-integer",
+    "digest",
+    "pagination",
+    "error-envelope",
+    "lockfile",
+    "config",
+    "unknown-fields",
+    "structured-output",
+    "llm",
+    "strict-mode",
+    "schemars",
+    "pydantic",
+    "serde"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "json-documents",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/json-documents",
+  "schema": 1,
+  "summary": "How JSON documents, streams and schemas are spelled, shaped, versioned and read across a tool family - 24 non-negotiables, named reading tests and stdlib scripts that lint schemas, samples and release diffs"
+}

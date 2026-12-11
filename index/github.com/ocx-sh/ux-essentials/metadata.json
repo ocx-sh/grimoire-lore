@@ -1,6 +1,6 @@
 {
-  "created": "2026-11-27T17:08:13+01:00",
-  "description": "Everything a repository with an interface needs to write, gate and review it: the ux-quality rule (a gate, twenty non-negotiables and eleven depth files on accessibility, states, forms, text, consequential actions, AI features and verification claims), the ux-cli skill that checks a command-line tool by running it, the ux-agent-interfaces skill for JSON output, MCP servers and agent tool approval, and the ux-review skill that grades a page, a CLI or a branch by hand and reports what no tool decides.",
+  "created": "2026-12-11T16:24:39+01:00",
+  "description": "Everything a repository with an interface needs to write, gate and review it: the ux-quality rule (a gate, twenty non-negotiables and eleven depth files on accessibility, states, forms, text, consequential actions, AI features and verification claims), the ux-cli skill that checks a command-line tool by running it, the ux-agent-interfaces skill for JSON output, MCP servers and agent tool approval, the ux-review skill that grades a page, a CLI or a branch by hand and reports what no tool decides, the cli-arguments skill for flag grammar, command shape, env and config binding, one vocabulary across a tool family and deprecation, the json-documents skill for the spelling, shape, versioning and schemas of JSON a program emits or reads, and the cli-json-review skill that audits a tool or a tool family against both.",
   "keywords": [
     "ux",
     "accessibility",
@@ -26,6 +26,16 @@
     "json-output",
     "error-envelope",
     "tool-approval",
+    "arguments",
+    "flags",
+    "subcommands",
+    "env-vars",
+    "config-keys",
+    "deprecation",
+    "json-schema",
+    "schema-version",
+    "breaking-change",
+    "vocabulary",
     "review"
   ],
   "kind": "bundle",
@@ -38,5 +48,5 @@
   "ref": "ghcr.io/ocx-sh/lore/ux-essentials",
   "repository": "https://github.com/ocx-sh/grimoire-lore",
   "schema": 1,
-  "summary": "The interface quality set: a rule for pages, apps and editor webviews, and skills for CLIs, machine-facing interfaces and on-demand UX review"
+  "summary": "The interface quality set: a rule for pages, apps and editor webviews, and skills for CLIs, machine-facing interfaces, argument and JSON document design, and on-demand review"
 }
