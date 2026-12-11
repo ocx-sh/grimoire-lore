@@ -352,6 +352,38 @@ tasks:
           | grep -v -i -E 'CI|cicd|pipeline|workflow|attempt|rerun|GitHub|GitLab|Buildkite|CircleCI|Azure|Jenkins|bug-report field') || true
         [ -z "$hits" ] || { echo "$hits"; echo "run id used for the per-process id"; exit 1; }
       #
+      # The CI set is checked WITHOUT a root: github-actions-quality globs
+      # GitHub paths this tree carries, but gitlab-ci-quality globs GitLab
+      # pipelines, components and func.yml, and no single tree carries both
+      # platforms. --forbid keeps workstation paths, the research corpus and
+      # fleet names out.
+      - "{{.PY}} .claude/skills/research-lang/scripts/check-artifacts.py --forbid '/home/mherwig' --forbid '.agents/research' --forbid 'research-lang/exemplars' --forbid 'ocx.sh' --forbid 'grimoire.rs' --forbid 'grimoire-rs/' --forbid 'ocx-sh/ocx' --forbid 'ocx-sh/website' --forbid '@ocx-sh/' --forbid 'grim-gui' --forbid 'sh.ocx' --forbid 'OCX_' --forbid 'GRIM_' --forbid 'ocx_' --forbid 'grim_' --forbid 'bep_to_otlp' --forbid 'ocx-mirror' --forbid 'indexbot' rules/github-actions-quality.md rules/gitlab-ci-quality.md skills/ci-review skills/ci-diagnose skills/github-action-author skills/gitlab-component-author skills/gitlab-function-author"
+      #
+      # Glob liveness for the same two rules runs against this tree, whose
+      # templates and fixtures carry the workflow, action, component and func.yml
+      # shapes. The twelve allow-absent names are correct globs that no tracked
+      # file here carries, and no fleet repository either: the `.yaml` twins of
+      # the workflow, action, Dependabot, actionlint and pipeline names, the
+      # gh-aw `.md` workflow source, the `actions.lock` lockfile, a `.gitlab/ci/`
+      # include, the `templates/NAME/template.yml` component layout, the older
+      # `step.yml` Functions name and the Duo agent config. An extension twin
+      # cannot be a typo. The other globs stay checked.
+      - "{{.PY}} .claude/skills/research-lang/scripts/check-artifacts.py --root . --allow-absent '**/.github/workflows/*.yaml' --allow-absent '**/.github/workflows/**/*.md' --allow-absent '**/.github/workflows/actions.lock' --allow-absent '**/action.yaml' --allow-absent '**/.github/dependabot.yaml' --allow-absent '**/.github/actionlint.yml' --allow-absent '**/.gitlab-ci.yaml' --allow-absent '**/.gitlab/ci/**/*.yml' --allow-absent '**/.gitlab/ci/**/*.yaml' --allow-absent '**/templates/*/template.yml' --allow-absent 'templates/*/template.yml' --allow-absent '**/step.yml' --allow-absent '**/.gitlab/duo/agent-config.yml' rules/github-actions-quality.md rules/gitlab-ci-quality.md"
+      - |
+        for s in skills/gitlab-ci-quality-reference/checks/*.py; do
+          {{.PY}} -I "$s" --self-test || exit 1
+        done
+      - "sh skills/github-actions-quality-reference/checks/selftest.sh"
+      - "sh skills/gitlab-ci-quality-reference/checks/selftest.sh"
+      - |
+        hits=$(git ls-files -z --cached --others --exclude-standard -- 'rules/github-actions-*' 'rules/gitlab-ci-*' 'skills/github-action*' 'skills/gitlab-*' 'skills/ci-*' 'bundles/ci-*' 'docs/github-action*' 'docs/gitlab-*' 'docs/ci-*' \
+          | xargs -0 -r grep -n -H -F -e ocx.sh -e grimoire.rs -e grimoire-rs -e ocx-sh/ocx -e sh.ocx -e OCX_ -e GRIM_ -e ocx_ -e grim_ -e grim.command -e .agents/research -e /home/ -e mherwig -e bep_to_otlp -e ocx-mirror -e indexbot --) || true
+        [ -z "$hits" ] || { echo "$hits"; echo "fleet name in a shipped CI file"; exit 1; }
+      - |
+        hits=$(git ls-files -z --cached --others --exclude-standard -- 'rules/github-actions-*' 'rules/gitlab-ci-*' 'skills/github-action*' 'skills/gitlab-*' 'skills/ci-*' 'bundles/ci-*' 'docs/github-action*' 'docs/gitlab-*' 'docs/ci-*' \
+          | xargs -0 -r grep -n -H -E -e 'sh\\+\.ocx' -e '(ocx|grim)\\?\|' -e '(^|[^-/a-z])ocx([^-a-z]|$)' --) || true
+        [ -z "$hits" ] || { echo "$hits"; echo "escaped or bare fleet name in a shipped CI file"; exit 1; }
+      #
       # The structural half of the platform-facts check (row grammar, https
       # URLs, date forms, intervals, compiling expect patterns). `--today` is
       # pinned to a date before any row was written, so no row is ever overdue

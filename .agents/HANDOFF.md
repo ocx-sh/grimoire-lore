@@ -1,3 +1,57 @@
+# CI program (AUTHORED 2026-12-11, ON BRANCH `ci-workflows`)
+
+`/research-lang` on CI pipeline definitions: GitHub Actions, GitLab CI/CD Components, GitLab Functions
+(ex CI/CD Steps, Experiment as of 2026-12). Frame `.agents/research/ci-frame.md`; map
+`.agents/research/ci-topic-map.md`; twelve consolidations
+`.agents/research/ci-{gha-security,gha-supply-chain,gha-workflow,gha-reuse,gitlab-components,gitlab-pipelines,gitlab-security,gitlab-functions,testing,cross-platform,structure,diagnose}.md`;
+artifact plan `.agents/research/ci-topic-map/scratch/artifact-plan.md`.
+
+## What shipped
+- rules/github-actions-quality (index) with skill github-actions-quality-reference: twelve depth files
+  (untrusted input, triggers, tokens and OIDC, supply chain, cache and artifacts, run control,
+  expressions and YAML, reusable workflows, actions, releases, agents in workflows, lint stack), dated
+  facts, self-testing checks, templates. 158 GHA rule IDs.
+- rules/gitlab-ci-quality (index) with skill gitlab-ci-quality-reference: twelve depth files (inputs,
+  components, catalog release, consuming components, rules and workflow, includes and reuse, run
+  control, tokens and secrets, supply chain, functions, lint and local), dated facts, checks, templates.
+  160 GL rule IDs. Functions lives here under an Experiment banner, not in its own rule.
+- Skills ci-review and ci-diagnose (both platforms), github-action-author, gitlab-component-author,
+  gitlab-function-author (refuses a production default without consent). Bundle ci-essentials.
+- Pointer sentences added to overlapping rows in rust-cargo, gradle, go, swift, nix, python, csharp and
+  shell references. No row rewritten or deleted.
+
+## Validation and convergence
+- Five grounding audits, nine scouts, 46 dives in two waves, each consolidation attacked by two refuters
+  and revised with IDs stable.
+- Three held-out rounds on disjoint public repositories (about 120 trees) plus six adversarial reviews
+  (content, literal runs of every author skill and ci-diagnose, trigger evals): 223 defects in round 1,
+  fixed per file. Every round still added long-tail failure classes; rounds 2 and 3 added two MUST rows
+  (GHA-TOK-08, GHA-UNIT-23 promoted). Stopped after round 3 by judgment, not by a dry round. Reports:
+  `.agents/research/ci-audit/heldout-r{1,2,3}-*.md`, `review-*.md`.
+- Not measured (no hosted runs, no GitLab token, no paid tier): the list in the map section "Wave 2".
+  A local GitLab CE container settled the CI Lint questions; gitlab.com-only behaviour stays inferred.
+- Clean clone `task ci` green; `grim build` green per artifact; online `grim publish --dry-run` cannot
+  check never-published packages without registry credentials.
+
+## Open, for the owner (other repositories were read-only; nothing was changed there)
+- GHSA-5xjx-3w67-w9x9 (critical) is live: `pypa/gh-action-pypi-publish` v1.14.2 in indexbot
+  `release.yml:77` and ocx-mirror-sdk `release.yml:73`; neither repository has an updater.
+- 111 mirror repositories: write-default token, 450 jobs without `permissions:`, 1459 checkouts
+  persisting credentials. One generator template, fix once.
+- This catalog's generated workflows fail the pinned actionlint 1.7.12 on `cache-mode` (a real keyword,
+  GA 2026-09-10); the set ships an actionlint config shim.
+- Sibling conflicts settled by pointer only: first-party pin exemption (CS-CI-08 R7) against GHA-PIN-01;
+  `permissions: {}` against `contents: read` (GHA-TOK-01 governs). Rewriting the sibling rows is open.
+- `dotnet-build` globs `.github/**/*.y*ml`: four rules now co-load on every workflow file.
+- 243 pre-existing `check-artifacts.py --root .` findings in other sets (dead globs, undefined ID cites).
+
+## Environment and cleanup
+- Exemplar and held-out clones under `~/.cache/research-lang/exemplars/ci`: deleted. Tool cache
+  `~/.cache/research-lang/ci-tools` kept. Worker scratch under `.agents/research/ci-*/scratch/*/` is
+  git-ignored.
+
+---
+
 # Telemetry program (LANDED 2026-12-04)
 
 `/research-lang telemetry` (cross-language domain: OpenTelemetry-first observability plus opt-in usage

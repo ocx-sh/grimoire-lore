@@ -15,6 +15,8 @@ line-length = 100
 # code and none of it is published, so the gate neither lints nor reformats
 # it. Reformatting a quoted script would change the evidence.
 # `skills/code-docs-reference/checks/fixtures/` holds planted violations by design; a fix breaks the tests.
+# The telemetry reference skills carry planted violations under `checks/fixtures/` too.
+# The CI reference skills carry planted violations under `checks/fixtures/` too.
 # The telemetry reference skills carry planted violations under `checks/fixtures/` too,
 # and so does `cli-json-reference`.
 exclude = [
@@ -26,6 +28,8 @@ exclude = [
     "skills/telemetry-quality-reference/checks/fixtures",
     "skills/telemetry-dashboards-reference/checks/fixtures",
     "skills/telemetry-correlate/checks/fixtures",
+    "skills/github-actions-quality-reference/checks/fixtures",
+    "skills/gitlab-ci-quality-reference/checks/fixtures",
     "skills/cli-json-reference/checks/fixtures",
 ]
 
