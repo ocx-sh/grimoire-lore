@@ -489,3 +489,99 @@ The wave-2 backlog. **Next** marks the ones to commission first.
 | glf-cache-artifacts | undocumented; wait for Beta | |
 | ci-platform-migration | contrast only per the frame; a `ci-migrate` skill is not in this set | |
 | ci-detection | four conflicting catalog definitions; owner item, not pipeline authoring | |
+
+## Wave 2
+
+Phase 6 (iterate), 2026-12-11. Every open question in the ten consolidations
+and every Deferred row was sorted into three classes: (a) answerable now by
+fetching primary sources or by a local experiment (actionlint, zizmor, act,
+gitlab-ci-local, step-runner, CodeQL CLI, Renovate in local mode, gitlab-runner
+in docker, and a throwaway GitLab CE container); (b) needs a live run on
+github.com or gitlab.com, or a hosted token, which this program does not have:
+recorded as **not measured**; (c) owner decision. 18 dives are commissioned
+from (a). The commissions are in
+[`ci-topic-map/scratch/wave2.json`](ci-topic-map/scratch/wave2.json), handed
+to each worker verbatim after the dive contract.
+
+**Local GitLab CE.** Eight dives start their own throwaway `gitlab/gitlab-ce`
+19.x container with a docker-executor runner (memory-capped at 6 GB). Each
+starts only with 10 GB free, gives the instance 30 minutes to become healthy,
+and otherwise falls back to docs plus gitlab-ci-local, marking server claims
+UNVERIFIED. This replaces the gitlab.com token for the CI Lint, Catalog,
+downstream, retry and Functions questions. It does not replace gitlab.com for
+tier defaults or Premium and Ultimate features. A result from a self-managed
+CE carries its version and a caveat against gitlab.com 19.7.
+
+### New groups
+
+| Group | Prefix | Feeds | Why new |
+|---|---|---|---|
+| `ci-diagnose` | none: procedure content | `ci-diagnose` skill (`references/github.md`, `references/gitlab.md`) | No group owned failure signals, log retrieval or re-run semantics; wave 1 fed the skill only indirectly |
+| `ci-structure` | none of its own: checkable rows continue `GHA-FLOW-29+` and `GL-FLOW-20+`, numbered at consolidation | `ci-review`, the three authoring skills, `GHA-FLOW`/`GL-FLOW` | Generated workflows, release trigger shape and thin pipelines are cross-platform structure decisions; `ci-gha-workflow` and `ci-gitlab-pipelines` are each single-platform |
+
+### Commissions
+
+| group | dive | label | settles |
+|---|---|---|---|
+| ci-gitlab-pipelines | gl-downstream | Child and multi-project pipelines: sources, strategy, status and variables | Deferred next; conflict 29; GL-CAT-02/03 file-per-variant; GL-FLOW-10 |
+| ci-gitlab-pipelines | gl-cancel-timeout-retry | interruptible, auto-cancel, resource_group, timeout and retry on GitLab | Deferred next; `retry:when` deprecation dates; GL-FLOW-03 interplay |
+| ci-gitlab-pipelines | gl-required-checks | Merge gating on GitLab: pipelines must succeed, skipped pipelines and filtered jobs | GL-FLOW-11 open question |
+| ci-gitlab-security | gl-protected-envs | Protected environments and deployment approvals as the GitLab deploy gate | Deferred; GL-SEC-05 open question |
+| ci-gitlab-security | gl-security-live | Server-side security claims measured on a local GitLab instance | Owner decision 2 (self-managed half); GL-SEC-04/06/13/14 |
+| ci-gitlab-components | gl-catalog-live | Catalog publishing, tag forms, version immutability and consumer pins on a real instance | `v1.0.0`/`+build` tags; version immutability; Renovate; `CI_CATALOG_ROOT`; `$CI_SERVER_FQDN` in `remote:` |
+| ci-gitlab-functions | glf-runner | A real `run:` job on gitlab-runner with the docker executor | GL-FUNC-10/14 promotion; `vars` scope; multi-arch fallback; v0.47.0 |
+| ci-gha-workflow | gha-schedule | Scheduled workflows: silent cron death, drift and the 60-day disable | Deferred next; 150 fleet scheduled workflows |
+| ci-gha-workflow | gha-event-payloads | Event payload shape traps: reading the wrong field for the event | ci-cross-platform request: `pull_request.*` under `issue_comment` |
+| ci-gha-workflow | gha-keyword-availability | Availability, runner floors and GHES status of the 2025-2026 workflow keywords | `queue`, background steps, `case()` on GHES; `fromJSON('')` from runner source; `-latest` on larger runners |
+| ci-gha-security | gha-trust-facts | Unsettled token, OIDC, cache-mode and advisory facts from primary sources | `models` scope, `ref_protected`, scoped secrets, artifact-metadata scope, GHSL-2025-091, EMU charset, cache-mode defaults from source, zizmor checkout audit name |
+| ci-testing | gl-lint-live | CI Lint and pipeline simulation on a local GitLab CE: every queued server question | GL-GATE-09; conflicts 23 and 24; every queued CI Lint question from components, pipelines, functions and testing; glab exit codes |
+| ci-testing | gha-lint-extend | CodeQL actions queries, zizmor auditor and action-metadata schema against the planted corpus | GHA-GATE-06/10/12; check-jsonschema on `action.yml`; `unpinned-images` on `runs.image` |
+| ci-structure | gha-generated-workflows | Generated workflow files: render tests, drift guards and lint of the output | Deferred next; 65 percent of fleet files generated; GHA-GATE-09 |
+| ci-structure | ci-release-trigger-shape | Release trigger shape: tag push, release PR or dispatch, with ancestry and gates | Deferred next; 8 of 9 fleet tag releases skip ancestry |
+| ci-structure | ci-thin-pipeline | Thin CI with logic in a task runner: where it holds and where it breaks | Deferred next; scout sources were search-only |
+| ci-diagnose | ci-diagnose-signals | Diagnosing GitHub Actions runs: signals, logs, classification and re-run semantics | Deferred next (GitHub half) |
+| ci-diagnose | ci-diagnose-signals-gitlab | Diagnosing GitLab pipelines: statuses, failure reasons, glab retrieval and retry semantics | Deferred next (GitLab half) |
+
+Class (a), not commissioned (wave-3 backlog): gha-immutable-releases (can
+older releases become immutable; the API field for the setting);
+ci-local-execution residuals (dummy `-s GITHUB_TOKEN`, cache scope by branch,
+service hostnames in `container:`); claude-code-action write-access check and
+auto-mode default (source read); gha-copilot-agent firewall scope (docs);
+gl-cache 494478 fix content (18.7 security notes); component-body schema that
+tolerates `$[[ ]]`; gl-artifacts-reports; ci-flaky-policy beyond what the two
+diagnose dives cover; the remaining Deferred rows without "next".
+
+### Not measured (b): needs a hosted run or token
+
+Each is recorded in the owning consolidation as NOT MEASURED with the
+experiment that would settle it. Wave-2 dives that touch one of them state the
+same.
+
+- **gha-run-gates:** the check state of a `!cancelled()` gate after a manual cancel (Pending, skipped-green or absent); whether `paths:` is ignored on `merge_group` in practice (docs side goes to gha-keyword-availability).
+- **gha-reusable-workflows:** the check-run name of a called job (`caller / callee`); whether a callee `permissions:` above the caller ceiling is rejected or clamped.
+- **gha-cache-artifact-trust:** hosted confirmation of per-trigger cache `read` defaults, callee `cache-mode` clamping and `ACTIONS_CACHE_MODE` visibility (source-side answers go to gha-trust-facts); whether an upload covering `$RUNNER_TEMP` reaches the checkout v6 credential file.
+- **gha-privileged-triggers:** the `pull_request_target` default block observed on a public scratch repository, with its annotation text.
+- **gha-token-secrets-oidc:** GCP attribute-condition and AWS `job_workflow_ref` trust conditions against real clouds.
+- **gha-expressions-yaml:** `fromJSON('')` on a live runner (source reading goes to gha-keyword-availability).
+- **gha-pin-or-lock:** Dependabot lockfile regeneration, version-comment rewrites and "Require lockfile" plan availability on a pushed repository.
+- **gha-lint-stack:** zizmor online audits with a fork-PR `github.token` and on private action repositories; the `zizmorcore/zizmor-action` SARIF exit behaviour in a real run.
+- **gha-action-authoring:** `INPUT_*` env vars for composite and Docker actions on the hosted runner.
+- **gha-unit-test-release:** whether a draft release creates its tag at publish time.
+- **gl-tokens-oidc:** a gitlab.com ID token `sub` with `ref_protected` (the CE value comes from gl-security-live); the 19.7 token-exchange contract in use; AWS GitLab.com condition keys against real AWS; GCP CEL `attribute_condition` against a real pool.
+- **gl-variables-secrets-forks:** fork-in-parent default per gitlab.com tier (the CE default comes from gl-security-live).
+- **Premium and Ultimate features:** protected environments and approvals in use, Secrets Manager, merge trains, pipeline execution policies, external status checks.
+- **ci-agents-in-pipelines (GitLab):** a Duo flow on a fork MR description; pipeline-event triggers (18.9 Experiment).
+- **gha-copilot-agent:** whether setup steps run inside the integrated firewall, observed.
+- **ci-agent-authoring-failures:** the 12-prompt re-run across models and cutoffs, and the A/B with the rules loaded (needs model API access outside this program).
+
+### Owner decisions (c)
+
+Carried from the consolidations; none blocks wave 2.
+
+- **Catalog supersession (edits other sets):** rust CI-01/02/03/06/11/14, GRADLE-CI-09/10/12, GO-REL-11/12, SW-GATE-23, SW-REL-16, NIX-GATE-12, NIX-INP-11, PY-GATE-05/06, PY-PKG-10, TS-PKG-16, REL-06, DN-REL-12, CS-CI-02/03, CS-CI-08 R6/R7, PY-TEST-07/08, SH-CI-15, SH-CI-21, SH-CI-29 scope line, TEL-CI-10 and TEL-BUILD-01 pointers, `dotnet-build` glob narrowing, `ci-gl-extract.py` extracting `run:` bodies.
+- **GitHub policy:** confirm SHA pin as default over the lockfile tier (Tier L); whether GHA-PIN-01 stays MUST for every job or only privileged jobs; GHA-PIN-12 runbook placement; GHA-FLOW-12/28 timeout table as normative defaults or "about 2x p95"; GHA-UNIT-17 severity; actionlint exit plan (trigger for a fork); octoscan GHA-AGENT-14 waiting for a tagged release; whether the reference skill ships the hidden-content precheck script.
+- **GitLab policy:** GL-CAT-10 SHA pins as MUST; GL-CAT-09 README input-table policy; GL-CAT-08 tag refusal (may the author skill push a tag after approval); minimum GitLab version targeted (gitlab.com current versus self-managed 18.x); GL-SEC-19 digest pins raised to MUST to match GHA-PIN; settings rules (GL-SEC-07/10/11/14/21) in the reference skill only; GL-FUNC-08 same-org pin form; refusal versus warning in `gitlab-function-author`; whether adopters give the MR lint job an `api`-scope token (GL-GATE-09) or accept `NOT RUN`; the MR-mode default of GL-FLOW-03.
+- **Test bed:** a gitlab.com project with a token, or a GitHub scratch repository, for the not-measured list above. Wave 2 covers only the self-managed half through local CE.
+- **Glob:** accept the spurious `templates/*.yml` load on `skills/telemetry-correlate/templates/otel-close-run.yml` or move that file.
+- **Fleet follow-ups (findings only, fleet read-only):** public status of the three `pull_request_target` repositories; `grimoire-lore` `validate.yml:88-94` under checkout v7.0.1; the generator fix for 450 mirror jobs; required checks bound in 36 of 38 repositories; GHSA-5xjx in two release workflows; `copier` 0-day automerge; online zizmor; gate changes (zizmor 1.33.1 pedantic, drop `--no-online-audits`, lint generated files, shellcheck, actionlint shim, `self-repository` disable); conventions local-reference self-test, draft-plus-dispatch release, `v*` tag ruleset and `main` protection; `$/` adoption now or after actionlint #732; one reusable workflow for the `ocx` and `ocx-mirror` release pipelines; mirror `claude.yml` permission check, `--allowedTools '*'` in `ocx` `claude-write.yml`, `--permission-mode default`.
+- **ci-detection:** four conflicting catalog definitions (deferred, owner item).

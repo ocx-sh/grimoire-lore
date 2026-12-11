@@ -1,0 +1,323 @@
+[
+  {
+    "id": "P01",
+    "title": "CI rule indexes and reference SKILL.md files",
+    "files": [
+      "rules/github-actions-quality.md",
+      "rules/gitlab-ci-quality.md",
+      "skills/github-actions-quality-reference/SKILL.md",
+      "skills/gitlab-ci-quality-reference/SKILL.md"
+    ],
+    "reads": [
+      ".agents/research/ci-topic-map.md",
+      ".agents/research/ci-testing.md",
+      ".agents/research/ci-gha-security.md",
+      ".agents/research/ci-gitlab-security.md",
+      ".agents/research/ci-gitlab-pipelines.md",
+      ".agents/research/ci-audit/catalog-inventory.md"
+    ],
+    "plan_sections": ["0", "1.1", "1.2", "1.3", "2.1", "2.2", "3.2", "3.4", "4.2", "4.3", "4.4", "4.5", "10"],
+    "notes": "Index bodies under 200 lines (target 150). Copy rules/telemetry-quality.md and skills/telemetry-quality-reference/SKILL.md shapes. SKILL.md File|Holds table names every depth file plus references/facts.md, then checks/ and templates/ tables from sections 4.2-4.5. Non-negotiable rows paste-ready from 2.1/2.2."
+  },
+  {
+    "id": "P02",
+    "title": "GitHub Actions depth files: untrusted input, triggers, tokens, cache, agents",
+    "files": [
+      "skills/github-actions-quality-reference/untrusted-input.md",
+      "skills/github-actions-quality-reference/triggers.md",
+      "skills/github-actions-quality-reference/tokens-and-oidc.md",
+      "skills/github-actions-quality-reference/cache-and-artifacts.md",
+      "skills/github-actions-quality-reference/agents-in-workflows.md"
+    ],
+    "reads": [
+      ".agents/research/ci-gha-security.md",
+      ".agents/research/ci-gha-workflow.md",
+      ".agents/research/ci-gha-workflow/gha-schedule.md",
+      ".agents/research/ci-gha-workflow/gha-event-payloads.md",
+      ".agents/research/ci-cross-platform.md",
+      ".agents/research/ci-structure.md",
+      ".agents/research/ci-diagnose.md"
+    ],
+    "plan_sections": ["0", "3.1", "3.2", "3.5", "10"],
+    "notes": "IDs: SEC-01..04; SEC-05..08 + FLOW-29..39; SEC-09 + TOK-01..07; CACHE-01..06; AGENT-01..14. Apply GHA-TOK-05 tag-policy and GHA-FLOW-32 alert-condition amendments. Checks used: job_permissions.awk, agent_prompt.awk, copilot_setup.awk."
+  },
+  {
+    "id": "P03",
+    "title": "GitHub Actions depth files: run control, expressions and YAML",
+    "files": [
+      "skills/github-actions-quality-reference/run-control.md",
+      "skills/github-actions-quality-reference/expressions-and-yaml.md"
+    ],
+    "reads": [
+      ".agents/research/ci-gha-workflow.md",
+      ".agents/research/ci-gha-workflow/gha-keyword-availability.md",
+      ".agents/research/ci-structure.md",
+      ".agents/research/ci-diagnose.md",
+      ".agents/research/ci-testing.md"
+    ],
+    "plan_sections": ["0", "3.1", "3.2", "3.5", "10"],
+    "notes": "IDs: FLOW-01..16, 28, 57, 58, 59, 60 in run-control.md; FLOW-18..27, 40, 41 in expressions-and-yaml.md. Apply GHA-FLOW-01 (contains form tests cancelled) and GHA-FLOW-07 (Tags: see GHA-FLOW-51) amendments. Gate snippet uses printf plus jq, never <<<."
+  },
+  {
+    "id": "P04",
+    "title": "GitHub Actions depth files: supply chain, reusable workflows, actions, releases",
+    "files": [
+      "skills/github-actions-quality-reference/supply-chain.md",
+      "skills/github-actions-quality-reference/reusable-workflows.md",
+      "skills/github-actions-quality-reference/actions.md",
+      "skills/github-actions-quality-reference/releases.md"
+    ],
+    "reads": [
+      ".agents/research/ci-gha-supply-chain.md",
+      ".agents/research/ci-gha-reuse.md",
+      ".agents/research/ci-structure.md",
+      ".agents/research/ci-gha-workflow.md"
+    ],
+    "plan_sections": ["0", "3.1", "3.2", "3.3", "3.5", "10"],
+    "notes": "IDs: PIN-01..13; UNIT-01, 02, 04, 06, 07; UNIT-03, 05, 09..15 + FLOW-17; FLOW-50..53 + UNIT-16, 18..22. Retired sentences for GHA-UNIT-08 (reusable-workflows.md) and GHA-UNIT-17 (releases.md). PIN-01 MUST for every owner. Never invent a SHA in a snippet; use the 40-zero placeholder plus comment."
+  },
+  {
+    "id": "P05",
+    "title": "Gate depth files and dated facts, both platforms",
+    "files": [
+      "skills/github-actions-quality-reference/lint-stack.md",
+      "skills/gitlab-ci-quality-reference/lint-and-local.md",
+      "skills/github-actions-quality-reference/references/facts.md",
+      "skills/gitlab-ci-quality-reference/references/facts.md"
+    ],
+    "reads": [
+      ".agents/research/ci-testing.md",
+      ".agents/research/ci-testing/gha-lint-extend.md",
+      ".agents/research/ci-testing/gl-lint-live.md",
+      ".agents/research/ci-structure.md",
+      ".agents/research/ci-diagnose.md",
+      ".agents/research/ci-gha-security.md",
+      ".agents/research/ci-gha-supply-chain.md",
+      ".agents/research/ci-gha-workflow.md",
+      ".agents/research/ci-gha-reuse.md",
+      ".agents/research/ci-gitlab-components.md",
+      ".agents/research/ci-gitlab-pipelines.md",
+      ".agents/research/ci-gitlab-security.md",
+      ".agents/research/ci-gitlab-functions.md",
+      ".agents/research/ci-cross-platform.md"
+    ],
+    "plan_sections": ["0", "3.1", "3.2", "3.4", "3.5", "10"],
+    "notes": "IDs: GHA-GATE-01..16 + GHA-FLOW-54..56; GL-GATE-01..17 + GL-FLOW-61. Apply GHA-GATE-09 (ci-structure a and b) and GL-GATE-11 (GITLAB_CI) and GL-GATE-09 (measured on CE 19.6.3) amendments. Facts: GHA-F01..F47, GL-F01..F51 from 3.5; confirm each expect literal by fetch; must pass skills/channel-publishing/checks/facts_check.py --today 2000-01-01."
+  },
+  {
+    "id": "P06",
+    "title": "GitLab depth files: inputs, components, catalog, consuming, Functions",
+    "files": [
+      "skills/gitlab-ci-quality-reference/inputs.md",
+      "skills/gitlab-ci-quality-reference/components.md",
+      "skills/gitlab-ci-quality-reference/catalog-release.md",
+      "skills/gitlab-ci-quality-reference/consuming-components.md",
+      "skills/gitlab-ci-quality-reference/functions.md"
+    ],
+    "reads": [
+      ".agents/research/ci-gitlab-components.md",
+      ".agents/research/ci-gitlab-components/gl-catalog-live.md",
+      ".agents/research/ci-gitlab-functions.md",
+      ".agents/research/ci-gitlab-functions/glf-runner.md",
+      ".agents/research/ci-testing.md"
+    ],
+    "plan_sections": ["0", "3.1", "3.3", "3.4", "3.5", "10"],
+    "notes": "IDs: INPUT-01..10; COMP-01..10; CAT-01, 02, 04..09, 17; CAT-10..16; FUNC-01..17. Retired sentence for GL-CAT-03 in catalog-release.md. functions.md opens with the Experiment banner [GL-F37]. Checks used: gl_lint.py spec/semver, func_*.awk, func_yml.sh."
+  },
+  {
+    "id": "P07",
+    "title": "GitLab depth files: rules and workflow, includes, run control, tokens and secrets, supply chain",
+    "files": [
+      "skills/gitlab-ci-quality-reference/rules-and-workflow.md",
+      "skills/gitlab-ci-quality-reference/includes-and-reuse.md",
+      "skills/gitlab-ci-quality-reference/run-control.md",
+      "skills/gitlab-ci-quality-reference/tokens-and-secrets.md",
+      "skills/gitlab-ci-quality-reference/supply-chain.md"
+    ],
+    "reads": [
+      ".agents/research/ci-gitlab-pipelines.md",
+      ".agents/research/ci-gitlab-pipelines/gl-cancel-timeout-retry.md",
+      ".agents/research/ci-gitlab-pipelines/gl-downstream.md",
+      ".agents/research/ci-gitlab-pipelines/gl-required-checks.md",
+      ".agents/research/ci-gitlab-security.md",
+      ".agents/research/ci-gitlab-security/gl-protected-envs.md",
+      ".agents/research/ci-gitlab-security/gl-security-live.md",
+      ".agents/research/ci-structure.md",
+      ".agents/research/ci-diagnose.md",
+      ".agents/research/ci-cross-platform.md"
+    ],
+    "plan_sections": ["0", "3.1", "3.3", "3.4", "3.5", "10"],
+    "notes": "IDs: FLOW-01..11, 19, 20; FLOW-12, 13, 14, 17, 18, 51..54; FLOW-15, 16, 21..33, 50, 60; SEC-01..14, 23..26, 50..53; SEC-15..22. Apply GL-FLOW-09 severity split and GL-FLOW-60 trim (first sentence plus verification only). Checks used: gljobs.awk, workflow_rules.awk, changes_paths.awk, include_vars.awk, gl_lint.py vars/trig/tags."
+  },
+  {
+    "id": "P08",
+    "title": "GitHub Actions checks, fixtures and templates",
+    "files": [
+      "skills/github-actions-quality-reference/checks/file_gate.awk",
+      "skills/github-actions-quality-reference/checks/job_permissions.awk",
+      "skills/github-actions-quality-reference/checks/tag_release.awk",
+      "skills/github-actions-quality-reference/checks/composite_outputs.awk",
+      "skills/github-actions-quality-reference/checks/composite_prepost.awk",
+      "skills/github-actions-quality-reference/checks/agent_prompt.awk",
+      "skills/github-actions-quality-reference/checks/copilot_setup.awk",
+      "skills/github-actions-quality-reference/checks/docker_final_stage.sh",
+      "skills/github-actions-quality-reference/checks/local_actions.sh",
+      "skills/github-actions-quality-reference/checks/selftest.sh",
+      "skills/github-actions-quality-reference/checks/fixtures/**",
+      "skills/github-actions-quality-reference/templates/actionlint.yaml",
+      "skills/github-actions-quality-reference/templates/zizmor.yaml",
+      "skills/github-actions-quality-reference/templates/lint-workflow.yaml",
+      "skills/github-actions-quality-reference/templates/gate-job.yaml",
+      "skills/github-actions-quality-reference/templates/release-verify.yaml",
+      "skills/github-actions-quality-reference/templates/dependabot.yaml"
+    ],
+    "reads": [
+      ".agents/research/ci-gha-security.md",
+      ".agents/research/ci-gha-reuse.md",
+      ".agents/research/ci-gha-supply-chain.md",
+      ".agents/research/ci-cross-platform.md",
+      ".agents/research/ci-structure.md",
+      ".agents/research/ci-testing.md",
+      ".agents/research/ci-testing/gha-lint-extend.md"
+    ],
+    "plan_sections": ["4.1", "4.2", "4.3", "10"],
+    "notes": "Copy file_gate.awk verbatim from skills/code-docs-reference/checks/file_gate.awk. POSIX awk and sh only; prove selftest.sh under dash, busybox sh, AWK=mawk and AWK='busybox awk'. Templates use .yaml or subdirectories so the GitLab templates/*.yml glob never loads. No fleet names in fixtures."
+  },
+  {
+    "id": "P09",
+    "title": "GitLab checks, fixtures and templates",
+    "files": [
+      "skills/gitlab-ci-quality-reference/checks/file_gate.awk",
+      "skills/gitlab-ci-quality-reference/checks/gljobs.awk",
+      "skills/gitlab-ci-quality-reference/checks/workflow_rules.awk",
+      "skills/gitlab-ci-quality-reference/checks/changes_paths.awk",
+      "skills/gitlab-ci-quality-reference/checks/include_vars.awk",
+      "skills/gitlab-ci-quality-reference/checks/func_job_scripts.awk",
+      "skills/gitlab-ci-quality-reference/checks/func_default_scripts.awk",
+      "skills/gitlab-ci-quality-reference/checks/func_script_inject.awk",
+      "skills/gitlab-ci-quality-reference/checks/func_exec_inject.awk",
+      "skills/gitlab-ci-quality-reference/checks/gl_lint.py",
+      "skills/gitlab-ci-quality-reference/checks/func_yml.sh",
+      "skills/gitlab-ci-quality-reference/checks/server_lint.sh",
+      "skills/gitlab-ci-quality-reference/checks/selftest.sh",
+      "skills/gitlab-ci-quality-reference/checks/schemas/**",
+      "skills/gitlab-ci-quality-reference/checks/fixtures/**",
+      "skills/gitlab-ci-quality-reference/templates/workflow-rules.yml",
+      "skills/gitlab-ci-quality-reference/templates/lint-job.gitlab-ci.yml",
+      "skills/gitlab-ci-quality-reference/templates/deploy-job.yml",
+      "skills/gitlab-ci-quality-reference/templates/ancestry-job.yml",
+      "skills/gitlab-ci-quality-reference/templates/renovate.json"
+    ],
+    "reads": [
+      ".agents/research/ci-gitlab-pipelines.md",
+      ".agents/research/ci-gitlab-components.md",
+      ".agents/research/ci-gitlab-security.md",
+      ".agents/research/ci-gitlab-functions.md",
+      ".agents/research/ci-testing.md",
+      ".agents/research/ci-testing/gl-lint-live.md",
+      ".agents/research/ci-structure.md"
+    ],
+    "plan_sections": ["4.1", "4.4", "4.5", "10"],
+    "notes": "gl_lint.py is stdlib only, modelled on skills/telemetry-dashboards-reference/checks/burn_lint.py; subcommands spec, vars (--merged), trig, tags, semver; anchors, aliases and merge keys mean did not run with exit 2. ruff py311 line 100. server_lint.sh exits 3 without GL_LINT_TOKEN. Vendor func.yml schemas with a .sha sidecar; never fetch at check time."
+  },
+  {
+    "id": "P10",
+    "title": "Procedure skills ci-review and ci-diagnose",
+    "files": [
+      "skills/ci-review/SKILL.md",
+      "skills/ci-review/references/github.md",
+      "skills/ci-review/references/gitlab.md",
+      "skills/ci-diagnose/SKILL.md",
+      "skills/ci-diagnose/references/github.md",
+      "skills/ci-diagnose/references/gitlab.md"
+    ],
+    "reads": [
+      ".agents/research/ci-diagnose.md",
+      ".agents/research/ci-testing.md",
+      ".agents/research/ci-cross-platform.md",
+      ".agents/research/ci-topic-map.md",
+      ".agents/research/ci-gha-security.md",
+      ".agents/research/ci-gitlab-security.md",
+      ".agents/research/ci-gitlab-pipelines.md"
+    ],
+    "plan_sections": ["1.4", "2.1", "2.2", "5", "5.1", "5.2", "10"],
+    "notes": "Bodies under 500 lines. Frontmatter verbatim from 1.4. ci-review repeats the two index tables as a bounded checklist and cites depth IDs only; settings read with GET calls only. ci-diagnose carries the ci-diagnose.md classification and retry tables verbatim; retry is proposed and only executed under a grant. Literal reference paths, never brace globs."
+  },
+  {
+    "id": "P11",
+    "title": "Authoring skills for GitHub actions, GitLab components and GitLab Functions",
+    "files": [
+      "skills/github-action-author/SKILL.md",
+      "skills/github-action-author/references/unit-kinds.md",
+      "skills/github-action-author/templates/composite/action.yml",
+      "skills/github-action-author/templates/javascript/action.yml",
+      "skills/github-action-author/templates/docker/action.yml",
+      "skills/github-action-author/templates/docker/Dockerfile",
+      "skills/github-action-author/templates/reusable/workflow.yaml",
+      "skills/github-action-author/templates/self-test.yaml",
+      "skills/github-action-author/templates/release.yaml",
+      "skills/gitlab-component-author/SKILL.md",
+      "skills/gitlab-component-author/references/component-contract.md",
+      "skills/gitlab-component-author/templates/component.yml",
+      "skills/gitlab-component-author/templates/self-test.gitlab-ci.yml",
+      "skills/gitlab-component-author/templates/README.md",
+      "skills/gitlab-function-author/SKILL.md",
+      "skills/gitlab-function-author/references/step-runner.md",
+      "skills/gitlab-function-author/templates/func.yml",
+      "skills/gitlab-function-author/templates/publish.gitlab-ci.yml",
+      "skills/gitlab-function-author/templates/test.sh"
+    ],
+    "reads": [
+      ".agents/research/ci-gha-reuse.md",
+      ".agents/research/ci-gha-supply-chain.md",
+      ".agents/research/ci-gitlab-components.md",
+      ".agents/research/ci-gitlab-components/gl-catalog-live.md",
+      ".agents/research/ci-gitlab-functions.md",
+      ".agents/research/ci-gitlab-functions/glf-runner.md",
+      ".agents/research/ci-testing.md",
+      ".agents/research/ci-structure.md"
+    ],
+    "plan_sections": ["1.4", "5", "5.3", "5.4", "5.5", "10"],
+    "notes": "Bodies under 500 lines. Frontmatter verbatim from 1.4. GitHub templates live in subdirectories or use .yaml so the GitLab templates/*.yml glob never loads them. gitlab-function-author refuses without Experiment consent; gitlab-component-author never pushes a tag without approval. No invented SHAs."
+  },
+  {
+    "id": "P12",
+    "title": "Wiring, docs, bundle, mark and sibling pointer sentences",
+    "files": [
+      "publish.toml",
+      "bundles/ci-essentials.toml",
+      "docs/github-actions-quality.md",
+      "docs/github-actions-quality-reference.md",
+      "docs/gitlab-ci-quality.md",
+      "docs/gitlab-ci-quality-reference.md",
+      "docs/ci-review.md",
+      "docs/ci-diagnose.md",
+      "docs/github-action-author.md",
+      "docs/gitlab-component-author.md",
+      "docs/gitlab-function-author.md",
+      "docs/ci-essentials.md",
+      "assets/glyphs/ci.svg",
+      "assets/lore-ci.svg",
+      "taskfile.yml",
+      ".github/workflows/python.yml",
+      "ruff.toml",
+      "rules/rust-cargo.md",
+      "skills/gradle-build-reference/ci.md",
+      "skills/go-modules-reference/release.md",
+      "skills/swift-package-reference/gates.md",
+      "skills/nix-quality-reference/gates.md",
+      "skills/python-quality-reference/ci-gate.md",
+      "skills/csharp-quality-reference/testing.md",
+      "skills/shell-quality-reference/ci.md"
+    ],
+    "reads": [
+      ".agents/research/ci-audit/catalog-inventory.md",
+      ".agents/research/ci-topic-map.md",
+      ".agents/research/ci-gha-supply-chain.md",
+      ".agents/research/ci-gha-security.md",
+      ".agents/research/ci-testing.md"
+    ],
+    "plan_sections": ["1.5", "6", "7", "9", "10"],
+    "notes": "Finish last: docs cost sentence measures rule bytes after P01 lands. Sibling edits append one pointer sentence inside the existing row cell; no deletions, rewrites, added lines or glob changes; re-locate rows by ID. Logo via python3 scripts/make-mark.py ci assets/glyphs/ci.svg --disc '#2563EB' --ink '#FFFFFF' --glyph-stroke '#FFFFFF'. python.yml: add path globs only."
+  }
+]

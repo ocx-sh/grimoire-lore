@@ -8,6 +8,9 @@ consolidates:
   - .agents/research/ci-gitlab-components/gl-component-design.md
   - .agents/research/ci-gitlab-components/gl-component-test-release.md
   - .agents/research/ci-gitlab-components/gl-component-consume.md
+  - .agents/research/ci-gitlab-components/gl-catalog-live.md (wave 2, live GitLab CE 19.6.3)
+  - .agents/research/ci-gitlab-components/refute-facts.md
+  - .agents/research/ci-gitlab-components/refute-checks.md
   - .agents/research/ci-gitlab-components/scratch/ (fixtures and tool output, where cited)
   - .agents/research/ci-audit/gitlab-exemplars.md
   - .agents/research/ci-audit/catalog-inventory.md
@@ -24,10 +27,16 @@ consolidates:
 2. **The body holds only jobs and uniquely named hidden jobs.** No global keyword is allowed. Job names and stages come from inputs, and job names default to a component-specific name. Merging is silent: in the measured preview, a second component's `default:` and same-named job deleted the first component's `script` and changed the consumer's own job ([design §3](ci-gitlab-components/gl-component-design.md#3-local-experiment-collisions-and-global-keywords)).
 3. **Inputs are typed, defaulted contracts, and they are never a security control.** `posix_escape` is documented as unsafe for untrusted input. The control is a constrained input: `number` or `boolean`, `options`, or an anchored `regex`.
 4. **The `spec` header is a static zone.** `$[[ component.* ]]` and `!reference` never go there. A `$VAR` default stays literal text. Conflict 25 is settled: it is by design, not a bug ([work item 601160](https://gitlab.com/gitlab-org/gitlab/-/work_items/601160), closed 2026-06-02 by docs [MR 238820](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/238820)).
-5. **Self-test means including the component at `@$CI_COMMIT_SHA`.** A test job then depends on the emitted job through `needs`, and a child-pipeline matrix covers input variants with `strategy: mirror`. Publish only through the `release:` keyword, on a pinned `gitlab-org/cli` image, and only for an anchored SemVer tag (conflicts 28 and 29 are decided below).
-6. **Consumers pin third-party components to a 40-hex SHA.** This is stricter than GitLab's "SHA (preferred) or release tag". The reason: no GitLab page calls a protected tag or a Catalog version immutable ([consume §3](ci-gitlab-components/gl-component-consume.md#3-is-a-protected-tag-immutable)). `~latest`, partial versions and branches never appear in production. Hosts are always `$CI_SERVER_FQDN`. `include:remote` is out, unless it uses an immutable URL plus `integrity`.
+5. **Self-test means including the component at `@$CI_COMMIT_SHA`.** A test job then depends on the emitted job through `needs`, and a child-pipeline matrix covers input variants with `strategy: mirror`. Publish only through the `release:` keyword, on a pinned `gitlab-org/cli` image, and only for an anchored three-part SemVer tag with no `+build` part (conflicts 28 and 29 are decided below). Wave 2 measured the Catalog on a live CE 19.6.3: it accepts `1.0.0`, `v1.0.0` and `1.0.1-rc.1`, rejects `1.0` with HTTP 422 but keeps the tag, and lists `1.0.0+build.1` as a second `1.0.0` ([live §2.2](ci-gitlab-components/gl-catalog-live.md#22-which-tag-forms-publish)). So a `v` prefix is allowed (one form per project), `+build` is forbidden, and a rejected tag is deleted.
+6. **Consumers pin third-party components to a 40-hex SHA.** This is stricter than GitLab's "SHA (preferred) or release tag", and wave 2 settled it by observation. A Maintainer deleted a protected `*` tag `1.0.0` and pushed it again on another commit, and the unchanged pin `@1.0.0` then resolved to the new code ([live §2.4](ci-gitlab-components/gl-catalog-live.md#24-can-a-pin-move-yes)). Tag protection limits who moves a tag, not whether it moves. `~latest`, partial versions and branches never appear in production. Hosts are always `$CI_SERVER_FQDN`, never `$CI_CATALOG_ROOT`. `include:remote` is out, unless it uses an immutable URL plus `integrity`.
 7. **Local tools prove shape, not behaviour.** check-jsonschema cannot read a two-document component and false-positives on typed interpolation. gitlab-ci-local skips interpolation functions, the `release:` keyword and `integrity`. Only the CI Lint API, or a real pipeline, is proof. That gate belongs to `GL-GATE` (group ci-testing).
-8. **Where sub-researchers disagreed, these decisions apply:** snake_case input ids (CONSIDER only); README input tables either generated and checked, or replaced by a link, never hand-written; the "quote a typed input and it becomes a string" rule is dropped as unverified; a token input carries a variable reference, never a secret value.
+8. **Where sub-researchers disagreed, these decisions apply:** snake_case input ids (CONSIDER only); README input tables either generated and checked, or replaced by a link, never hand-written; the "quote a typed input and it becomes a string" rule is dropped as unverified; a token input carries a variable reference, never a secret value; a `v`-prefixed release tag is allowed (live measurement overrides test-release §6, which excluded it as unverified).
+9. **Documented gaps (wave 2, as of 2026-12).** Each is a behaviour the docs do not state, so the rules rest on the live measurement:
+   - The server accepts a lowercase `v` prefix; the docs' examples never mention it.
+   - No GitLab page claims a Catalog version or a protected tag is immutable, and the test shows neither is.
+   - `$CI_SERVER_FQDN` expands in an `include:remote` URL, but the includes page does not list it.
+   - `CI_CATALOG_ROOT` is gitlab.com-only: it is empty on CE 19.6.3.
+   - Renovate's built-in `gitlabci` manager skips SHA-pinned components. A regex `customManagers` entry finds the right new digest, but its file rewrite is UNVERIFIED.
 
 ## The ruleset
 
@@ -167,9 +176,9 @@ Run it as `{ tpl; gci; } | xargs -0 -r python3 gl-spec-lint.py`.
 - Rationale: a hard-coded stage forces every consumer to declare that stage or override it ([components docs](https://docs.gitlab.com/ci/components/#replace-hardcoded-values-with-inputs)). 36 of 82 exemplar files do not do this ([glx §2](ci-audit/gitlab-exemplars.md)).
 - Verify: `tpl | xargs -0 -r grep -LE 'stage: *\$\[\[ *inputs\.[a-z_-]*stage'` lists no file that emits a job.
 
-**GL-COMP-05 (MUST).** Never write a literal instance host in templates, README snippets or consumer `component:` lines. Use `$CI_SERVER_FQDN` for components and `$CI_API_V4_URL` for API calls. Accept an optional token input (GL-INPUT-09) for private APIs.
-- Rationale: components resolve only on the instance running the pipeline. A literal `gitlab.com` breaks every mirror and self-managed consumer ([components docs](https://docs.gitlab.com/ci/components/#avoid-hard-coding-instance-or-project-specific-values)). Exemplar READMEs have 24 literal-host lines ([glx §3](ci-audit/gitlab-exemplars.md)).
-- Verify: `{ tpl; gci; git ls-files -z README.md; } | xargs -0 -r grep -nE "component:[[:space:]]+[\"']?[a-z0-9.-]+\.[a-z]{2,}/|https?://[a-z0-9.-]+/api/v4"` is empty. Tested: it flags `gitlab.com/acme/comps/test@1.2.3` in `verify/bad`.
+**GL-COMP-05 (MUST).** Never write a literal instance host in templates, README snippets or consumer `component:` lines. Use `$CI_SERVER_FQDN` for components and `$CI_API_V4_URL` for API calls. Accept an optional token input (GL-INPUT-09) for private APIs. Never write `$CI_CATALOG_ROOT` in a `component:` line: it is a gitlab.com-only variable, empty on self-managed CE 19.6.3 (as of 2026-12).
+- Rationale: components resolve only on the instance running the pipeline. A literal `gitlab.com` breaks every mirror and self-managed consumer ([components docs](https://docs.gitlab.com/ci/components/#avoid-hard-coding-instance-or-project-specific-values)). Exemplar READMEs have 24 literal-host lines ([glx §3](ci-audit/gitlab-exemplars.md)). `component: $CI_CATALOG_ROOT/root/catalog-demo/lint@1.1.0` failed CI Lint on CE 19.6.3 with `the component path is not supported`; [issue 479287](https://gitlab.com/gitlab-org/gitlab/-/issues/479287) carries only a gitlab.com release note ([live §2.5](ci-gitlab-components/gl-catalog-live.md#25-ci_server_fqdn-ci_catalog_root-remote-includes)).
+- Verify: `{ tpl; gci; git ls-files -z README.md; } | xargs -0 -r grep -nE "component:[[:space:]]+[\"']?[a-z0-9.-]+\.[a-z]{2,}/|https?://[a-z0-9.-]+/api/v4"` is empty. Tested: it flags `gitlab.com/acme/comps/test@1.2.3` in `verify/bad`. `{ tpl; gci; git ls-files -z README.md; } | xargs -0 -r grep -nF 'CI_CATALOG_ROOT'` is empty.
 
 **GL-COMP-06 (SHOULD).** Build `image:` from inputs (`<prefix>/<name>:$[[ inputs.image_tag ]]`) with a concrete, non-`latest` default tag. Offer an optional digest input (default `''`).
 - Rationale: a component's image runs in every consumer. Exemplars carry 19 `:latest` references and 0 digest defaults, and the docs' own Go example defaults `golang_version: latest` ([design §5](ci-gitlab-components/gl-component-design.md#5-job-name-stage-image-and-host-as-inputs), [glx §2](ci-audit/gitlab-exemplars.md)).
@@ -221,17 +230,25 @@ Bump MINOR for a new defaulted input or a new component. Bump PATCH for fixes th
 - Verify: `git ls-files -z '*.yml' | xargs -0 -r grep -nE 'api/v4/projects/[^[:space:]]*/releases|glab release create|release-cli create'` is empty. `git ls-files -z '*.yml' | xargs -0 -r grep -cE '^[[:space:]]+release:' | awk -F: '{s+=$NF} END{print s}'` prints `1` in the repository that owns the release job (a project that publishes through an included template, such as gl-tbc-python, prints `0` and is checked in the template's repository).
 
 **GL-CAT-05 (SHOULD).** Pin the release image to an exact `registry.gitlab.com/gitlab-org/cli:vX.Y.Z` (v1.138.0 as of 2026-12-11) in one `RELEASE_IMAGE` variable. Never use `latest`, an untagged name, or `release-cli`, except `release-cli:v0.24.0` on servers older than 18.0. Let the dependency bot bump it.
-- Rationale: conflict 28 is decided. `release-cli` has been deprecated since 18.0 and is removed in 20.0, while the registry publishes `vX.Y.Z` tags; `latest` and `v1.138.0` shared one digest on 2026-12-11 ([test-release §2](ci-gitlab-components/gl-component-test-release.md#2-conflict-28-which-image-the-release-keyword-needs), [registry tags](https://registry.gitlab.com/v2/gitlab-org/cli/tags/list), [release-cli page](https://docs.gitlab.com/user/project/releases/release_cli/)).
+- Rationale: conflict 28 is decided. `release-cli` has been deprecated since 18.0 and is removed in 20.0, while the registry publishes `vX.Y.Z` tags; `latest` and `v1.138.0` shared one digest on 2026-12-11. The pinned `cli:v1.138.0` published four releases on a live CE 19.6.3 ([live §2.6](ci-gitlab-components/gl-catalog-live.md#26-release-image)), so pinning costs nothing; the `release` docs' own example still uses `cli:latest` ([test-release §2](ci-gitlab-components/gl-component-test-release.md#2-conflict-28-which-image-the-release-keyword-needs), [registry tags](https://registry.gitlab.com/v2/gitlab-org/cli/tags/list), [release-cli page](https://docs.gitlab.com/user/project/releases/release_cli/)).
 - Verify: `git ls-files -z '*.yml' | xargs -0 -r grep -nE 'gitlab-org/(cli|release-cli)' | grep -vE 'cli:v[0-9]+\.[0-9]+\.[0-9]+'` is empty.
 
-**GL-CAT-06 (MUST).** Gate the release on an anchored SemVer pattern, stored once as `SEMVER_TAG: '/^...$/'` and used as `$CI_COMMIT_TAG =~ $SEMVER_TAG`. Add a `.pre` job with `$CI_COMMIT_TAG !~ $SEMVER_TAG` that fails the pipeline.
+**GL-CAT-06 (MUST).** Gate the release on an anchored SemVer pattern, stored once as `SEMVER_TAG: '/^...$/'` and used as `$CI_COMMIT_TAG =~ $SEMVER_TAG`. Add a `.pre` job with `$CI_COMMIT_TAG !~ $SEMVER_TAG` that fails the pipeline. The pattern accepts exactly `MAJOR.MINOR.PATCH` with an optional `-pre` part. It rejects `+build` metadata, two-part tags such as `1.0`, and leading zeros. Use the test-release regex, or `'/^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$/'` for a `v`-prefixed project.
 - Rationale:
-  - Catalog tags "must use semantic versioning".
-  - SHOULD: leave out a `v` prefix. The docs' examples use none (`1.0.0`), but no page says the Catalog rejects `v1.0.0`; that stays open (gl-lint-calibration).
+  - Catalog tags "must use semantic versioning". On CE 19.6.3 the server rejected `1.0` with `422 ... Only a lowercase v prefix is allowed` and accepted `1.0.0`, `v1.0.0` and `1.0.1-rc.1` (as of 2026-12, [live §2.2](ci-gitlab-components/gl-catalog-live.md#22-which-tag-forms-publish)).
+  - `1.0.0+build.1` published and was listed as a second Catalog version named `1.0.0`, next to the real `1.0.0`. The pattern must exclude it.
+  - SHOULD: pick one tag form per project and never mix `1.0.0` and `v1.0.0`. Bare `x.y.z` is recommended, because the docs' examples and every consumer pin (`@1.2.3`) use it. A `v` prefix is allowed: the server's own error text permits it, a documentation gap as of 2026-12.
   - The exemplar `/\d+/` matches `nightly1`, `v1` and `2026-12-11` (measured with RE2).
   - A right-hand side without slashes is a substring test.
   - Without the failing job, a bad tag silently produces no release and a green pipeline ([test-release §6](ci-gitlab-components/gl-component-test-release.md#6-the-tag-regex), [job rules](https://docs.gitlab.com/ci/jobs/job_rules/#compare-a-variable-to-a-regular-expression)).
-- Verify: `git ls-files -z .gitlab-ci.yml | xargs -0 -r grep -nE 'CI_COMMIT_TAG[[:space:]]*[=!]~' | grep -vE '[=!]~[[:space:]]*\$SEMVER_TAG'` is empty. `git ls-files -z .gitlab-ci.yml | xargs -0 -r grep -cE 'CI_COMMIT_TAG[[:space:]]*!~[[:space:]]*\$SEMVER_TAG'` is at least 1.
+- Verify: `git ls-files -z .gitlab-ci.yml | xargs -0 -r grep -nE 'CI_COMMIT_TAG[[:space:]]*[=!]~' | grep -vE '[=!]~[[:space:]]*\$SEMVER_TAG'` is empty. `git ls-files -z .gitlab-ci.yml | xargs -0 -r grep -cE 'CI_COMMIT_TAG[[:space:]]*!~[[:space:]]*\$SEMVER_TAG'` is at least 1. Then test the pattern's verdicts; this prints `[]` and exits 0:
+
+  ```sh
+  p=$(git ls-files -z .gitlab-ci.yml | xargs -0 -r sed -nE "s/^ *SEMVER_TAG: *'\/(.*)\/' *$/\1/p")
+  python3 -c 'import re,sys; p=sys.argv[1]; bad=[t for t,ok in [("1.0.0",1),("1.0.1-rc.1",1),("1.0.0+build.1",0),("1.0",0),("01.0.0",0),("nightly1",0),("2026-12-11",0)] if bool(re.fullmatch(p,t))!=ok]; print(bad); sys.exit(1 if bad or not p else 0)' "$p"
+  ```
+
+  Python `re` approximates RE2 here. Tested: the test-release regex and the `v?` form print `[]`; `'/^\d+\.\d+(\.\d+)?(\+[0-9A-Za-z.]+)?$/'` prints `['1.0.1-rc.1', '1.0.0+build.1', '1.0', '01.0.0']`. A mixed project shows non-zero counts for both `git tag -l | grep -c '^v[0-9]'` and `git tag -l | grep -c '^[0-9]'`.
 
 **GL-CAT-07 (SHOULD).** Put the release job in the last stage with no `needs:`. Give no job in an earlier stage `allow_failure: true`, `when: manual`, or `rules:` that can skip it on a tag pipeline.
 - Rationale: stage order is the gate. A `needs` on a job missing from the tag pipeline fails creation, and a skippable or tolerated test lets an untested tag publish ([test-release §5](ci-gitlab-components/gl-component-test-release.md#5-the-decided-self-test-template)).
@@ -245,19 +262,29 @@ Bump MINOR for a new defaulted input or a new component. Bump PATCH for fixes th
 - Rationale: hand-written tables miss 136 of 635 input names (21%). Generated ones drift 0 to 1 ([glx §4](ci-audit/gitlab-exemplars.md)). The two GitLab pages contradict each other, and this rule settles that ([test-release §7](ci-gitlab-components/gl-component-test-release.md#7-readme-generation)).
 - Verify: `git ls-files -z README.md | xargs -0 -r grep -cE '<!-- inputs:[a-z0-9_-]+ -->'` equals the component count, and `.gitlab-ci.yml` runs the generator with `--check` (or `git diff --exit-code`). Otherwise the README has no `| Input` table header.
 
-**GL-CAT-10 (MUST).** Pin every component your organisation does not maintain to a full 40-hex commit SHA with a trailing `# x.y.z` comment. An exact `x.y.z` tag is acceptable only for components your own organisation maintains behind protected tags and branches.
-- Rationale: GitLab says "commit SHA (preferred)" and "Only use release tags if you trust the component maintainer". A protected tag restricts who creates or deletes it and is not documented as immutable, so only a SHA cannot move ([components docs](https://docs.gitlab.com/ci/components/), [protected tags](https://docs.gitlab.com/user/project/protected_tags/), [consume §2-3](ci-gitlab-components/gl-component-consume.md#2-pin-sha-vs-exact-tag-vs-partial-vs-latest)).
-- Verify: `gci | xargs -0 -r grep -nE 'component:' | grep -v 'CI_PROJECT_PATH' | grep -vE '@[0-9a-f]{40}([[:space:]]|$)'` prints only components on the owned-component allowlist (tested: it flags all 4 non-SHA lines in `verify/bad`).
+**GL-CAT-10 (MUST).** Pin every component your organisation does not maintain to a full 40-hex commit SHA with a trailing `# x.y.z` comment. An exact `x.y.z` tag is acceptable only for a component your own organisation maintains when all three hold: tags matching `*` are protected, the protected-tag create role is Maintainer or narrower, and you control who holds Maintainer on that project. Document beside the pin that protection does not stop delete-and-recreate.
+- Rationale: GitLab says "commit SHA (preferred)" and "Only use release tags if you trust the component maintainer" ([components docs](https://docs.gitlab.com/ci/components/), [consume §2-3](ci-gitlab-components/gl-component-consume.md#2-pin-sha-vs-exact-tag-vs-partial-vs-latest)). On CE 19.6.3 (as of 2026-12) a tag pin moved ([live §2.4](ci-gitlab-components/gl-catalog-live.md#24-can-a-pin-move-yes)):
+  - Deleting tag `1.0.0` returned 204 and deleted its release too.
+  - The tag was pushed again on another commit, and the tag pipeline re-created the release.
+  - `@1.0.0` then resolved to the new blob. The pin text was unchanged.
+  - With `*` protected (create: Maintainers), a Maintainer's in-place `git push -f` was declined, but delete plus re-push succeeded.
+  - So only a SHA cannot move, and an exact tag trusts every Maintainer's account.
+- Verify: `gci | xargs -0 -r grep -nE 'component:' | grep -v 'CI_PROJECT_PATH' | grep -vE '@[0-9a-f]{40}([[:space:]]|$)'` prints only components on the owned-component allowlist (tested: it flags all 4 non-SHA lines in `verify/bad`). For each allowlisted project, `glab api "projects/<url-encoded-path>/protected_tags"` lists a `"name":"*"` entry whose `create_access_levels` hold only `access_level` 40 or higher.
 
 **GL-CAT-11 (MUST).** Never reference a component in a production pipeline by `@~latest`, a partial version (`@1`, `@1.2`), a branch, or with no `@`. Pin a pre-release only by its full string (`@1.0.1-rc.1`).
-- Rationale: each of these moves without a change in your repository, and `~latest` "could include breaking changes". Partial versions resolve only for Catalog-published projects and never select pre-releases ([components docs, versions](https://docs.gitlab.com/ci/components/#component-versions)). Official READMEs still show `@~latest` (ruby README:13,29,58; opentofu README:88).
-- Verify (allowlist, so any branch name fails): `gci | xargs -0 -r grep -nE 'component:' | tr -d "\"'{}" | grep -vE '@([0-9a-f]{40}|\$CI_COMMIT_SHA|[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)([[:space:]]|$)'` is empty. Every ref is then a 40-hex SHA, `$CI_COMMIT_SHA`, or a full `x.y.z[-pre]` version. Tested: it lists `@develop`, `@~latest`, `@1`, `@1.2` and a ref with no `@`, and passes a SHA with a `# 1.2.3` comment, a quoted braced `@1.2.3` and `@1.0.1-rc.1`.
+- Rationale: each of these moves without a change in your repository, and `~latest` "could include breaking changes". Partial versions resolve only for Catalog-published projects and never select pre-releases ([components docs, versions](https://docs.gitlab.com/ci/components/#component-versions)). Official READMEs still show `@~latest` (ruby README:13,29,58; opentofu README:88). Measured on CE 19.6.3 (as of 2026-12): `@1` and `@~latest` followed a new `1.1.0` release; `@1.0` resolved to a stray tag `1.0` left by a rejected release, because a tag outranks a partial version ([live §2.3](ci-gitlab-components/gl-catalog-live.md#23-resolution-of-the-pins)).
+- Verify (allowlist, so any branch name fails): `gci | xargs -0 -r grep -nE 'component:' | tr -d "\"'{}" | grep -vE '@([0-9a-f]{40}|\$CI_COMMIT_SHA|v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)([[:space:]]|$)'` is empty. Every ref is then a 40-hex SHA, `$CI_COMMIT_SHA`, or a full `[v]x.y.z[-pre]` version. Tested: it lists `@develop`, `@~latest`, `@1`, `@1.2`, `@1.0`, `@v1`, `@1.0.0+build.1` and a ref with no `@`. It passes a SHA with a `# 1.2.3` comment, a quoted braced `@1.2.3`, `@v1.2.3` and `@1.0.1-rc.1`.
 
 **GL-CAT-12 (MUST).** Do not use `include:remote`. Vendor the file under `include:local` through a reviewed merge request. If vendoring is impossible:
 - use an immutable URL (a commit SHA in the path);
 - add `integrity: 'sha256-<base64>'` (GitLab 17.9+, `remote` only);
 - keep any `cache:` at `1 day` or less (GA 19.0).
-- Rationale: a remote include is an unauthenticated fetch of mutable content, and GitLab's security page says to download it and include the local copy. `integrity` exists, which settles conflict 26 ([yaml `include:integrity`](https://docs.gitlab.com/ci/yaml/#includeintegrity), [pipeline security](https://docs.gitlab.com/ci/pipeline_security/), [consume §5](ci-gitlab-components/gl-component-consume.md#5-includeremote-includeintegrity-conflict-26-includecache)).
+
+A file on the same instance is never a `remote:` include: use `include:project` with a 40-hex `ref` (GL-CAT-13).
+- Rationale: a remote include is an unauthenticated fetch of mutable content, and GitLab's security page says to download it and include the local copy. `integrity` exists, which settles conflict 26 ([yaml `include:integrity`](https://docs.gitlab.com/ci/yaml/#includeintegrity), [pipeline security](https://docs.gitlab.com/ci/pipeline_security/), [consume §5](ci-gitlab-components/gl-component-consume.md#5-includeremote-includeintegrity-conflict-26-includecache)). On CE 19.6.3 (as of 2026-12, [live §2.5](ci-gitlab-components/gl-catalog-live.md#25-ci_server_fqdn-ci_catalog_root-remote-includes)), three things were observed:
+  - A wrong hash failed CI Lint with `failed integrity check!`. The server enforces `integrity`; gitlab-ci-local does not.
+  - A `/-/raw/main/` URL served the edit pushed to `main` minutes earlier.
+  - `$CI_SERVER_FQDN` expanded inside the `remote:` URL, though the includes page does not list it. CI Lint returned `blob: null` for the remote include, so nothing records which content was fetched.
 - Verify: ``gci | xargs -0 -r grep -cE "^[[:space:]]*(-[[:space:]]*)?remote:|^[[:space:]]*(-|include:)[[:space:]]+[\"']?https?://" | awk -F: '{s+=$NF} END{print s}'`` counts `remote:` keys plus the shorthand forms (`include: 'https://...'` and URL list items, which can carry no `integrity`). It prints 0, or equals the sum of `gci | xargs -0 -r grep -cE "^[[:space:]]*integrity:[[:space:]]*[\"']?sha256-"`. Recompute a hash with `openssl dgst -sha256 -binary <file> | base64`. Tested: two URL list items, a shorthand `include: 'https://...'` and one `remote:` with `integrity` count 4 against 1 (red); the `remote:` plus `integrity` file alone counts 1 = 1, and a script line `- curl https://...` is not counted.
 
 **GL-CAT-13 (MUST).** Give every `include:project` a `ref:` that is a full 40-hex SHA or a fully qualified `refs/tags/<tag>`. Never omit `ref` and never use a short branch name.
@@ -270,14 +297,45 @@ Bump MINOR for a new defaulted input or a new component. Bump PATCH for fixes th
 
 **GL-CAT-15 (SHOULD).** A self-managed instance consumes a gitlab.com component only through a local pull mirror (Premium+) that has a project description, is marked as a Catalog resource, and has a release pipeline run per tag. Before pinning, confirm the mirror's tag SHA equals upstream.
 - Rationale: components resolve only on the same instance, mirroring drops the description, and without a release partial versions return "content not found" ([components docs](https://docs.gitlab.com/ci/components/), [pull mirroring](https://docs.gitlab.com/user/project/repository/mirror/pull/)).
-- Verify: `git ls-remote <upstream> refs/tags/<tag>` and `git ls-remote <mirror> refs/tags/<tag>` print the same SHA.
+- Verify: `git ls-remote <upstream> refs/tags/<tag>` and `git ls-remote <mirror> refs/tags/<tag>` print the same SHA. Then post the consumer file to the CI Lint API (`POST /projects/:id/ci/lint`, `content` set to the pipeline YAML): the `includes[].blob` URL of every component include contains the pinned SHA. Measured on CE 19.6.3: each component include's `blob` names the resolved commit, which is how the moved `@1.0.0` pin was detected ([live §2.3](ci-gitlab-components/gl-catalog-live.md#23-resolution-of-the-pins)).
 
-**GL-CAT-16 (CONSIDER).** When Renovate manages GitLab includes:
+**GL-CAT-16 (SHOULD).** When Renovate manages GitLab includes:
 - map `$CI_SERVER_FQDN` in `registryAliases`;
 - enable `pinDigests` for `gitlabci-include`;
-- bump SHA-pinned components with a reviewed script or a custom manager, because the `gitlabci` manager sets no digest for components.
-- Rationale: the extractor builds `https://$CI_SERVER_FQDN` literally, and digest pinning is documented only for `include:project` ([Renovate gitlabci](https://docs.renovatebot.com/modules/manager/gitlabci/), [gitlabci-include](https://docs.renovatebot.com/modules/manager/gitlabci-include/)). Whether Renovate bumps a SHA-pinned component is UNVERIFIED.
-- Verify: `git ls-files -z 'renovate.json*' '.renovaterc*' '.gitlab/renovate.json*' | xargs -0 -r grep -nF '"$CI_SERVER_FQDN"'` matches.
+- bump SHA-pinned components through a regex `customManagers` entry, and disable the built-in `gitlabci` rule for 40-hex refs. One entry serves one host, because `registryUrlTemplate` is fixed. Tag-pinned components (GL-CAT-10 owned allowlist) need no custom manager.
+- Never use a template variable the Renovate docs do not list, such as `{{registryHost}}`.
+
+```json
+{
+  "registryAliases": { "$CI_SERVER_FQDN": "gitlab.com" },
+  "customManagers": [{
+    "customType": "regex",
+    "managerFilePatterns": ["/(^|/)\\.gitlab-ci\\.ya?ml$/", "/(^|/)\\.gitlab/.+\\.ya?ml$/"],
+    "matchStrings": ["component:\\s*[^/\\s]+/(?<depName>[^@\\s]+)/[^/@\\s]+@(?<currentDigest>[a-f0-9]{40})\\s+#\\s*(?<currentValue>\\d+\\.\\d+\\.\\d+\\S*)"],
+    "datasourceTemplate": "gitlab-tags",
+    "registryUrlTemplate": "https://gitlab.com",
+    "versioningTemplate": "semver"
+  }],
+  "packageRules": [{ "matchManagers": ["gitlabci"], "matchDepTypes": ["repository"],
+                     "matchCurrentValue": "/^[a-f0-9]{40}$/", "enabled": false }]
+}
+```
+
+- Rationale: measured with Renovate 45.28.5 in lookup mode (as of 2026-12, [live §2.7](ci-gitlab-components/gl-catalog-live.md#27-renovate-45285---platformlocal-dryrun-lookup)):
+  - The built-in manager bumped a tag pin `@5.1.0` to `5.3.0`.
+  - It skipped `@<sha> # 5.2.0` with `skipReason: invalid-value`.
+  - Without an alias, `$CI_SERVER_FQDN` gave `no-result`.
+  - The custom entry above extracted both SHA pins and proposed `newDigest bd5d7b69...`, the real 5.3.0 commit.
+  - The rewritten file text is UNVERIFIED, because local mode creates no branch. That is why this is SHOULD and GL-CAT-14's review stays mandatory.
+  - Digest pinning is documented only for `include:project` ([Renovate gitlabci](https://docs.renovatebot.com/modules/manager/gitlabci/), [gitlabci-include](https://docs.renovatebot.com/modules/manager/gitlabci-include/), [customManagers](https://docs.renovatebot.com/configuration-options/#custommanagers)).
+- Verify:
+  - `git ls-files -z 'renovate.json*' '.renovaterc*' '.gitlab/renovate.json*' | xargs -0 -r grep -nF '"$CI_SERVER_FQDN"'` matches.
+  - When any `component:` line carries a 40-hex ref, `... | xargs -0 -r grep -nF 'currentDigest'` matches too, and `... | xargs -0 -r grep -nF 'registryHost'` is empty.
+  - `renovate --platform=local` logs a `currentDigest` for every SHA-pinned include and no `invalid-value`.
+
+**GL-CAT-17 (SHOULD).** Keep only release-shaped tags in a component project. When the GL-CAT-06 gate rejects a pushed tag, delete that tag, after the user approves the deletion (GL-CAT-08 applies). Never reuse a deleted version number for different code.
+- Rationale: on CE 19.6.3 (as of 2026-12) a rejected release did not remove its tag. The stray `1.0` then answered every consumer's `@1.0`, because a tag outranks a partial version. Deleting a released tag also deletes its release, and re-pushing the name re-publishes different code under the same version ([live §2.2-2.4](ci-gitlab-components/gl-catalog-live.md#23-resolution-of-the-pins), [releases](https://docs.gitlab.com/user/project/releases/)).
+- Verify: `git ls-remote --tags origin | awk '{print $2}' | grep -v '\^{}$' | sed 's#^refs/tags/##' | grep -vE '^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'` is empty. Tested: with tags `1.0.0`, `v1.0.0`, `1.0.1-rc.1`, `1.1.0` (annotated) and `1.0`, it prints only `1.0`.
 
 ### Dated facts
 
@@ -297,12 +355,17 @@ Bump MINOR for a new defaulted input or a new component. Bump PATCH for fixes th
 | `trigger:strategy: mirror` | 18.2; `depend` "Not recommended" | https://docs.gitlab.com/ci/yaml/#triggerstrategy | 2026-12-11 |
 | `release:` keyword tooling | needs glab ≥ v1.58.0 on `$PATH` | https://docs.gitlab.com/user/project/releases/#gitlab-cli-version-requirement | 2026-12-11 |
 | release-cli | deprecated 18.0, removal 20.0 (`remove_date: 2027-08-18`); last release v0.24.0 (2025-06-02, bundles glab 1.58.0) | https://docs.gitlab.com/user/project/releases/release_cli/ (18.0/20.0); https://gitlab.com/gitlab-org/gitlab/-/raw/master/doc/user/project/releases/release_cli.md line 8 (`remove_date`); https://gitlab.com/gitlab-org/release-cli/-/releases/v0.24.0; https://gitlab.com/gitlab-org/release-cli/-/raw/v0.24.0/Dockerfile line 12 (`ARG GLAB_VERSION=1.58.0`) | 2026-12-11 |
-| glab image | `registry.gitlab.com/gitlab-org/cli:v1.138.0` (released 2026-12-09); `latest` had the same digest | https://registry.gitlab.com/v2/gitlab-org/cli/tags/list | 2026-12-11 |
+| glab image | `registry.gitlab.com/gitlab-org/cli:v1.138.0` (released 2026-12-09); `latest` had the same digest; the pinned tag published releases on CE 19.6.3 | https://registry.gitlab.com/v2/gitlab-org/cli/tags/list | 2026-12-11 |
 | Changelog API | job-token auth 17.7; `config_file_ref` 18.2; `.txt` 19.1 | https://docs.gitlab.com/api/repositories/#generate-changelog-data | 2026-12-11 |
 | Partial versions and `~latest` | Catalog-published only; never select pre-releases | https://docs.gitlab.com/ci/components/#component-versions | 2026-12-11 |
 | Pull mirroring | Premium/Ultimate; 30 min interval | https://docs.gitlab.com/user/project/repository/mirror/pull/ | 2026-12-11 |
 | Renovate `gitlabci` | components: `gitlab-tags` datasource, no digest (`semver-partial` versioning UNVERIFIED: the page only says to read the versioning docs); `pinDigests` only in `gitlabci-include` | https://docs.renovatebot.com/modules/manager/gitlabci/ | 2026-12-11 |
-| Tool versions measured | gitlab-ci-local 4.78.0, check-jsonschema 0.40.0 (`vendor.gitlab-ci`), google-re2 1.1.20261208 | https://github.com/firecow/gitlab-ci-local | 2026-12-11 |
+| Renovate 45.28.5 on components (measured) | tag pin bumped `5.1.0` to `5.3.0`; `@<sha> # x.y.z` skipped `invalid-value`; `$CI_SERVER_FQDN` without alias `no-result`; regex `customManagers` gives correct `newDigest`, rewrite UNVERIFIED | https://docs.renovatebot.com/configuration-options/#custommanagers | 2026-12-11 |
+| Catalog tag acceptance (CE 19.6.3, measured) | accepted `1.0.0`, `v1.0.0`, `1.0.1-rc.1`, `1.0.0+build.1` (listed as a duplicate `1.0.0`); rejected `1.0` (422, tag kept); docs omit the `v` rule | https://docs.gitlab.com/ci/components/ (docs), server error text in [live §2.2](ci-gitlab-components/gl-catalog-live.md#22-which-tag-forms-publish) | 2026-12-11 |
+| Tag and Catalog version mutability (CE 19.6.3, measured) | Maintainer delete plus re-push moves `@x.y.z`, protected `*` included; in-place force-push declined; tag delete deletes the release | https://docs.gitlab.com/user/project/releases/ | 2026-12-11 |
+| `CI_CATALOG_ROOT` | gitlab.com-only release note; empty on CE 19.6.3 (`the component path is not supported`); gitlab.com NOT MEASURED | https://gitlab.com/gitlab-org/gitlab/-/issues/479287 | 2026-12-11 |
+| `$CI_SERVER_FQDN` in `include:remote` URL | expands on CE 19.6.3; not listed on the includes page | https://docs.gitlab.com/ci/yaml/includes/ | 2026-12-11 |
+| Tool versions measured | gitlab-ci-local 4.78.0, check-jsonschema 0.40.0 (`vendor.gitlab-ci`), google-re2 1.1.20261208; wave 2: GitLab CE 19.6.3 (rev `63db1938977`), runner v19.6.0, Renovate 45.28.5 | https://github.com/firecow/gitlab-ci-local, https://hub.docker.com/v2/repositories/gitlab/gitlab-ce/tags?page_size=100&name=19. | 2026-12-11 |
 
 ## Applied to the fleet
 
@@ -317,6 +380,8 @@ Bump MINOR for a new defaulted input or a new component. Bump PATCH for fixes th
 | GL-CAT-01/02 (the reuse unit tests itself), GitHub twin | **satisfied** | conventions `tests/test_setup_action.py`, `tests/test_contract.py`, golden files ([pos] :165) |
 | Catalog coverage of this topic | **violated (gap)** | 0 files on components, `spec:inputs`, the Catalog or `include: component`. Only `shell-quality` and `telemetry-quality` load on `.gitlab-ci.yml`, and 0 rules load on `templates/**` ([cat] :19, :34-36, :158) |
 | Map glob `**/templates/*.yml` "matches 0 fleet files" | **corrected** | `git ls-files` in this repository matches `skills/telemetry-correlate/templates/otel-close-run.yml`, a GitHub workflow skeleton. `gitlab-ci-quality` would load there spuriously (owner decision below) |
+
+Wave 2 measured a throwaway CE 19.6.3 instance, not the fleet, so no fleet row changed. GL-CAT-17 and the `v`-prefix part of GL-CAT-06 are new commitments with no fleet or exemplar measurement.
 
 Public adopters measured by the grounding audit are the evidence base for any team. They show the rules are not already common practice:
 
@@ -340,9 +405,9 @@ Public adopters measured by the grounding audit are the evidence base for any te
 
 ## AI-agent failure modes
 
-The failure modes fall into seven classes, grouped by mechanism and ranked by how often each bites (exemplar counts and the dives' "AI-agent angle" tables).
+The failure modes fall into seven classes, grouped by mechanism and ranked by how often each bites (exemplar counts and the dives' "AI-agent angle" tables). Wave 2 added no new class: every live-instance failure it found is an instance of classes 1, 5, 6 or 7 (marked "wave 2").
 
-1. **Copying the docs or README example literally.** Examples: `@~latest`, a literal `gitlab.com/...` host, `cli:latest`, `golang_version: latest`, a `remote:` include of a `/-/raw/main/` URL, `/\d+/`. The docs' and the official READMEs' own examples carry these, so the model reproduces trusted text. Checks: the GL-CAT-11, GL-COMP-05, GL-COMP-06, GL-CAT-05 and GL-CAT-12 greps.
+1. **Copying the docs or README example literally.** Examples: `@~latest`, a literal `gitlab.com/...` host, `cli:latest`, `golang_version: latest`, a `remote:` include of a `/-/raw/main/` URL, `/\d+/`. Wave 2: `component: $CI_CATALOG_ROOT/...` copied from a gitlab.com release note in issue 479287, which fails on self-managed. The docs' and the official READMEs' own examples carry these, so the model reproduces trusted text. Checks: the GL-CAT-11, GL-COMP-05 (including its `CI_CATALOG_ROOT` grep), GL-COMP-06, GL-CAT-05 and GL-CAT-12 greps.
 2. **App-pipeline habits inside a component.** Examples: top-level `default:`/`stages:`/`variables:`, jobs named `test`/`build`, a fixed `stage: test`, `.setup` hidden jobs, configuration through variables. The training data is application `.gitlab-ci.yml` files, where globals are normal, so the merge is invisible to the author. Checks: the GL-COMP-02/03/04 greps, plus the two-include merge preview in GL-CAT-02.
 3. **Wrong evaluation-time model.**
    - `$[[ component.version ]]` in a default, or `!reference` as an input value.
@@ -354,38 +419,42 @@ The failure modes fall into seven classes, grouped by mechanism and ranked by ho
 4. **Stale-era knowledge.** Examples: the `release-cli` image, `strategy: depend` or no strategy, the "regex rejects empty string" workaround, `only:`/`except:`, release by Releases-API `curl`, a hand-mirrored `version` input. Checks: the GL-CAT-03/04/05 and GL-INPUT-05 greps, and `tpl | xargs -0 -r grep -nE '^ *(only|except):'`.
 5. **GitHub Actions transfer.**
    - Syntax: `${{ inputs.x }}`, `required: true`, `type: choice`.
-   - Version habits: `@v1.0.0` tags, a 7-character SHA pin, "a protected tag is immutable".
+   - Version habits: a 7-character SHA pin, "a protected tag is immutable" (wave 2: observed false, a Maintainer delete-and-recreate moved `@1.0.0`), mixing `v1.0.0` and `1.0.0` tags in one project, `+build` metadata or two-part `1.0` release tags.
    - Over-generalising a real keyword: `integrity:` on `component:`/`project:`.
 
-   Checks: `gl-spec-lint.py` (`UNKNOWNKEY`, `BADTYPE`), `tpl | xargs -0 -r grep -nE '\$\{\{'` (allowed only inside a deliberate `run:` job, routed to `GL-FUNC`), the GL-CAT-10 40-hex grep, and `check-jsonschema --builtin-schema vendor.gitlab-ci` on the pipeline file, which rejects `integrity` next to `component:`.
-6. **Trusting local tools as proof.**
+   Checks: `gl-spec-lint.py` (`UNKNOWNKEY`, `BADTYPE`), `tpl | xargs -0 -r grep -nE '\$\{\{'` (allowed only inside a deliberate `run:` job, routed to `GL-FUNC`), the GL-CAT-10 40-hex grep, the GL-CAT-06 pattern test and tag-form counts, the GL-CAT-17 tag listing, and `check-jsonschema --builtin-schema vendor.gitlab-ci` on the pipeline file, which rejects `integrity` next to `component:`.
+6. **Trusting tools as proof or as maintenance.**
    - Treating a green check-jsonschema run as safe, though it passes colliding components.
    - "Fixing" its false positive on `rules: $[[ inputs.rules ]]` by quoting.
    - Trusting gitlab-ci-local, which accepts a wrong `integrity` hash and ignores functions and `release:`.
+   - Wave 2: assuming Renovate bumps `@<sha> # x.y.z` pins out of the box. It skips them with `invalid-value`, so they rot silently. Inventing a `{{registryHost}}` template variable for a custom manager.
 
-   Check: route to `GL-GATE`. Validate with the CI Lint API, and list what was not provable locally ([test-release §10](ci-gitlab-components/gl-component-test-release.md#10-local-experiment-gitlab-ci-local)).
-7. **Completing the task literally.** Examples: "let me tag v1.0.0", adding `allow_failure`/`rules` to a red test, shipping a new required input as a PATCH. Checks: GL-CAT-08 (refusal), the GL-CAT-07 grep, and the GL-COMP-09 header diff.
+   Checks: route to `GL-GATE`. Validate with the CI Lint API, and list what was not provable locally ([test-release §10](ci-gitlab-components/gl-component-test-release.md#10-local-experiment-gitlab-ci-local)). For bots, use the GL-CAT-16 config greps and the dry-run log.
+7. **Completing the task literally.** Examples: "let me tag v1.0.0", adding `allow_failure`/`rules` to a red test, shipping a new required input as a PATCH. Wave 2: "fixing" a stray or bad release tag by deleting and re-pushing the same version on new code, which moves every consumer's tag pin. Checks: GL-CAT-08 (refusal), the GL-CAT-07 grep, the GL-COMP-09 header diff, and GL-CAT-17 (never reuse a version number).
 
 ## Open questions
 
 ### Needs an owner decision
 
-1. **SHA pins as MUST for third-party components (GL-CAT-10).** This is stricter than GitLab's own "SHA (preferred) or release tag". The recommendation is to keep MUST: no GitLab source documents tag or Catalog immutability.
-2. **README input-table policy (GL-CAT-09).** The options are a generated table with a check, a Catalog link only, or both allowed (current text). The docs contradict each other.
-3. **The tag refusal (GL-CAT-08).** Decide whether `gitlab-component-author` may push a release tag after explicit user approval of the SHA, or must only print the command.
-4. **Minimum GitLab version the published rule targets.** gitlab.com current (19.7: `default()`, `mirror`, `split`) versus self-managed 18.x (needs the fallbacks in GL-INPUT-06/08, GL-CAT-03/05). The recommendation is to state version gates inline and target current gitlab.com.
-5. **The spurious glob load.** `**/templates/*.yml` loads `gitlab-ci-quality` on this catalog's `skills/telemetry-correlate/templates/otel-close-run.yml`. Accept it (the map's stated cost) or move that skeleton under `templates/workflows/`.
+1. **README input-table policy (GL-CAT-09).** The options are a generated table with a check, a Catalog link only, or both allowed (current text). The docs contradict each other.
+2. **The tag refusal (GL-CAT-08, GL-CAT-17).** Decide whether `gitlab-component-author` may push a release tag, or delete a stray one, after explicit user approval, or must only print the command.
+3. **Minimum GitLab version the published rule targets.** gitlab.com current (19.7: `default()`, `mirror`, `split`) versus self-managed 18.x and 19.6 (needs the fallbacks in GL-INPUT-06/08, GL-CAT-03/05, and has no `CI_CATALOG_ROOT`). The recommendation is to state version gates inline and target current gitlab.com.
+4. **The spurious glob load.** `**/templates/*.yml` loads `gitlab-ci-quality` on this catalog's `skills/telemetry-correlate/templates/otel-close-run.yml`. Accept it (the map's stated cost) or move that skeleton under `templates/workflows/`.
 
 ### Deserves another research round
 
-- **gl-lint-calibration** (group ci-testing). Needs a GitLab token, which no worker had. Run the CI Lint API on this group's fixtures to settle:
+- **gl-lint-calibration** (group ci-testing). It no longer needs a gitlab.com token: wave 2 left a reproducible CE 19.6.3 CI Lint harness (`scratch/gl-catalog-live/api.sh`, `lint.sh`). Run the CI Lint API on this group's fixtures to settle:
   - whether a quoted whole-value input (`parallel: "$[[ inputs.n ]]"`) keeps its type (dropped from the ruleset as unverified);
   - `$[[ inputs.flag ]] == true` in a job `rules:if`;
   - RE2 empty-match after 18.1;
   - whether `component.*` in a default now raises a parse error;
-  - whether `required:` in the spec header is rejected;
-  - whether the Catalog accepts `v1.0.0` and `+build` tags.
-- **gl-component-consume follow-up.** Settle four questions: whether Renovate (or a `customManagers` regex) bumps SHA-pinned components; whether Catalog versions become immutable on release; whether `CI_CATALOG_ROOT` ([issue 479287](https://gitlab.com/gitlab-org/gitlab/-/issues/479287)) has shipped; whether `$CI_SERVER_FQDN` expands in `remote:` URLs.
+  - whether `required:` in the spec header is rejected.
+- **gl-catalog-live follow-up** (residue of wave 2). Settle:
+  - the file text Renovate's regex `customManagers` writes (run `--platform=gitlab` against the local CE, or a hosted fork), which decides whether GL-CAT-16 stays SHOULD;
+  - `CI_CATALOG_ROOT` on gitlab.com 19.7, which needs a gitlab.com pipeline;
+  - whether a partial `@1` or `~latest` selects `v`-prefixed tags;
+  - whether a Developer-role user, admin-only tag protection or a Premium push rule stops delete-and-recreate (this decides the GL-CAT-10 owned-component carve-out);
+  - whether the `+build` duplicate Catalog listing is a bug.
 - **gl-downstream** (already "next" in the map). Settle whether `trigger:include:component` with `@$CI_COMMIT_SHA` resolves, and whether `mirror` propagates status with a blocking manual job. Both decide whether GL-CAT-02/03 can drop the file-per-variant form.
 
 ## Sub-artifacts
@@ -394,6 +463,8 @@ The failure modes fall into seven classes, grouped by mechanism and ranked by ho
 - [gl-component-design.md](ci-gitlab-components/gl-component-design.md): layout and limits, merge-collision experiment, global keywords, component context (conflict 25), breaking-change table.
 - [gl-component-test-release.md](ci-gitlab-components/gl-component-test-release.md): a tested self-test and release project, release image (conflict 28), `mirror` versus `depend` (conflict 29), SemVer regex measured with RE2, README generator.
 - [gl-component-consume.md](ci-gitlab-components/gl-component-consume.md): version resolution, SHA versus tag, protected-tag semantics, `include:integrity` (conflict 26), `include:project`/`remote`/`cache`, mirroring, Renovate.
+- [gl-catalog-live.md](ci-gitlab-components/gl-catalog-live.md) (wave 2): live CE 19.6.3 measurement of tag forms the Catalog accepts, pin resolution, tag mutability under protection, `CI_CATALOG_ROOT`, remote-include `integrity`, release image, and a Renovate lookup for SHA-pinned components.
+- [refute-facts.md](ci-gitlab-components/refute-facts.md), [refute-checks.md](ci-gitlab-components/refute-checks.md): fact and verification refutations of the first consolidation.
 - [scratch/](ci-gitlab-components/scratch/): fixtures, gitlab-ci-local and check-jsonschema outputs, the decided `project/` template, `semver_test.py`.
 
 ## Key sources
@@ -410,9 +481,9 @@ The failure modes fall into seven classes, grouped by mechanism and ranked by ho
 10. https://docs.gitlab.com/user/project/releases/release_cli/: release-cli deprecation and glab migration.
 11. https://docs.gitlab.com/user/project/protected_tags/: no immutability claim.
 12. https://gitlab.com/gitlab-org/gitlab/-/work_items/601160: `component.*` in input defaults (conflict 25).
-13. https://gitlab.com/gitlab-org/gitlab/-/issues/477707: the regex empty-string bug, fixed in 18.1 (conflict 24).
+13. https://docs.gitlab.com/user/project/releases/: deleting a tag deletes its release; protection is a role limit only.
 14. https://registry.gitlab.com/v2/gitlab-org/cli/tags/list: release-image tags and digest.
-15. https://docs.renovatebot.com/modules/manager/gitlabci/: what bots can and cannot bump.
+15. https://docs.renovatebot.com/modules/manager/gitlabci/: what bots can and cannot bump; pair with https://docs.renovatebot.com/configuration-options/#custommanagers for SHA pins.
 
 ## Revision log
 
@@ -439,3 +510,20 @@ Verification lens:
 - **Note, GL-COMP-02 global `variables:` in to-be-continuous: rejected as a change.** The GitLab docs ban global keywords, and the rule has one named exception (aggregate `stages:`). Exempting namespaced `variables:` would make the MUST rest on one library's habit. The hits on tbc repositories are correct findings.
 - **Note, GL-CAT-04 count on a repo that publishes through an included template: accepted.** The rule is scoped to the component project, and the verify says to check the repository that owns the release job.
 - **Note, GL-CAT-03 flow-style `trigger: {..., strategy: mirror}`: rejected as a change.** It is untested on a live repo and low risk, and the mismatch is red in the safe direction: it prompts a reading and never hides a missing strategy.
+
+Wave 2, 2026-12-11. Input: [gl-catalog-live.md](ci-gitlab-components/gl-catalog-live.md), a live GitLab CE 19.6.3 plus runner 19.6.0 and Renovate 45.28.5. Its findings were spot-checked against `scratch/gl-catalog-live/` (`mutate-tag.txt`, `protected-tags.txt`, `remote-and-root.txt`, `renovate-*.log`). New and changed verifications were re-run on fixture repos. No rule ID was renumbered or retired. Wave 2 added failure instances only, no new failure class.
+- **GL-CAT-06, changed in place (MUST kept).** The "no `v` prefix" SHOULD is contradicted: the server accepts `v1.0.0`. It now reads "one form per project, bare recommended, never mix". The pattern must reject `+build`, two-part tags and leading zeros. The verify adds a pattern-verdict test: the test-release regex and the `v?` form print `[]`; a loose pattern prints four wrong verdicts. The candidate's `grep -F '+'` was rejected, because it flags the `+` quantifier in a correct pattern.
+- **GL-CAT-06a candidate: folded into GL-CAT-06, not a new ID.** Excluding `+build` and `1.0` is a property of the same gate pattern.
+- **GL-CAT-10, changed in place (MUST kept, now observed).** The rationale cites the measured move of `@1.0.0` by delete-and-re-push under a protected `*` tag. The owned-component carve-out now also needs a Maintainer-or-narrower create role and a controlled Maintainer set. The verify adds a `protected_tags` API check. The GL-CAT-10a candidate was folded in here as that carve-out condition.
+- **GL-CAT-11, changed in place.** The verify allowlist accepts `v?x.y.z`, so a `v`-prefixed exact pin is no longer red. The rationale adds the measured `@1.0` stray-tag shadowing. Re-run: it lists `@1.0`, `@v1`, `@1.0.0+build.1`, `@develop`, `@~latest` and a missing `@`, and passes `@v1.2.3`, `@1.2.3`, a SHA and `@1.0.1-rc.1`.
+- **GL-CAT-12, changed in place (MUST kept).** It adds the observed server-side `failed integrity check!`, the moving `/-/raw/main/` URL, and `$CI_SERVER_FQDN` expanding in a remote URL (undocumented). It also says a same-instance file uses `include:project`. The candidate "write `$CI_SERVER_FQDN` in a remote URL" was not adopted as guidance, because same-instance files belong in `include:project`.
+- **GL-COMP-05, changed in place.** It forbids `$CI_CATALOG_ROOT` in `component:` lines (gitlab.com-only, empty on CE 19.6.3) and adds a grep. The candidate had placed this in GL-CAT-12; it moved here because GL-COMP-05 owns the host of a `component:` line.
+- **GL-CAT-16, changed in place: CONSIDER becomes SHOULD.** Lookup behaviour is measured. The tested `customManagers` config ships, the `{{registryHost}}` pitfall is named, and the verify adds config and dry-run log checks. It stays out of MUST, because the file rewrite is UNVERIFIED.
+- **GL-CAT-15, verify extended.** It adds a CI Lint `includes[].blob` check. This is the GL-CAT-17 candidate from the dive ("test the pin through CI Lint"); it was folded here rather than given a rule.
+- **GL-CAT-17, new (SHOULD).** Keep only release-shaped tags; delete a tag the gate rejected, with approval; never reuse a version number. Tested: the listing prints only the stray `1.0`. This takes the next free ID. The dive's own "GL-CAT-17" label was a candidate, not an issued ID.
+- **GL-CAT-05, rationale only.** The pinned `cli:v1.138.0` published releases on a live instance.
+- **Verdict.** Items 5 and 6 now state the measured tag and pin behaviour; item 8 records the `v`-prefix override of test-release §6; item 9 lists the documented gaps.
+- **Dated facts.** Five rows added (Renovate 45.28.5, Catalog tag acceptance, mutability, `CI_CATALOG_ROOT`, `$CI_SERVER_FQDN` in `remote:`). The glab image and tool-version rows were extended.
+- **Failure modes.** Instances were added to classes 1, 5, 6 and 7. Class 6 is renamed "Trusting tools as proof or as maintenance" to cover the Renovate skip; its mechanism is unchanged. The GitHub-habit item "`@v1.0.0` tags" was replaced by "mixing `v` and bare tags".
+- **Open questions.** Owner decision 1 (SHA MUST for third-party) was removed as settled by observation, and the rest were renumbered 1-4. Decision 2 (formerly 3) now covers the GL-CAT-17 tag deletion. The gl-component-consume follow-up was removed: all four questions are answered. The Catalog-tag item left gl-lint-calibration, which now notes the local CE harness. A gl-catalog-live residue round was added.
+- **Sub-artifacts, key sources.** The live dive and the refute files were added. Key source 13 (issue 477707, still in Dated facts) gave way to the releases page.
