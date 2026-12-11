@@ -1,0 +1,36 @@
+{
+  "created": "2026-12-11T18:51:22+01:00",
+  "description": "GitLab CI/CD Quality",
+  "keywords": [
+    "gitlab-ci",
+    "gitlab-ci.yml",
+    "rules",
+    "workflow-rules",
+    "needs",
+    "spec-inputs",
+    "ci-cd-components",
+    "catalog",
+    "include",
+    "id_tokens",
+    "ci_job_token",
+    "resource_group",
+    "interruptible",
+    "retry",
+    "gitlab-functions",
+    "func.yml",
+    "gitlab-ci-local",
+    "ci-lint",
+    "ci"
+  ],
+  "kind": "rule",
+  "license": "Apache-2.0",
+  "name": "gitlab-ci-quality",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/gitlab-ci-quality",
+  "repository": "https://github.com/ocx-sh/grimoire-lore",
+  "schema": 1,
+  "summary": "GitLab CI/CD pipelines, components and Functions written to hold against wrong job selection, silent merges of YAML, untyped inputs, unpinned includes, credential exposure and unsafe deploys"
+}

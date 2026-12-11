@@ -1,0 +1,27 @@
+{
+  "created": "2026-12-11T18:51:22+01:00",
+  "description": "Step-by-step authoring of a GitLab CI/CD Catalog component, covering project layout under templates, a typed spec:inputs header, a collision-safe job body, a self-test pipeline that includes the component at the commit under test, the release job gated on an anchored SemVer tag, and the README contract consumers pin against. Use when someone asks to create, split, test, version, release or publish a CI/CD component or catalog project, or to turn an included template into a component. Not for consuming components in an application pipeline, which the gitlab-ci-quality rule covers on load, and not for GitLab Functions, which gitlab-function-author covers.",
+  "keywords": [
+    "gitlab-ci",
+    "ci-cd-components",
+    "catalog",
+    "spec-inputs",
+    "templates",
+    "component",
+    "self-test",
+    "release",
+    "semver",
+    "gitlab-ci-local",
+    "gitlab-component-author"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "gitlab-component-author",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/gitlab-component-author",
+  "schema": 1,
+  "summary": "Authors, self-tests and releases a GitLab CI/CD Catalog component against the GL-INPUT, GL-COMP, GL-CAT and GL-GATE rows"
+}
