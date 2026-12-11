@@ -322,6 +322,28 @@ tasks:
         hits=$(git ls-files -z --cached --others --exclude-standard -- 'rules/telemetry-*' 'skills/telemetry-*' 'bundles/telemetry-*' 'docs/telemetry-*' \
           | xargs -0 -r grep -n -H -E -e 'sh\\+\.ocx' -e '(ocx|grim)\\?\|' -e '(^|[^-/a-z])ocx([^-a-z]|$)' --) || true
         [ -z "$hits" ] || { echo "$hits"; echo "escaped or bare fleet name in a shipped telemetry file"; exit 1; }
+      #
+      # The argument and JSON set (three skills and their support skill) is
+      # checked WITHOUT a root: it is skills only, and no skill carries a glob.
+      # --forbid keeps workstation paths, the research corpus and the fleet's
+      # tool names out of files written for any tool family.
+      - "{{.PY}} .claude/skills/research-lang/scripts/check-artifacts.py --forbid '/home/mherwig' --forbid '.agents/research' --forbid 'research-lang/exemplars' --forbid 'ocx.sh' --forbid 'grimoire.rs' --forbid 'grimoire-rs/' --forbid 'ocx-sh/ocx' --forbid 'OCX_' --forbid 'GRIM_' skills/cli-arguments skills/json-documents skills/cli-json-review skills/cli-json-reference"
+      - |
+        for s in skills/cli-json-reference/checks/*.py; do
+          {{.PY}} -I "$s" --self-test || exit 1
+        done
+      # Leak scan over every shipped file of the set, scripts, templates and
+      # fixtures included: check-artifacts --forbid reads only .md.
+      - |
+        hits=$(git ls-files -z --cached --others --exclude-standard -- 'skills/cli-arguments' 'skills/json-documents' 'skills/cli-json-*' 'docs/cli-*' 'docs/json-documents.md' \
+          | xargs -0 -r grep -n -H -F -e ocx.sh -e grimoire.rs -e grimoire-rs -e ocx-sh/ocx -e sh.ocx -e OCX_ -e GRIM_ -e ocx_ -e grim_ -e .agents/research -e /home/ -e mherwig --) || true
+        [ -z "$hits" ] || { echo "$hits"; echo "fleet name in a shipped argument or JSON file"; exit 1; }
+      # The bare-name scan skips docs/: a catalog page names its own install
+      # command, and the skills never do.
+      - |
+        hits=$(git ls-files -z --cached --others --exclude-standard -- 'skills/cli-arguments' 'skills/json-documents' 'skills/cli-json-*' \
+          | xargs -0 -r grep -n -H -i -E -e '(^|[^-/a-z])(ocx|grim|grimoire)([^-.a-z]|$)' --) || true
+        [ -z "$hits" ] || { echo "$hits"; echo "bare fleet name in a shipped argument or JSON file"; exit 1; }
       # "run id" is the CI run (cicd.pipeline.run.id); the per-process id is
       # the invocation id. A hit on a line with no CI word is the old sense.
       - |

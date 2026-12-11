@@ -1,0 +1,32 @@
+{
+  "created": "2026-12-11T16:24:39+01:00",
+  "description": "Depth files and check scripts behind the cli-arguments, json-documents and cli-json-review skills, loaded on demand. Use when one of those skills routes you to a depth file or a check script, or when a task cites an ARGS-VAL, ARGS-CMD, ARGS-EVO, JDOC-NAME, JDOC-SHAPE, JDOC-EVO, JSCH, SEAM, FAM-VOC or FAM-GATE rule ID the skill only summarises. Not for help text, error wording or colour, which is the ux-cli skill, and not for whether a CLI has a JSON mode or for MCP tools, which is the ux-agent-interfaces skill.",
+  "keywords": [
+    "cli",
+    "arguments",
+    "flags",
+    "subcommands",
+    "env-vars",
+    "config-keys",
+    "vocabulary",
+    "deprecation",
+    "json",
+    "json-schema",
+    "jsonl",
+    "schema-version",
+    "breaking-change",
+    "surface-dump",
+    "lint",
+    "reference"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "cli-json-reference",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/cli-json-reference",
+  "schema": 1,
+  "summary": "Depth files and check scripts behind the cli-arguments, json-documents and cli-json-review skills"
+}

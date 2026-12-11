@@ -144,11 +144,11 @@ readme = "README.md"
 logo = "assets/lore-rust.svg"
 
 [rules.rust-quality]
-version = "0.3.0"
+version = "0.3.1"
 description = { readme = "docs/rust-quality.md", logo = "assets/lore-rust.svg" }
 
 [skills.rust-quality-reference]
-version = "0.4.0"
+version = "0.5.0"
 description = { readme = "docs/rust-quality-reference.md", logo = "assets/lore-rust.svg" }
 
 [rules.rust-cargo]
@@ -168,7 +168,7 @@ description = { readme = "docs/rust-essentials.md", logo = "assets/lore-rust.svg
 # is a separate rule only because its glob genuinely differs — it loads on
 # manifests and lockfiles, not on source.
 [rules.python-quality]
-version = "0.3.1"
+version = "0.3.2"
 description = { readme = "docs/python-quality.md", logo = "assets/lore-python.svg" }
 
 [skills.python-quality-reference]
@@ -209,7 +209,7 @@ version = "0.2.0"
 description = { readme = "docs/css-theming-reference.md", logo = "assets/lore-css.svg" }
 
 [rules.typescript-quality]
-version = "0.3.1"
+version = "0.3.2"
 description = { readme = "docs/typescript-quality.md", logo = "assets/lore-typescript.svg" }
 
 [skills.typescript-quality-reference]
@@ -418,11 +418,11 @@ description = { readme = "docs/cmake-essentials.md", logo = "assets/lore-cmake.s
 # ships inside `bazel-quality` (0.3.0), not here, so no two rules glob
 # `BUILD.bazel`.
 [rules.go-quality]
-version = "0.3.1"
+version = "0.3.2"
 description = { readme = "docs/go-quality.md", logo = "assets/lore-go.svg" }
 
 [skills.go-quality-reference]
-version = "0.2.1"
+version = "0.3.0"
 description = { readme = "docs/go-quality-reference.md", logo = "assets/lore-go.svg" }
 
 [rules.go-modules]
@@ -494,11 +494,11 @@ description = { readme = "docs/nix-essentials.md", logo = "assets/lore-nix.svg" 
 # upgrade, per incident or per release. The bundle also carries `code-docs` and
 # `code-docs-cleanup`, which are shared by every language set.
 [rules.swift-quality]
-version = "0.2.1"
+version = "0.2.2"
 description = { readme = "docs/swift-quality.md", logo = "assets/lore-swift.svg" }
 
 [skills.swift-quality-reference]
-version = "0.2.0"
+version = "0.3.0"
 description = { readme = "docs/swift-quality-reference.md", logo = "assets/lore-swift.svg" }
 
 [rules.swift-package]
@@ -629,7 +629,7 @@ description = { readme = "docs/shell-essentials.md", logo = "assets/lore-shell.s
 # arrives through the rule's requirement and the three skills' requirement, so
 # the bundle does not list it.
 [rules.ux-quality]
-version = "0.1.1"
+version = "0.1.2"
 description = { readme = "docs/ux-quality.md", logo = "assets/lore-ux.svg" }
 
 [skills.ux-quality-reference]
@@ -637,11 +637,11 @@ version = "0.1.1"
 description = { readme = "docs/ux-quality-reference.md", logo = "assets/lore-ux.svg" }
 
 [skills.ux-cli]
-version = "0.1.1"
+version = "0.1.2"
 description = { readme = "docs/ux-cli.md", logo = "assets/lore-ux.svg" }
 
 [skills.ux-agent-interfaces]
-version = "0.2.0"
+version = "0.3.0"
 description = { readme = "docs/ux-agent-interfaces.md", logo = "assets/lore-ux.svg" }
 
 [skills.ux-review]
@@ -649,8 +649,41 @@ version = "0.1.1"
 description = { readme = "docs/ux-review.md", logo = "assets/lore-ux.svg" }
 
 [bundles.ux-essentials]
-version = "0.1.0"
+version = "0.2.0"
 description = { readme = "docs/ux-essentials.md", logo = "assets/lore-ux.svg" }
+
+# The CLI subset of `ux-essentials`: the same five skills without the page rule
+# and `ux-review`, for a repository that ships a tool and no page.
+[bundles.cli-essentials]
+version = "0.1.0"
+description = { readme = "docs/cli-essentials.md", logo = "assets/lore-ux.svg" }
+
+# The argument and JSON set: three skills and no rule, joined to `ux-essentials`
+# rather than bundled alone, because a CLI's arguments and its JSON are the same
+# interface `ux-cli` and `ux-agent-interfaces` already cover from the human and
+# the machine side. No rule glob reaches a parser definition or every place a
+# document is built, so `cli-arguments` and `json-documents` are skills that
+# load on the task. They split by what the agent changes, an argument or a
+# document, so a new JSON field never pays for the flag grammar.
+# `cli-json-review` is the on-demand trigger. `cli-json-reference` carries the
+# ten depth files and the six scripts all three require; one support skill
+# rather than two, because one tool family's `vocabulary.toml` and scripts serve
+# both sides. It arrives through `grim.requires` and is not a bundle member.
+[skills.cli-json-reference]
+version = "0.1.0"
+description = { readme = "docs/cli-json-reference.md", logo = "assets/lore-ux.svg" }
+
+[skills.cli-arguments]
+version = "0.1.0"
+description = { readme = "docs/cli-arguments.md", logo = "assets/lore-ux.svg" }
+
+[skills.json-documents]
+version = "0.1.0"
+description = { readme = "docs/json-documents.md", logo = "assets/lore-ux.svg" }
+
+[skills.cli-json-review]
+version = "0.1.0"
+description = { readme = "docs/cli-json-review.md", logo = "assets/lore-ux.svg" }
 
 # The telemetry set: two index rules plus four workflow skills. `telemetry-quality`
 # loads on telemetry paths (`telemetry`, `otel`, `otlp` in a name), CI files and

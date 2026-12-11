@@ -17,6 +17,8 @@ line-length = 100
 # `skills/code-docs-reference/checks/fixtures/` holds planted violations by design; a fix breaks the tests.
 # The telemetry reference skills carry planted violations under `checks/fixtures/` too.
 # The CI reference skills carry planted violations under `checks/fixtures/` too.
+# The telemetry reference skills carry planted violations under `checks/fixtures/` too,
+# and so does `cli-json-reference`.
 exclude = [
     "node_modules",
     "dist",
@@ -28,6 +30,7 @@ exclude = [
     "skills/telemetry-correlate/checks/fixtures",
     "skills/github-actions-quality-reference/checks/fixtures",
     "skills/gitlab-ci-quality-reference/checks/fixtures",
+    "skills/cli-json-reference/checks/fixtures",
 ]
 
 [lint]

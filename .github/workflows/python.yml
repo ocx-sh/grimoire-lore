@@ -44,6 +44,13 @@ on:
       - "docs/github-action*.md"
       - "docs/gitlab-*.md"
       - "docs/ci-*.md"
+      # The argument and JSON set: its check-artifacts run, the scripts'
+      # self-tests and the leak scans are in `task ci` too.
+      - "skills/cli-arguments/**"
+      - "skills/json-documents/**"
+      - "skills/cli-json-*/**"
+      - "docs/cli-*.md"
+      - "docs/json-documents.md"
   push:
     branches: [main]
     paths:
@@ -71,6 +78,13 @@ on:
       - "docs/github-action*.md"
       - "docs/gitlab-*.md"
       - "docs/ci-*.md"
+      # The argument and JSON set: its check-artifacts run, the scripts'
+      # self-tests and the leak scans are in `task ci` too.
+      - "skills/cli-arguments/**"
+      - "skills/json-documents/**"
+      - "skills/cli-json-*/**"
+      - "docs/cli-*.md"
+      - "docs/json-documents.md"
 
 permissions: {}
 
