@@ -652,6 +652,12 @@ description = { readme = "docs/ux-review.md", logo = "assets/lore-ux.svg" }
 version = "0.2.0"
 description = { readme = "docs/ux-essentials.md", logo = "assets/lore-ux.svg" }
 
+# The CLI subset of `ux-essentials`: the same five skills without the page rule
+# and `ux-review`, for a repository that ships a tool and no page.
+[bundles.cli-essentials]
+version = "0.1.0"
+description = { readme = "docs/cli-essentials.md", logo = "assets/lore-ux.svg" }
+
 # The argument and JSON set: three skills and no rule, joined to `ux-essentials`
 # rather than bundled alone, because a CLI's arguments and its JSON are the same
 # interface `ux-cli` and `ux-agent-interfaces` already cover from the human and
