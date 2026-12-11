@@ -1,0 +1,36 @@
+summary = "The CI set: a GitHub Actions rule, a GitLab CI/CD rule, and skills to review CI, diagnose runs and author actions, reusable workflows, components and functions"
+keywords = "ci,github-actions,gitlab-ci,workflow,pipeline,actionlint,zizmor,permissions,oidc,pins,components,catalog,gitlab-functions,review,diagnose"
+description = "Everything a repository that runs CI on GitHub Actions or GitLab CI/CD needs to write, gate, review and debug it: the github-actions-quality rule (a gate of pinned actionlint, zizmor and a schema check, twenty-one non-negotiables and twelve depth files on untrusted input, triggers, tokens and OIDC, pins, cache, run control, expressions, reusable workflows, actions, releases, agents in workflows and the lint stack), the gitlab-ci-quality rule (an offline and CI Lint gate, twenty-two non-negotiables and eleven depth files on rules and workflow, includes, run control and deploy safety, inputs, components, catalog release and consumption, tokens and secrets, images and caches, GitLab Functions and the lint stack), the ci-review skill that grades a CI diff or setup on either platform, the ci-diagnose skill that classifies a red, stuck or never-started run, and three authoring skills for GitHub actions and reusable workflows, GitLab CI/CD components and GitLab Functions."
+license = "Apache-2.0"
+repository = "https://github.com/ocx-sh/grimoire-lore"
+
+# Members are same-directory relative: this catalog publishes flat under
+# ghcr.io/ocx-sh/lore/<name>, so `./github-actions-quality` resolves against
+# wherever the bundle itself was pulled from. A mirror keeps working.
+#
+# MEMBERS CARRY NO TAG. Not a digest, not an exact version, not a floating
+# major, not `latest`. `latest` is a tag like any other, and naming it is still
+# a pin. A bundle is a *set*, not a snapshot: its job is to say "these belong
+# together", and the consumer's own `grimoire.lock` is what freezes them.
+#
+# Do not pass --pin when releasing this bundle.
+#
+# Two rules and five skills, split by what triggers them. github-actions-quality
+# loads on workflow, action, Dependabot and gate-config files; gitlab-ci-quality
+# loads on pipeline files, component templates and func.yml. ci-review and
+# ci-diagnose are on-demand and cover both platforms with one procedure each;
+# the three authoring skills are per reuse unit because their procedures share
+# nothing. The two -reference skills carry depth files, checks and templates;
+# the rules and skills require them, so they are not members. No umbrella
+# bundle and no nesting.
+
+[rules]
+github-actions-quality = "./github-actions-quality"
+gitlab-ci-quality = "./gitlab-ci-quality"
+
+[skills]
+ci-review = "./ci-review"
+ci-diagnose = "./ci-diagnose"
+github-action-author = "./github-action-author"
+gitlab-component-author = "./gitlab-component-author"
+gitlab-function-author = "./gitlab-function-author"

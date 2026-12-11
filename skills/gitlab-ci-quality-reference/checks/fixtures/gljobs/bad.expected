@@ -1,0 +1,13 @@
+fixtures/gljobs/bad.yml:2: deploy: bare retry
+fixtures/gljobs/bad.yml:2: deploy: deploy job without interruptible: false
+fixtures/gljobs/bad.yml:2: deploy: deploy job without timeout
+fixtures/gljobs/bad.yml:2: deploy: deploy job with retry
+fixtures/gljobs/bad.yml:2: deploy: resource_group job without default-branch or tag rule
+fixtures/gljobs/bad.yml:10: flaky-test: retry max over 2
+fixtures/gljobs/bad.yml:10: flaky-test: retry when value outside the allow-list
+fixtures/gljobs/bad.yml:20: downstream: forward: pipeline_variables: true
+fixtures/gljobs/bad.yml:20: downstream: forward: yaml_variables: false
+fixtures/gljobs/bad.yml:20: downstream: trigger without strategy: mirror
+fixtures/gljobs/bad.yml:20: downstream: trigger without inherit: variables: false or a list
+fixtures/gljobs/bad.yml:29: '$[[ inputs.job_name ]]-apply': deploy job without interruptible: false
+fixtures/gljobs/bad.yml:29: '$[[ inputs.job_name ]]-apply': deploy job without timeout

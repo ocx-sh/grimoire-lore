@@ -1,0 +1,13 @@
+# The value goes through env: and the shell reads a quoted variable.
+greet:
+  image: alpine:3.20
+  run:
+    - name: hello
+      env:
+        NAME: ${{ inputs.name }}
+      script: echo "hello $NAME"
+    - name: block
+      env:
+        MESSAGE: ${{ vars.CI_COMMIT_MESSAGE }}
+      script: |
+        echo "$MESSAGE"

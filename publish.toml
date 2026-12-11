@@ -769,3 +769,55 @@ description = { readme = "docs/launch-plan.md", logo = "assets/lore-product.svg"
 [bundles.product-essentials]
 version = "0.1.0"
 description = { readme = "docs/product-essentials.md", logo = "assets/lore-product.svg" }
+
+# The CI set: two index rules, two reference skills, five workflow skills and a
+# bundle, split by trigger. `github-actions-quality` loads on workflow files,
+# `action.yml`, Dependabot config and the gate's own config, and routes to twelve
+# depth files by task. `gitlab-ci-quality` loads on pipeline files, component
+# templates and `func.yml`, and routes to eleven. They are two rules because the
+# globs share no file: one rule would load both halves on every match and pay
+# twice. `ci-review` and `ci-diagnose` are on-demand skills that cover both
+# platforms with one procedure each, because a rule only loads on an edit and a
+# red run has no edit. The three authoring skills are per reuse unit (GitHub
+# action or reusable workflow, GitLab component, GitLab Function) because their
+# procedures share nothing. The two reference skills arrive through
+# `grim.requires` and are not bundle members.
+[rules.github-actions-quality]
+version = "0.1.0"
+description = { readme = "docs/github-actions-quality.md", logo = "assets/lore-ci.svg" }
+
+[skills.github-actions-quality-reference]
+version = "0.1.0"
+description = { readme = "docs/github-actions-quality-reference.md", logo = "assets/lore-ci.svg" }
+
+[rules.gitlab-ci-quality]
+version = "0.1.0"
+description = { readme = "docs/gitlab-ci-quality.md", logo = "assets/lore-ci.svg" }
+
+[skills.gitlab-ci-quality-reference]
+version = "0.1.0"
+description = { readme = "docs/gitlab-ci-quality-reference.md", logo = "assets/lore-ci.svg" }
+
+[skills.ci-review]
+version = "0.1.0"
+description = { readme = "docs/ci-review.md", logo = "assets/lore-ci.svg" }
+
+[skills.ci-diagnose]
+version = "0.1.0"
+description = { readme = "docs/ci-diagnose.md", logo = "assets/lore-ci.svg" }
+
+[skills.github-action-author]
+version = "0.1.0"
+description = { readme = "docs/github-action-author.md", logo = "assets/lore-ci.svg" }
+
+[skills.gitlab-component-author]
+version = "0.1.0"
+description = { readme = "docs/gitlab-component-author.md", logo = "assets/lore-ci.svg" }
+
+[skills.gitlab-function-author]
+version = "0.1.0"
+description = { readme = "docs/gitlab-function-author.md", logo = "assets/lore-ci.svg" }
+
+[bundles.ci-essentials]
+version = "0.1.0"
+description = { readme = "docs/ci-essentials.md", logo = "assets/lore-ci.svg" }

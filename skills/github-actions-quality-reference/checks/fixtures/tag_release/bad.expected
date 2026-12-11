@@ -1,0 +1,5 @@
+fixtures/tag_release/bad.yml:17: fail-open ancestry test
+fixtures/tag_release/bad.yml:18: fail-open ancestry test
+fixtures/tag_release/bad.yml: no full fetch
+fixtures/tag_release/bad.noancestry.yml: no ancestry
+fixtures/tag_release/bad.noancestry.yml: no full fetch

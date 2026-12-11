@@ -33,6 +33,17 @@ on:
       - "skills/telemetry-*/**"
       - "bundles/telemetry-*.toml"
       - "docs/telemetry-*.md"
+      # The CI set: an edit that touches no .py still has to run the checks'
+      # self-tests, the leak scan and check-artifacts, all of which `task ci` runs.
+      - "rules/github-actions-*.md"
+      - "rules/gitlab-ci-*.md"
+      - "skills/github-action*/**"
+      - "skills/gitlab-*/**"
+      - "skills/ci-*/**"
+      - "bundles/ci-*.toml"
+      - "docs/github-action*.md"
+      - "docs/gitlab-*.md"
+      - "docs/ci-*.md"
   push:
     branches: [main]
     paths:
@@ -49,6 +60,17 @@ on:
       - "skills/telemetry-*/**"
       - "bundles/telemetry-*.toml"
       - "docs/telemetry-*.md"
+      # The CI set: an edit that touches no .py still has to run the checks'
+      # self-tests, the leak scan and check-artifacts, all of which `task ci` runs.
+      - "rules/github-actions-*.md"
+      - "rules/gitlab-ci-*.md"
+      - "skills/github-action*/**"
+      - "skills/gitlab-*/**"
+      - "skills/ci-*/**"
+      - "bundles/ci-*.toml"
+      - "docs/github-action*.md"
+      - "docs/gitlab-*.md"
+      - "docs/ci-*.md"
 
 permissions: {}
 

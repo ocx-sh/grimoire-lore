@@ -1,0 +1,3 @@
+fixtures/func_script_inject/bad.yml:6:       script: echo "hello ${{ inputs.name }}"
+fixtures/func_script_inject/bad.yml:9:         echo "${{ vars.CI_COMMIT_MESSAGE }}"
+fixtures/func_script_inject/bad.yml:12:         - echo "${{ inputs.name }}"

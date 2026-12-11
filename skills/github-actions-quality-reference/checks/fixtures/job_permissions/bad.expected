@@ -1,0 +1,3 @@
+fixtures/job_permissions/bad.yml:11: job noblock has no permissions block
+fixtures/job_permissions/bad.yml:15: job call has no permissions block
+fixtures/job_permissions/bad.4space.yml:11: job late has no permissions block

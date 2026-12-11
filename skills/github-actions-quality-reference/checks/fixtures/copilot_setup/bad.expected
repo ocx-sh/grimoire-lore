@@ -1,0 +1,5 @@
+fixtures/copilot_setup/bad.yml:6: key needs
+fixtures/copilot_setup/bad.yml:7: key env
+fixtures/copilot_setup/bad.yml:13: job extra
+fixtures/copilot_setup/bad.yml: jobs: 2 (want 1)
+fixtures/copilot_setup/bad.4space.yml:6: key env

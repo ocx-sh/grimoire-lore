@@ -1,0 +1,5 @@
+fixtures/workflow_rules/bad.guard-after-never.yml: guard without MR accept
+fixtures/workflow_rules/bad.guard-no-never.yml: open-MR guard without when: never
+fixtures/workflow_rules/bad.guard-only.yml: guard without MR accept
+fixtures/workflow_rules/bad.no-tag.yml: tag jobs but workflow admits no tag pipeline
+fixtures/workflow_rules/bad.tag-never.yml: tag rule is when: never

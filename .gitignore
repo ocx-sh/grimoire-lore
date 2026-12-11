@@ -42,3 +42,5 @@ __pycache__/
 .venv/
 
 .DS_Store
+# Raw worker scratch (clones, tool output): evidence kept locally, not in git.
+.agents/research/ci-*/scratch/*/

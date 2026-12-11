@@ -1,0 +1,67 @@
+# self-test.yaml: run the unit at the commit under review, on every OS the README claims, and assert its outputs (GHA-UNIT-16).
+# Copy to .github/workflows/self-test.yml and replace the EXAMPLE lines. Keep ./ in a caller that tests the unit: actionlint 1.7.12 checks no interface at a $/ call site, so a $/ caller hides a wrong input (as of 2026-12 [GHA-F03]).
+# Plant a wrong expected value once and watch the job go red before you trust it. An act run is a logic smoke test and not evidence for OS coverage, outputs or permissions (GHA-GATE-13, GHA-GATE-14).
+# This job feeds branch protection only through an aggregate gate job: copy the gate from the gate-job template of the reference skill (GHA-FLOW-01).
+# runs-on ubuntu-26.04 needs the label shim in actionlint.yaml until the pinned actionlint knows it (as of 2026-12 [GHA-F03]); the actionlint.yaml template of the reference skill carries it.
+name: self-test
+on:
+  pull_request:
+  merge_group:
+permissions: {}
+concurrency:
+  group: self-test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  action:
+    strategy:
+      fail-fast: false
+      matrix:
+        # List exactly the labels the README claims. Pin the label (GHA-FLOW-16). Remove a Docker action's windows and macos rows: it runs on Linux only.
+        os: [ubuntu-26.04, windows-2025, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      # Replace the zeros: gh api repos/actions/checkout/commits/v7.0.1 --jq .sha  (GHA-PIN-02; v7.0.1 was current as of 2026-12 [GHA-F42])
+      - uses: actions/checkout@0000000000000000000000000000000000000000 # v7.0.1
+        with:
+          persist-credentials: false
+      # ./ here is the action at the repository root. For an action under a directory, write ./path/to/action.
+      - id: unit
+        uses: ./
+        with:
+          target: .
+      - name: assert outputs
+        shell: bash
+        env:
+          # Values reach the shell through env:, never through ${{ }} inside run: (GHA-SEC-01).
+          RESULT: ${{ steps.unit.outputs.result }}
+          EXPECTED: EXAMPLE-expected-value
+        run: |
+          if [ "$RESULT" != "$EXPECTED" ]; then
+            echo "output result was '$RESULT', expected '$EXPECTED'" >&2
+            exit 1
+          fi
+  # Delete this job for an action. A reusable workflow is called at the job level, and its outputs are read from a second job.
+  workflow:
+    uses: ./.github/workflows/EXAMPLE.yml
+    permissions:
+      contents: read
+    with:
+      dry-run: true
+    secrets:
+      EXAMPLE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  workflow-assert:
+    needs: workflow
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          RESULT: ${{ needs.workflow.outputs.result }}
+        run: |
+          if [ "$RESULT" != "done" ]; then
+            echo "output result was '$RESULT', expected 'done'" >&2
+            exit 1
+          fi

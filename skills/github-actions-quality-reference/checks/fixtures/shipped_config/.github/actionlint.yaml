@@ -1,0 +1,24 @@
+# actionlint.yaml: staleness shim for actionlint 1.7.12 [GHA-F01, GHA-F03] (GHA-GATE-03, GHA-FLOW-27). Copy to .github/actionlint.yaml at the git root.
+# Every entry silences a message about valid GitHub syntax that the pinned release does not know yet. It is not a style choice.
+# Never add a catch-all regex such as '.*'. Never add an entry for a message that is not staleness. Never delete the keyword to silence the linter.
+# At every actionlint pin bump, run `actionlint -verbose` and delete each entry the new release accepts: the filtered count must equal the shimmed uses.
+self-hosted-runner:
+  labels:
+    # Delete both labels at the actionlint release that knows them [GHA-F29]. They are GitHub-hosted labels, not self-hosted runners.
+    - ubuntu-26.04
+    - ubuntu-26.04-arm
+paths:
+  .github/workflows/**/*.{yml,yaml}:
+    ignore:
+      # cache-mode on a workflow or job. Delete at the actionlint release that accepts it [GHA-F14].
+      - 'unexpected key "cache-mode" for "(workflow|job)" section'
+      # concurrency.queue. Delete at the actionlint release that accepts it [GHA-F31].
+      - 'unexpected key "queue" for "concurrency" section'
+      # permission scopes added after the pinned release. Delete each scope at the release that accepts it [GHA-F03].
+      - 'unknown permission scope "(code-quality|copilot-requests|vulnerability-alerts)"'
+      # self-repository syntax in a step uses:. Delete both $/ entries at the release that accepts it, and remove the zizmor self-repository exception with them [GHA-F33].
+      - 'specifying action "\$/[^"]*" in invalid format because ref is missing'
+      # self-repository syntax in a reusable-workflow uses:.
+      - 'reusable workflow call "\$/.+" at "uses" is not following the format'
+# Not shimmed on purpose: the step keys background, parallel, wait, wait-all and cancel [GHA-F32]. Inside a composite action.yml they are a real error.
+# A workflow that uses them gets its own entry, scoped to that workflow file, with a comment naming the file and the deletion trigger.

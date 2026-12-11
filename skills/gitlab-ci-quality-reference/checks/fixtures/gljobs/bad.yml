@@ -1,0 +1,33 @@
+# Planted defects for gljobs.awk: a deploy-class job, two retry shapes and a trigger job.
+deploy:
+  stage: deploy
+  resource_group: $CI_COMMIT_REF_SLUG
+  environment: production
+  retry: 2
+  script:
+    - ./deploy.sh
+
+flaky-test:
+  stage: test
+  retry:
+    max: 3
+    when:
+      - script_failure
+      - runner_system_failure
+  script:
+    - ./run-tests.sh
+
+downstream:
+  stage: test
+  trigger:
+    include: child.yml
+    forward:
+      pipeline_variables: true
+      yaml_variables: false
+
+# A component job named from an input: gljobs reads quoted job names too.
+'$[[ inputs.job_name ]]-apply':
+  stage: deploy
+  environment: staging
+  script:
+    - ./apply.sh
