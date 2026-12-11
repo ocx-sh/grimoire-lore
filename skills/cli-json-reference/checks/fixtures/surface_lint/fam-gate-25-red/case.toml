@@ -1,0 +1,4 @@
+argv = ["--vocabulary", "../common/vocabulary.toml", "surface.json"]
+exit_code = 1
+rules = ["FAM-GATE-25"]
+ran = ["FAM-GATE-25"]

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {},
+  "unevaluatedProperties": false,
+  "allOf": [
+    {
+      "type": "object",
+      "properties": {
+        "a": {
+          "type": "string",
+          "description": "d"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "b": {
+          "type": "string",
+          "description": "d"
+        }
+      }
+    }
+  ],
+  "title": "T",
+  "description": "D"
+}

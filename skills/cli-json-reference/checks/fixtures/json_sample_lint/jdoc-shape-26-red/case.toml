@@ -1,0 +1,4 @@
+argv = ["sample.json"]
+exit_code = 1
+rules = ["JDOC-SHAPE-26"]
+ran = ["JDOC-SHAPE-26"]

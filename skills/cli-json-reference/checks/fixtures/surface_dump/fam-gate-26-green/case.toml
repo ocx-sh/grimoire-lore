@@ -1,0 +1,16 @@
+argv = ["--extractor", "help", "--tool", "mytool", "--", "{stub}"]
+exit_code = 0
+rules = ["FAM-GATE-26"]
+[expect]
+"/extractor/suspect/dropped_rows/f1_count" = 0
+"/extractor/suspect/dropped_rows/f2_count" = 0
+"/extractor/suspect/dropped_rows/f3_count" = 0
+"/root/args/0/choices" = ["plain", "json"]
+"/root/args/0/env" = "MYTOOL_FORMAT"
+"/root/args/0/default_values" = ["plain"]
+"/root/args/1/repeatable" = true
+"/root/args/3/negates" = "color"
+"/root/commands/0/args/2/repeatable" = true
+"/root/commands/0/args/2/value_name" = "PACKAGES"
+"/env_vars/0/name" = "MYTOOL_FORMAT"
+"/extractor/capped" = false

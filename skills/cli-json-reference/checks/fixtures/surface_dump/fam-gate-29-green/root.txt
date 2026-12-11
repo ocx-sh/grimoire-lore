@@ -1,0 +1,7 @@
+Usage: mytool [OPTIONS]
+
+Options:
+      --host <ADDR>  Listen address [default: 127.0.0.1]
+      --mode <MODE>  Pick one [possible values: a, b] [aliases: --kind]
+      --pair {a,b}   Pair of values
+  -h, --help         Print help

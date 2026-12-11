@@ -1,0 +1,4 @@
+argv = ["--vocabulary", "../common/vocabulary.toml", "surface.json"]
+exit_code = 1
+rules = ["JDOC-SHAPE-04"]
+ran = ["JDOC-SHAPE-04"]

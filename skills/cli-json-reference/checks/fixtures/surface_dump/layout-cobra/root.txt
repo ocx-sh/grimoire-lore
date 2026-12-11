@@ -1,0 +1,16 @@
+Manage things
+
+Usage:
+  mytool [command]
+
+Available Commands:
+  completion  Generate completion
+  help        Help about any command
+  run         Run it
+
+Flags:
+      --count int     How many (default 3)
+  -h, --help          help for mytool
+      --name string   Name (default "x")
+
+Use "mytool [command] --help" for more information about a command.

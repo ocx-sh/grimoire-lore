@@ -1,6 +1,6 @@
-summary = "The interface quality set: a rule for pages, apps and editor webviews, and skills for CLIs, machine-facing interfaces and on-demand UX review"
-keywords = "ux,accessibility,a11y,wcag,aria,focus,contrast,forms,loading-states,error-messages,microcopy,confirmation,ai-disclosure,axe,playwright,cli,help-text,first-run,no-color,dry-run,mcp,json-output,error-envelope,tool-approval,review"
-description = "Everything a repository with an interface needs to write, gate and review it: the ux-quality rule (a gate, twenty non-negotiables and eleven depth files on accessibility, states, forms, text, consequential actions, AI features and verification claims), the ux-cli skill that checks a command-line tool by running it, the ux-agent-interfaces skill for JSON output, MCP servers and agent tool approval, and the ux-review skill that grades a page, a CLI or a branch by hand and reports what no tool decides."
+summary = "The interface quality set: a rule for pages, apps and editor webviews, and skills for CLIs, machine-facing interfaces, argument and JSON document design, and on-demand review"
+keywords = "ux,accessibility,a11y,wcag,aria,focus,contrast,forms,loading-states,error-messages,microcopy,confirmation,ai-disclosure,axe,playwright,cli,help-text,first-run,no-color,dry-run,mcp,json-output,error-envelope,tool-approval,arguments,flags,subcommands,env-vars,config-keys,deprecation,json-schema,schema-version,breaking-change,vocabulary,review"
+description = "Everything a repository with an interface needs to write, gate and review it: the ux-quality rule (a gate, twenty non-negotiables and eleven depth files on accessibility, states, forms, text, consequential actions, AI features and verification claims), the ux-cli skill that checks a command-line tool by running it, the ux-agent-interfaces skill for JSON output, MCP servers and agent tool approval, the ux-review skill that grades a page, a CLI or a branch by hand and reports what no tool decides, the cli-arguments skill for flag grammar, command shape, env and config binding, one vocabulary across a tool family and deprecation, the json-documents skill for the spelling, shape, versioning and schemas of JSON a program emits or reads, and the cli-json-review skill that audits a tool or a tool family against both."
 license = "Apache-2.0"
 repository = "https://github.com/ocx-sh/grimoire-lore"
 
@@ -15,12 +15,18 @@ repository = "https://github.com/ocx-sh/grimoire-lore"
 #
 # Do not pass --pin when releasing this bundle.
 #
-# One rule and three skills, split by what triggers them. `ux-quality` loads
+# One rule and six skills, split by what triggers them. `ux-quality` loads
 # when an agent edits markup or a stylesheet. No rule glob can reach a CLI's
 # source or an MCP server's, so `ux-cli` and `ux-agent-interfaces` are skills
 # that load on the task. `ux-review` is the on-demand trigger, because a rule
 # only loads on an edit. `ux-quality-reference` carries the depth files and the
 # checks scripts. The rule and the skills require it, so it is not a member.
+#
+# `cli-arguments` and `json-documents` are skills for the `ux-cli` reason: no
+# glob reaches every parser definition or every place a document is built. They
+# split by what the agent changes, an argument or a document. `cli-json-review`
+# is their on-demand trigger. All three require `cli-json-reference`, which
+# carries their depth files and scripts, so it is not a member either.
 #
 # This is a separate bundle from `product-essentials`, and there is no umbrella
 # bundle over the two. Nested bundles are invalid, and a union bundle would be
@@ -34,3 +40,6 @@ ux-quality = "./ux-quality"
 ux-cli = "./ux-cli"
 ux-agent-interfaces = "./ux-agent-interfaces"
 ux-review = "./ux-review"
+cli-arguments = "./cli-arguments"
+json-documents = "./json-documents"
+cli-json-review = "./cli-json-review"

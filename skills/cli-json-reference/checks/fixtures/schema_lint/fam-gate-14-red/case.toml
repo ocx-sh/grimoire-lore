@@ -1,0 +1,4 @@
+argv = ["--contract", "contract.toml"]
+exit_code = 1
+rules = ["FAM-GATE-14"]
+ran = ["FAM-GATE-14"]

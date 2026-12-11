@@ -1,0 +1,5 @@
+Usage:
+  mytool run [flags]
+
+Flags:
+  -h, --help   help for run

@@ -1,0 +1,4 @@
+argv = ["--contract", "contract.toml", "--baseline", "baseline", "--ledger", "ledger.toml"]
+exit_code = 0
+rules = []
+ran = ["FAM-GATE-17", "FAM-GATE-16"]

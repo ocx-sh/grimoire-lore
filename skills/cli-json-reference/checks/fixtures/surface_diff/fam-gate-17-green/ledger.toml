@@ -1,0 +1,8 @@
+schema_version = 1
+
+[[break]]
+document = "surface:mytool"
+subjects = ["package list"]
+rule = "doc"
+pointer = "/root/commands/0/commands/1/summary"
+reason = "announced in the release notes"

@@ -1,0 +1,4 @@
+argv = ["absent.json"]
+exit_code = 2
+rules = []
+ran = []

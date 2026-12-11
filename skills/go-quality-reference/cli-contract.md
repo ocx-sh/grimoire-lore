@@ -206,7 +206,7 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/go.mod' \
   | xargs -0 -r grep -H -n -e 'muesli/termenv' -e 'charmbracelet/colorprofile' -e 'charm.land/lipgloss' -e 'fatih/color' --
 ```
 
-Four stream rules carry over unchanged from the Rust CLI contract (`rust-quality` CLI-04, CLI-08, CLI-12, CLI-16) and get no Go ID. Structured errors (CLI-04, MUST) print `{"schema_version": int, "error": {"code": slug, "exit": int, "message": text, "retryable": bool}}` on stdout, with slugs from GO-CLI-01's switch. `retryable` is required and is sent as `false` too, and adding it and `schema_version` is additive. Progress bars (CLI-08, MUST) draw to stderr and are suppressed when it is not a TTY, when `CI` is set, or under a machine-output flag. Help text (CLI-12) is ASCII, short, and free of internal references. A command doing network I/O prints a status line within 100 ms (CLI-16, CONSIDER).
+Four stream rules carry over unchanged from the Rust CLI contract (`rust-quality` CLI-04, CLI-08, CLI-12, CLI-16) and get no Go ID. Structured errors (CLI-04, MUST) print `{"schema_version": int, "command": text, "exit_code": int, "error": {"kind": slug, "message": text, "retryable": bool, "context": object}}` on stdout, with slugs from GO-CLI-01's switch. `retryable` is required and is sent as `false` too, and adding it and `schema_version` is additive. Progress bars (CLI-08, MUST) draw to stderr and are suppressed when it is not a TTY, when `CI` is set, or under a machine-output flag. Help text (CLI-12) is ASCII, short, and free of internal references. A command doing network I/O prints a status line within 100 ms (CLI-16, CONSIDER).
 
 ## Documented Gaps
 

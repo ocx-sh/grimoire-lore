@@ -1,0 +1,5 @@
+argv = ["--vocabulary", "../common/vocabulary.toml", "surface.json"]
+exit_code = 0
+rules = []
+ran = ["FAM-VOC-05"]
+did_not_run = ["ARGS-VAL-01", "SEAM-20", "JDOC-SHAPE-04"]

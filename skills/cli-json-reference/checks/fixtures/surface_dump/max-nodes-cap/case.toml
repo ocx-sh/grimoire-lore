@@ -1,0 +1,4 @@
+argv = ["--extractor","help","--tool","mytool","--max-nodes","1","--","{stub}"]
+exit_code = 1
+[expect]
+"/extractor/capped" = true

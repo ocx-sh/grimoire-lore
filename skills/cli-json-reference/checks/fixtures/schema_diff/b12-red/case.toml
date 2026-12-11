@@ -1,0 +1,4 @@
+argv = ["--contract", "contract.toml", "--baseline", "baseline"]
+exit_code = 1
+rules = ["JDOC-EVO-29"]
+ran = ["JDOC-EVO-29"]

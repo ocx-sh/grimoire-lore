@@ -1,8 +1,8 @@
 # ux-essentials
 
 The interface quality set in one install: the `ux-quality` rule for pages, apps
-and editor webviews, and the `ux-cli`, `ux-agent-interfaces` and `ux-review`
-skills.
+and editor webviews, and the `ux-cli`, `ux-agent-interfaces`, `ux-review`,
+`cli-arguments`, `json-documents` and `cli-json-review` skills.
 
 ```sh
 grim add ghcr.io/ocx-sh/lore/ux-essentials
@@ -14,11 +14,15 @@ grim add ghcr.io/ocx-sh/lore/ux-essentials
 | `ux-cli` | skill | What a command-line tool prints and does above the language CLI contracts: help, version, typo suggestions, first run, colour and animation, error shape and destructive commands. A matrix script runs the binary |
 | `ux-agent-interfaces` | skill | Interfaces whose caller is a program or an agent: JSON output and its envelope, MCP server tools, and approval of agent tool calls by consequence tier. Two scripts check a JSON mode and a saved MCP tool list |
 | `ux-review` | skill | The explicit trigger: grades a page, a built route, a CLI or a branch by hand, tags each finding with an evidence class and lists what no tool decides |
+| `cli-arguments` | skill | What a command line accepts and how it may change: flag value grammar, command shape, the flag, env and config seam, one vocabulary of names and short letters across a tool family, and deprecation windows. Scripts dump, lint and diff the argument surface |
+| `json-documents` | skill | How JSON a program emits or reads is spelled, shaped, versioned and read: key and scalar encoding, root shape and empty results, the error document, `schema_version` and breaking changes, reader strictness, and JSON Schemas, including the profile an LLM API consumes |
+| `cli-json-review` | skill | The explicit trigger for the argument and JSON rules: audits a tool, a release or a whole tool family, one pass per dimension, and reports cross-tool drift |
 
-`ux-quality-reference` is not a member. It carries the depth files and checks
-scripts, and the rule and the skills require it, so grim installs it with them.
+`ux-quality-reference` and `cli-json-reference` are not members. They carry the
+depth files and checks scripts, and the rule and the skills require them, so
+grim installs them with them.
 
-## Why one rule and three skills
+## Why one rule and six skills
 
 `ux-quality` loads when an agent edits markup or a stylesheet. That is the
 shape of a rule. No file glob reaches a command-line tool's source or an MCP
@@ -31,6 +35,13 @@ is touching, or a whole branch, needs a trigger someone can name.
 
 The skills carry no rules of their own. They cite the `ux-quality` row IDs, such
 as the action tiers and the shared error-wording rows, and never restate them.
+
+`cli-arguments` and `json-documents` are skills for the same reason as `ux-cli`:
+no glob reaches every parser definition or every place a document is built.
+They split by what the agent is changing, an argument or a document, so a new
+JSON field never loads the flag grammar. `cli-json-review` is their on-demand
+trigger. The three share one support skill, because one tool family's
+vocabulary file and scripts serve both sides.
 
 ## Why two bundles and no umbrella
 
@@ -58,7 +69,7 @@ Design tokens, the cascade and forced-colours mechanics belong to
 registration per shell belongs to `shell-integration`. Commerce flows, real
 assistive-technology runs and field performance data were not studied.
 
-The bundle names its members without a tag. It says these four belong together.
+The bundle names its members without a tag. It says these seven belong together.
 Your `grimoire.lock` is what freezes them.
 
 ## Siblings

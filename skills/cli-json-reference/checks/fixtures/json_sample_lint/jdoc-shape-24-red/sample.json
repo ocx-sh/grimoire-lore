@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "findings": [
+    {
+      "path": "b.md",
+      "line": 1,
+      "rule": "X-1",
+      "severity": "must",
+      "message": "m"
+    },
+    {
+      "path": "a.md",
+      "line": 1,
+      "rule": "X-1",
+      "severity": "must",
+      "message": "m"
+    }
+  ]
+}

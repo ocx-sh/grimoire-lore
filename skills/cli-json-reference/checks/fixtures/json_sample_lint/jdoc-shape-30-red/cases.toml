@@ -1,0 +1,7 @@
+schema_version = 1
+tool = "mytool"
+
+[[case]]
+command = "list"
+type = "usage"
+argv = ["list", "--bogus"]

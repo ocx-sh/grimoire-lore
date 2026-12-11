@@ -122,6 +122,7 @@ Depth files and checks scripts ship in the `python-quality-reference` skill this
 | Doing… | Read |
 |---|---|
 | Anything that ends a process, picks an exit status, parses argv, or writes to stdout | [python-quality-reference/cli-contract.md](../skills/python-quality-reference/cli-contract.md) |
+| Adding or renaming a flag, subcommand, environment variable or config key, or designing or changing a JSON document or schema | `cli-arguments` (skill) for the argument surface; `json-documents` (skill) for the document or schema |
 | Spawning a process, capturing its output, driving a CLI, or handling a PTY | [python-quality-reference/processes.md](../skills/python-quality-reference/processes.md) |
 | Writing or changing a test, a fixture, a marker, or a coverage setting | [python-quality-reference/testing.md](../skills/python-quality-reference/testing.md) |
 | Adding or changing an annotation, a generic, a `cast`, or a type-checker setting | [python-quality-reference/typing.md](../skills/python-quality-reference/typing.md) |

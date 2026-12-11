@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "command": "list",
+  "exit_code": 2,
+  "error": {
+    "kind": "usage_error",
+    "message": "bad",
+    "retryable": false,
+    "context": {},
+    "code": 2
+  }
+}

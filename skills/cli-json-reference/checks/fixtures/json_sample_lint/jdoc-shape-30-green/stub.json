@@ -1,0 +1,10 @@
+[
+  {
+    "argv": [
+      "list",
+      "--bogus"
+    ],
+    "exit_code": 2,
+    "stdout_file": "out0.txt"
+  }
+]

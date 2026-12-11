@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "T",
+  "description": "d",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "name": {
+      "type": "string"
+    },
+    "a": {
+      "$ref": "#/$defs/tag"
+    },
+    "b": {
+      "$ref": "#/$defs/tag"
+    }
+  },
+  "required": [
+    "schema_version"
+  ],
+  "$defs": {
+    "tag": {
+      "enum": [
+        "a",
+        "b"
+      ]
+    }
+  }
+}

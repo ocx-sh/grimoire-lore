@@ -1,0 +1,6 @@
+Usage: mytool [OPTIONS]
+
+Options:
+      --host [addr]  Listen address
+      --pick [A|B]   Pick one
+  -h, --help         Print help

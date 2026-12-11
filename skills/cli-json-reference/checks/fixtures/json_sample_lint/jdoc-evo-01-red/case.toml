@@ -1,0 +1,4 @@
+argv = ["sample.json"]
+exit_code = 1
+rules = ["JDOC-EVO-01"]
+ran = ["JDOC-EVO-01"]

@@ -1,0 +1,8 @@
+Usage: mytool [OPTIONS] <COMMAND>
+
+Commands:
+  package  Work with packages
+
+Options:
+  -v, --verbose  More detail
+  -h, --help     Print help

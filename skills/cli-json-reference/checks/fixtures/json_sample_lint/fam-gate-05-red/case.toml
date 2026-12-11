@@ -1,0 +1,4 @@
+argv = ["--exemptions", "exemptions.toml", "sample.json"]
+exit_code = 1
+rules = ["FAM-GATE-05"]
+ran = ["JDOC-EVO-01"]

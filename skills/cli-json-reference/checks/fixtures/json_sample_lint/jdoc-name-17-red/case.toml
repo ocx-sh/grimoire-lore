@@ -1,0 +1,4 @@
+argv = ["sample.json"]
+exit_code = 1
+rules = ["JDOC-NAME-17"]
+ran = ["JDOC-NAME-17"]

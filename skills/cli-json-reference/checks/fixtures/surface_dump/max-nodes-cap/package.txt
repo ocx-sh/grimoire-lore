@@ -1,0 +1,14 @@
+Work with packages
+
+Usage: mytool package [OPTIONS] [PACKAGES]...
+
+Arguments:
+  [PACKAGES]...
+          Packages to push
+
+Options:
+  -n, --dry-run
+          Preview and write nothing
+
+  -h, --help
+          Print help

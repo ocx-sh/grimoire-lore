@@ -1,0 +1,7 @@
+usage: mytool push [-h] source
+
+positional arguments:
+  source      What to push
+
+options:
+  -h, --help  show this help message and exit

@@ -1,0 +1,4 @@
+argv = ["--vocabulary", "../common/vocabulary.toml", "surface.json"]
+exit_code = 1
+rules = ["ARGS-CMD-12"]
+ran = ["ARGS-CMD-12"]

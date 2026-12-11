@@ -1,0 +1,15 @@
+usage: mytool [-h] [-o FILE] [--format {plain,json}] {push,pull} ...
+
+Manage things
+
+positional arguments:
+  {push,pull}
+    push                Push it
+    pull                Pull it
+
+options:
+  -h, --help            show this help message and exit
+  -o FILE, --output FILE
+                        Write here
+  --format {plain,json}
+                        Output format (default: plain)

@@ -1,0 +1,16 @@
+[
+  {
+    "argv": [
+      "--help"
+    ],
+    "stdout_file": "root.txt"
+  },
+  {
+    "argv": [
+      "package",
+      "--help"
+    ],
+    "stderr": "unknown subcommand\n",
+    "exit_code": 0
+  }
+]

@@ -1,0 +1,9 @@
+schema_version = 1
+
+[[schema]]
+path = "schema.json"
+document = "doc"
+tool = "t"
+direction = "input"
+class = "input-fleet"
+reader = "tolerant"

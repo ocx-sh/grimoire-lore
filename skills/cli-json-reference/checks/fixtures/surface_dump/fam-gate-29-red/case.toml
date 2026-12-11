@@ -1,0 +1,7 @@
+argv = ["--extractor", "help", "--tool", "mytool", "--", "{stub}"]
+exit_code = 0
+rules = ["FAM-GATE-29"]
+[expect]
+"/extractor/suspect/heuristic_choice_count" = 2
+"/root/args/0/provenance/choices" = "heuristic"
+"/root/args/1/choices" = ["A", "B"]

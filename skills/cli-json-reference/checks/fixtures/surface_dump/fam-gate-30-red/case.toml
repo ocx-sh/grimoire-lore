@@ -1,0 +1,4 @@
+argv = ["--extractor", "help", "--tool", "mytool", "--", "{stub}"]
+exit_code = 2
+rules = ["FAM-GATE-30"]
+stderr_contains = ["pass --layout"]

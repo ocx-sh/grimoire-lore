@@ -1,0 +1,8 @@
+schema_version = 1
+
+[[exemption]]
+rule = "JDOC-EVO-01"
+tool = ""
+pointer = ""
+reason = "none"
+decision = "decision.md"

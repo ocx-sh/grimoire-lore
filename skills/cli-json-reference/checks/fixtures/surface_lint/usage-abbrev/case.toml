@@ -1,0 +1,3 @@
+argv = ["--form", "json", "../common/surface.json"]
+exit_code = 2
+rules = []

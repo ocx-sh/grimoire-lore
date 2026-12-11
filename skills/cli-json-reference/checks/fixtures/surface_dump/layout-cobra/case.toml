@@ -1,0 +1,9 @@
+argv = ["--extractor", "help", "--tool", "mytool", "--", "{stub}"]
+exit_code = 0
+[expect]
+"/extractor/framework" = "cobra"
+"/root/args/0/default_values" = ["3"]
+"/root/args/0/value_name" = "int"
+"/root/args/2/default_values" = ["x"]
+"/root/commands/0/path" = ["completion"]
+"/root/commands/1/path" = ["run"]

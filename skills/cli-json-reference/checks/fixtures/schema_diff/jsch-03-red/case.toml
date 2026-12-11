@@ -1,0 +1,4 @@
+argv = ["--contract", "contract.toml", "--baseline", "baseline", "--ledger", "ledger.toml"]
+exit_code = 1
+rules = ["JSCH-03"]
+ran = ["JSCH-03"]

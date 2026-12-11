@@ -1,0 +1,35 @@
+schema_version = 1
+
+[[exemption]]
+rule = "FAM-VOC-06"
+tool = "t"
+pointer = "add --force0"
+reason = "stays until 2.0"
+decision = "decision.md"
+
+[[exemption]]
+rule = "FAM-VOC-06"
+tool = "t"
+pointer = "add --force1"
+reason = "stays until 2.0"
+decision = "decision.md"
+
+[[exemption]]
+rule = "FAM-VOC-06"
+tool = "t"
+pointer = "add --force2"
+reason = "stays until 2.0"
+decision = "decision.md"
+
+[[exemption]]
+rule = "FAM-VOC-06"
+tool = "t"
+pointer = "add --force3"
+reason = "stays until 2.0"
+decision = "decision.md"
+
+[[pin]]
+rule = "FAM-VOC-06"
+tool = "t"
+scope = "all"
+decision = "decision.md"

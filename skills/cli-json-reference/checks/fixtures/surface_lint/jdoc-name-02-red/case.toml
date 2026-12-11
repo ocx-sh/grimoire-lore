@@ -1,0 +1,4 @@
+argv = ["--vocabulary", "vocabulary.toml"]
+exit_code = 1
+rules = ["JDOC-NAME-02"]
+ran = ["JDOC-NAME-02"]

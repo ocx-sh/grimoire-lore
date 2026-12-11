@@ -1,0 +1,14 @@
+argv = ["--extractor", "help", "--tool", "mytool", "--", "{stub}"]
+exit_code = 0
+rules = ["FAM-GATE-30"]
+[expect]
+"/extractor/framework" = "argparse"
+"/root/commands/0/path" = ["push"]
+"/root/commands/1/summary" = "Pull it"
+"/root/args/1/short" = "-o"
+"/root/args/1/long" = "--output"
+"/root/args/1/value_name" = "FILE"
+"/root/args/2/choices" = ["plain", "json"]
+"/root/args/2/default_values" = ["plain"]
+"/root/commands/0/args/1/position" = 0
+"/root/summary" = "Manage things"

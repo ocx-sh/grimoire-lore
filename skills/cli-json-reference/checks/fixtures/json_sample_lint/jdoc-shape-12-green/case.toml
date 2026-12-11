@@ -1,0 +1,4 @@
+argv = ["--cases", "cases.toml", "--", "{stub}"]
+exit_code = 0
+rules = []
+ran = ["JDOC-SHAPE-12"]

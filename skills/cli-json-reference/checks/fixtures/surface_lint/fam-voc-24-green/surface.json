@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "tool": "t",
+  "tool_version": "1.0.0",
+  "extractor": {
+    "kind": "clap",
+    "framework": "clap",
+    "recovered_fields": [
+      "long",
+      "short",
+      "aliases",
+      "value_name",
+      "value_type",
+      "value_optional",
+      "repeatable",
+      "delimiter",
+      "arity",
+      "required",
+      "default_values",
+      "choices",
+      "env",
+      "config_key",
+      "hidden",
+      "global",
+      "deprecated",
+      "stability",
+      "negates",
+      "overrides",
+      "requirements",
+      "conflicts",
+      "equals_required",
+      "hyphen_values_allowed",
+      "passthrough",
+      "position",
+      "help",
+      "summary",
+      "output_mode",
+      "env_vars",
+      "exit_codes",
+      "retirements"
+    ],
+    "lost_fields": []
+  },
+  "root": {
+    "path": [],
+    "args": [
+      {
+        "id": "verbose",
+        "long": "--verbose",
+        "short": "-v",
+        "value_type": "count",
+        "global": true,
+        "provenance": {
+          "long": "native",
+          "short": "native",
+          "value_type": "native",
+          "global": "native"
+        }
+      },
+      {
+        "id": "format",
+        "long": "--format",
+        "value_name": "FORMAT",
+        "value_type": "enum",
+        "choices": [
+          "plain",
+          "json"
+        ],
+        "env": "T_FORMAT",
+        "help": "Output format [env: T_FORMAT]",
+        "global": true,
+        "provenance": {
+          "long": "native",
+          "value_name": "native",
+          "value_type": "native",
+          "choices": "native",
+          "env": "native",
+          "help": "native",
+          "global": "native"
+        }
+      },
+      {
+        "id": "json",
+        "long": "--json",
+        "value_type": "bool",
+        "global": true,
+        "provenance": {
+          "long": "native",
+          "value_type": "native",
+          "global": "native"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "path": [
+          "add"
+        ],
+        "args": [
+          {
+            "id": "package",
+            "value_name": "PACKAGE",
+            "value_type": "identifier",
+            "position": 0,
+            "required": true,
+            "provenance": {
+              "value_name": "native",
+              "value_type": "native",
+              "position": "native",
+              "required": "native"
+            }
+          },
+          {
+            "id": "limit",
+            "long": "--limit",
+            "value_name": "N",
+            "value_type": "int",
+            "provenance": {
+              "long": "native",
+              "value_name": "native",
+              "value_type": "native"
+            }
+          }
+        ],
+        "commands": [],
+        "summary": "Add a package",
+        "output_mode": "report",
+        "provenance": {
+          "summary": "native",
+          "output_mode": "native"
+        }
+      },
+      {
+        "path": [
+          "remove"
+        ],
+        "args": [
+          {
+            "id": "package",
+            "value_name": "PACKAGE",
+            "value_type": "identifier",
+            "position": 0,
+            "required": true,
+            "provenance": {
+              "value_name": "native",
+              "value_type": "native",
+              "position": "native",
+              "required": "native"
+            }
+          }
+        ],
+        "commands": [],
+        "summary": "Remove a package",
+        "output_mode": "report",
+        "provenance": {
+          "summary": "native",
+          "output_mode": "native"
+        }
+      },
+      {
+        "path": [
+          "list"
+        ],
+        "args": [],
+        "commands": [],
+        "summary": "List packages",
+        "output_mode": "report",
+        "provenance": {
+          "summary": "native",
+          "output_mode": "native"
+        }
+      }
+    ],
+    "provenance": {}
+  },
+  "env_vars": [
+    {
+      "name": "T_FORMAT",
+      "flag": "--format",
+      "source": "native"
+    }
+  ]
+}

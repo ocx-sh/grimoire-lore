@@ -1,0 +1,4 @@
+argv = ["--contract", "contract.toml", "--vocabulary", "vocabulary.toml"]
+exit_code = 0
+rules = []
+ran = ["JDOC-NAME-23"]

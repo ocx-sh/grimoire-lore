@@ -1,0 +1,4 @@
+argv = ["--cases", "cases.toml", "--vocabulary", "vocabulary.toml", "--surface", "surface.json", "--", "{stub}"]
+exit_code = 0
+rules = []
+ran = ["FAM-GATE-08"]

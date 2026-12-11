@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "tool": "mytool",
+  "extractor": {
+    "kind": "argparse_ast",
+    "framework": "argparse",
+    "recovered_fields": [
+      "long",
+      "output_mode"
+    ],
+    "lost_fields": [
+      "value_type"
+    ]
+  },
+  "root": {
+    "path": [],
+    "args": [],
+    "commands": [
+      {
+        "path": [
+          "list"
+        ],
+        "args": [],
+        "commands": [],
+        "output_mode": "report"
+      }
+    ]
+  }
+}

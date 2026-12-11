@@ -1,0 +1,11 @@
+[
+  {
+    "argv": [
+      "list",
+      "--format",
+      "json"
+    ],
+    "exit_code": 0,
+    "stdout_file": "out0.txt"
+  }
+]

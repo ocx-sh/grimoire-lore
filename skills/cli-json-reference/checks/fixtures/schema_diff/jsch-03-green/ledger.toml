@@ -1,0 +1,8 @@
+schema_version = 1
+
+[[break]]
+document = "doc"
+subjects = ["doc"]
+rule = "B05"
+pointer = "/properties/e/enum"
+reason = "planted"

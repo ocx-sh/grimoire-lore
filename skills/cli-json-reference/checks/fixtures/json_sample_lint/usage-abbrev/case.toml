@@ -1,0 +1,4 @@
+argv = ["--form", "json", "sample.json"]
+exit_code = 2
+rules = []
+ran = []

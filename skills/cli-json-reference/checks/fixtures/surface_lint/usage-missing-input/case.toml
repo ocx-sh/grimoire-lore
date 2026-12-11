@@ -1,0 +1,3 @@
+argv = ["--vocabulary", "../common/vocabulary.toml", "absent.json"]
+exit_code = 2
+rules = []

@@ -1,0 +1,4 @@
+argv = ["sample.json"]
+exit_code = 1
+rules = ["FAM-VOC-15"]
+ran = ["FAM-VOC-15"]

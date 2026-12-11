@@ -1,0 +1,7 @@
+schema_version = 1
+tool = "mytool"
+
+[[case]]
+command = "list"
+type = "not_found"
+argv = ["list", "missing", "--format", "json"]

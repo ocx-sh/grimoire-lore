@@ -1,0 +1,11 @@
+schema_version = 1
+orphans_allow = []
+
+[[term]]
+concept = "digest"
+canonical = ["digest", "*_digest"]
+forbidden = ['^pinned$']
+type_ref = "Digest"
+
+[json]
+unitless_keys = ["schema_version"]

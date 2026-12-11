@@ -1,0 +1,16 @@
+[
+  {
+    "argv": [
+      "--help"
+    ],
+    "stdout_file": "root.txt"
+  },
+  {
+    "argv": [
+      "package",
+      "--help"
+    ],
+    "stderr": "Usage: mytool package [OPTIONS]\n\nOptions:\n  -n, --dry-run  Preview and write nothing\n  -h, --help     Print help\n",
+    "exit_code": 129
+  }
+]

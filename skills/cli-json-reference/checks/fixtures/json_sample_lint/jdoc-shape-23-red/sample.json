@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "findings": [
+    {
+      "file": "a.md",
+      "rule": "X-1",
+      "severity": "must",
+      "message": "m"
+    }
+  ]
+}

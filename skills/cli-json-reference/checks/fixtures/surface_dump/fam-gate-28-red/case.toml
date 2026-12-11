@@ -1,0 +1,6 @@
+argv = ["--extractor", "help", "--tool", "mytool", "--", "{stub}"]
+exit_code = 1
+rules = ["FAM-GATE-28"]
+[expect]
+"/root/commands/0/help_probe/exit_code" = 0
+"/extractor/suspect/dropped_rows/f2_count" = 1

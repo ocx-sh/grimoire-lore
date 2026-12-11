@@ -1,0 +1,180 @@
+schema_version = 1
+family = "f"
+key_order = "declaration"
+noun_leaves = ["status"]
+plural_ok = []
+orphans_allow = ["--no-input"]
+foreign_env = ["NO_COLOR"]
+
+[[tool]]
+name = "t"
+env_prefix = "T"
+owned = true
+
+[[flag]]
+name = "--verbose"
+type = "count"
+short = "v"
+scope = "global"
+
+[[flag]]
+name = "--format"
+type = "enum"
+scope = "global"
+value_name = "FORMAT"
+values = ["plain", "json"]
+
+[[flag]]
+name = "--json"
+type = "bool"
+scope = "global"
+
+[[flag]]
+name = "--quiet"
+type = "bool"
+scope = "global"
+forbid = ["--silent"]
+
+[[flag]]
+name = "--force"
+type = "bool"
+
+[[flag]]
+name = "--yes"
+type = "bool"
+short = "y"
+
+[[flag]]
+name = "--no-input"
+type = "bool"
+
+[[flag]]
+name = "--dry-run"
+type = "bool"
+
+[[flag]]
+name = "--limit"
+type = "int"
+value_name = "N"
+
+[[flag]]
+name = "--config"
+type = "path"
+value_name = "PATH"
+
+[[flag]]
+name = "--project"
+type = "path"
+value_name = "PATH"
+
+[[flag]]
+name = "--directory"
+type = "path"
+short = "C"
+value_name = "DIR"
+forbid = ["--cwd", "--chdir", "--working-dir"]
+
+[[flag]]
+name = "--frozen"
+type = "bool"
+
+[[flag]]
+name = "--profile"
+type = "reserved"
+
+[[flag]]
+name = "--output"
+type = "path"
+short = "o"
+value_name = "PATH"
+forbid = ["--out"]
+
+[[flag]]
+name = "--fields"
+type = "string"
+value_name = "FIELD"
+
+[[flag]]
+name = "--timeout"
+type = "duration"
+value_name = "DURATION"
+
+[[short]]
+letter = "v"
+policy = "bound"
+long = "--verbose"
+
+[[short]]
+letter = "y"
+policy = "bound"
+long = "--yes"
+why = "assume yes in apt-get"
+
+[[short]]
+letter = "o"
+policy = "bound"
+long = "--output"
+why = "destination in curl"
+
+[[short]]
+letter = "C"
+policy = "bound"
+long = "--directory"
+why = "change directory in git"
+
+[[short]]
+letter = "f"
+policy = "reserved"
+why = "force in rm"
+
+[verbs]
+
+[verbs.add]
+effect = "declare"
+inverse = "remove"
+gloss = ["declare"]
+forbidden = ["append"]
+
+[verbs.remove]
+effect = "undeclare"
+inverse = "add"
+gloss = ["delete"]
+forbidden = ["rm", "erase"]
+
+[verbs.list]
+effect = "enumerate"
+gloss = ["enumerate"]
+forbidden = ["ls"]
+
+[verbs.show]
+effect = "read"
+gloss = ["print"]
+forbidden = ["view"]
+
+[verbs.push]
+effect = "upload"
+inverse = "pull"
+gloss = ["upload"]
+forbidden = ["put"]
+
+[verbs.pull]
+effect = "download"
+inverse = "push"
+gloss = ["download"]
+forbidden = ["fetch"]
+
+[aliases]
+rm = "remove"
+ls = "list"
+
+[limits]
+depth = 3
+top_level = 5
+
+[json]
+key_case = "snake"
+enum_case = "snake"
+discriminator = "type"
+
+[json.presence]
+policy = "omit"

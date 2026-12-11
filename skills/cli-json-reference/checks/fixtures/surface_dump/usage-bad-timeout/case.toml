@@ -1,0 +1,2 @@
+argv = ["--extractor", "help", "--timeout", "5", "--", "{stub}"]
+exit_code = 2

@@ -1,0 +1,4 @@
+argv = ["--vocabulary", "../common/vocabulary.toml", "--exemptions", "exemptions.toml"]
+exit_code = 1
+rules = ["FAM-GATE-06"]
+ran = ["FAM-GATE-06"]

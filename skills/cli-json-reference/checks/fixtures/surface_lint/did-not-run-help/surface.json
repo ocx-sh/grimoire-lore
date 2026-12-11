@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "tool": "t",
+  "tool_version": "1.0.0",
+  "extractor": {
+    "kind": "help",
+    "framework": "clap",
+    "recovered_fields": [
+      "long",
+      "short",
+      "aliases",
+      "value_name",
+      "value_optional",
+      "equals_required",
+      "repeatable",
+      "position",
+      "default_values",
+      "choices",
+      "env",
+      "negates",
+      "summary",
+      "help"
+    ],
+    "lost_fields": [
+      "value_type",
+      "delimiter",
+      "arity",
+      "required",
+      "config_key",
+      "hidden",
+      "global",
+      "deprecated",
+      "stability",
+      "overrides",
+      "requirements",
+      "conflicts",
+      "hyphen_values_allowed",
+      "passthrough",
+      "output_mode",
+      "exit_codes"
+    ],
+    "help_flag": "--help",
+    "node_count": 4,
+    "invocation_count": 4
+  },
+  "root": {
+    "path": [],
+    "args": [
+      {
+        "id": "verbose",
+        "long": "--verbose",
+        "short": "-v",
+        "provenance": {
+          "long": "native",
+          "short": "native"
+        }
+      },
+      {
+        "id": "format",
+        "long": "--format",
+        "value_name": "FORMAT",
+        "choices": [
+          "plain",
+          "json"
+        ],
+        "env": "T_FORMAT",
+        "help": "Output format [env: T_FORMAT]",
+        "provenance": {
+          "long": "native",
+          "value_name": "native",
+          "choices": "native",
+          "env": "native",
+          "help": "native"
+        }
+      },
+      {
+        "id": "json",
+        "long": "--json",
+        "provenance": {
+          "long": "native"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "path": [
+          "add"
+        ],
+        "args": [
+          {
+            "id": "package",
+            "value_name": "PACKAGE",
+            "position": 0,
+            "provenance": {
+              "value_name": "native",
+              "position": "native"
+            }
+          }
+        ],
+        "commands": [],
+        "summary": "Add a package",
+        "provenance": {
+          "summary": "native"
+        }
+      },
+      {
+        "path": [
+          "remove"
+        ],
+        "args": [
+          {
+            "id": "package",
+            "value_name": "PACKAGE",
+            "position": 0,
+            "provenance": {
+              "value_name": "native",
+              "position": "native"
+            }
+          }
+        ],
+        "commands": [],
+        "summary": "Remove a package",
+        "provenance": {
+          "summary": "native"
+        }
+      },
+      {
+        "path": [
+          "list"
+        ],
+        "args": [],
+        "commands": [],
+        "summary": "List packages",
+        "provenance": {
+          "summary": "native"
+        }
+      }
+    ],
+    "provenance": {}
+  },
+  "env_vars": [
+    {
+      "name": "T_FORMAT",
+      "flag": "--format",
+      "source": "native"
+    }
+  ]
+}
