@@ -1,0 +1,29 @@
+summary = "The command-line tool set: skills for what a CLI prints, its JSON output and MCP surface, argument and JSON document design, and an on-demand review"
+keywords = "cli,command-line,help-text,first-run,no-color,dry-run,json-output,error-envelope,mcp,tool-approval,arguments,flags,subcommands,env-vars,config-keys,deprecation,json-schema,schema-version,breaking-change,vocabulary,review"
+description = "Everything a repository that ships a command-line tool needs to design, check and review its interface, with no page or stylesheet rule: the ux-cli skill that checks a tool by running it, the ux-agent-interfaces skill for JSON output, MCP servers and agent tool approval, the cli-arguments skill for flag grammar, command shape, env and config binding, one vocabulary across a tool family and deprecation, the json-documents skill for the spelling, shape, versioning and schemas of JSON a program emits or reads, and the cli-json-review skill that audits a tool or a tool family against both."
+license = "Apache-2.0"
+repository = "https://github.com/ocx-sh/grimoire-lore"
+
+# Members are same-directory relative: this catalog publishes flat under
+# ghcr.io/ocx-sh/lore/<name>, so `./ux-cli` resolves against wherever the
+# bundle itself was pulled from. A mirror keeps working.
+#
+# MEMBERS CARRY NO TAG. A bundle is a set, not a snapshot. The consumer's own
+# `grimoire.lock` is what freezes the members.
+#
+# Do not pass --pin when releasing this bundle.
+#
+# Five skills and no rule: no rule glob reaches a parser definition, a CLI's
+# source or every place a JSON document is built, so every member loads on the
+# task. This is the CLI subset of `ux-essentials`, for a repository with a
+# command-line tool and no page: it leaves out the `ux-quality` rule and the
+# `ux-review` skill. A repository with both kinds of interface installs
+# `ux-essentials` instead, which holds all five. `ux-quality-reference` and
+# `cli-json-reference` arrive through `grim.requires` and are not members.
+
+[skills]
+ux-cli = "./ux-cli"
+ux-agent-interfaces = "./ux-agent-interfaces"
+cli-arguments = "./cli-arguments"
+json-documents = "./json-documents"
+cli-json-review = "./cli-json-review"
