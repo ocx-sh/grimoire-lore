@@ -15,7 +15,8 @@ Contents: [Variables](#variables) · [Status vocabulary](#status-and-failure_rea
 ```sh
 GL_API=https://gitlab.example.com/api/v4   # the instance API root; on a plain-HTTP host also set API_PROTOCOL=http for glab
 ID=1234                                    # the project id
-PID=5678                                   # the pipeline id
+PID=5678                                   # the pipeline id (global)
+IID=91                                     # the project-scoped pipeline iid: .iid of GET projects/$ID/pipelines/$PID
 JOB=9012                                   # the job id
 REF=main                                   # the ref the pipeline ran on
 # GL_TOKEN: a project access token, role Developer, scope read_api (GL-GATE-13). Never CI_JOB_TOKEN, never an api-scope token.
@@ -26,6 +27,26 @@ Read the server version first (P16). It decides which `failure_reason` values ex
 ```sh
 curl -s --fail-with-body -H "PRIVATE-TOKEN: $GL_TOKEN" "$GL_API/version"
 ```
+
+Without a token the call answers `{"message":"401 Unauthorized"}`, and so does `/metadata` (gitlab.com,
+2026-12-11). Write `did not run: GET /version, 401 anonymous` and `reason vocabulary version
+unknown` in the evidence block. The `/help` page names only the edition. Every `failure_reason`
+below is then a hint to check against the trace text.
+
+### No `glab`, no token
+
+A public project answers these anonymously (gitlab.com, 2026-12-11). `P` is the URL-encoded project
+path, `A` the API root. A private project answers 401: write `did not run: <step>, no token`.
+
+```sh
+A=https://gitlab.com/api/v4; P=gitlab-org%2Fcli
+curl -s "$A/projects/$P/pipelines/$PID" | jq '{id, iid, status, sha}'
+curl -s "$A/projects/$P/pipelines/$PID/jobs?per_page=100&include_retried=true" | jq -c '.[] | {id, name, status, failure_reason, sha: .pipeline.sha}'
+curl -s "$A/projects/$P/pipelines/$PID/bridges?per_page=100" | jq -c '.[] | {name, status, failure_reason, downstream: .downstream_pipeline.id}'
+curl -sL "https://gitlab.com/gitlab-org/cli/-/jobs/$JOB/raw" > "$SCRATCH"/job.log   # the route answers 302 to a CDN: -L is required
+```
+
+`GET /projects/:id/jobs/:job/trace` answers 401 anonymously, so use the `/-/jobs/ID/raw` route.
 
 ## Status and failure_reason vocabulary
 
@@ -43,19 +64,28 @@ curl -s --fail-with-body -H "PRIVATE-TOKEN: $GL_TOKEN" "$GL_API/version"
 | job | `no_updates_running` | 30 minutes without an update from the runner |
 | job | `runner_system_failure`, `runner_interrupted`, `scheduler_failure`, `api_failure` | infrastructure |
 | job | `runner_external_dependency_failure` | image pull and DNS failures, since 19.1 [GL-F25]. An unresolvable image wrote it on CE 19.6.3 |
-| job | `runner_configuration_error` | a bad configuration, such as an image tag that does not exist. Deterministic: never retry |
+| job | `runner_configuration_error` | a bad configuration, such as an image tag that does not exist. Deterministic: never retry. A registry credential fault (`unauthorized: HTTP Basic: Access denied`) was written under it too: read the trace before you call it a pipeline defect |
 | job | `unknown_failure` | what a bridge carries under both `strategy: mirror` and `depend` on 19.6.3 |
+| bridge | `insufficient_bridge_permissions` | the bridge could not create the child (`downstream_pipeline: null`, empty job list on gitlab.com). Deterministic: never retry. The cause sits in the bridge's own reason and the downstream project's permissions |
+| job | `canceled` (status) | `failure_reason` is `null`: see the Cancelled row |
 | job | `stuck_or_timeout_failure` | historical since 19.0. An 18.x server writes it |
 
 - The server keeps two aliases only: `stuck_or_timeout_failure` matches the four stuck and
   no-update reasons, and `job_execution_timeout` matches `server_timeout_running` and
   `server_timeout_canceling`. No alias exists for `runner_system_failure`. The 19.6.3 reason enum
   has 58 values (as of 2026-12, [GL-F25]).
+- The reason depends on the daemon's message, not only on the class. On gitlab.com an image pull
+  that failed with HTTP 404 was `runner_system_failure`, although the 19.1 split says image pull
+  failures move to `runner_external_dependency_failure` or `runner_configuration_error`
+  (2026-12-11, gitlab-runner job 18881080178). Classify by the trace text and use the reason as
+  a hint.
 - Read the reason from the job: `glab ci get -d` prints it. Quote the value verbatim.
 
 ## Commands by class
 
 Set `PID` from `glab ci get` or the pipeline URL. `glab api` has no `--jq`: pipe to `jq`.
+The GraphQL query below needs the project-scoped `IID` instead: it is the `.iid` field of
+`GET projects/$ID/pipelines/$PID`.
 
 | Class | First command | Then |
 |---|---|---|
@@ -64,23 +94,38 @@ Set `PID` from `glab ci get` or the pipeline URL. `glab api` has no `--jq`: pipe
 | Fork hold | none | not measured. Fork merge-request pipelines were not studied |
 | Queued or stuck | `glab ci get -d` | the GraphQL `stuck` field, then `GET /runners` and compare each runner's tags with the job's `tags:`. Under 1 hour it is queueing |
 | Waiting on a gate | `glab ci status --fail-on-manual blocking` | `GET /projects/$ID/resource_groups/$KEY/upcoming_jobs` for `waiting_for_resource` |
-| Red step | `glab ci trace "$JOB"` | read the last 20 lines. The job's `failure_reason` comes first |
+| Red step | `glab ci trace "$JOB"` | the job's `failure_reason` comes first, then the lines before the end of the `step_script` section (command below), never the last 20 lines of the file |
 | Timeout | `glab ci get -d` | compare the job's `duration` with its `timeout:`. The project timeout default is 60 minutes and a runner `maximum_timeout` caps every job [GL-F23] |
-| Cancelled (other) | `glab ci get -d` | `canceled` was not measured. Read `workflow:auto_cancel` and `interruptible` in the config |
+| Cancelled (other) | `glab ci get -d` | `canceled` jobs carry `failure_reason: null`. Look for a failed job in an earlier stage or `needs` parent beside them (observed: 5 `canceled` jobs beside one failed `govulncheck`). Then read `workflow:auto_cancel` and `interruptible` in the config, a newer pipeline on the ref, and `user` of `GET /projects/$ID/jobs/$JOB` (the last three are unmeasured) |
 | Infrastructure | `glab ci trace "$JOB"` | the reason names the class: `runner_*`, `api_failure`, `scheduler_failure` |
-| Downstream | `glab api "projects/$ID/pipelines/$PID/bridges"` | follow `downstream_pipeline.id` and read that pipeline's jobs |
+| Downstream | `glab api "projects/$ID/pipelines/$PID/bridges"` | follow `downstream_pipeline.id` and read that pipeline's jobs. A bridge with `downstream_pipeline: null` has no child: its own `failure_reason` is the cause |
 | Skipped | the lint dry run for each `source` | a job that `rules` removed is absent. A job `skipped` by `needs` shows a skipped dependency |
 | Required check never reports | the lint dry run for the MR's `source` | the merge is blocked with no pipeline when `workflow:rules` matched nothing or `changes` removed every job (GL-FLOW-20, HTTP 405 `ci_must_pass`) |
 | Flaky | `glab api "projects/$ID/pipelines/$PID/jobs?include_retried=true"` | the same job name with several rows on one SHA |
 | Slow | `glab api "projects/$ID/pipelines/$PID/jobs"` | the job fields `queued_duration` and `duration` |
 
-Commands that pipe to `jq`:
+Commands that pipe to `jq`. A list holds 20 rows by default, so every list passes `per_page=100`
+(gitlab-foss pipeline 3186260203: 20 rows without it, 42 with it, `x-total: 42`). The job count of
+step 2 is the `x-total` header or the length of the paginated list.
 
 ```sh
-glab api "projects/$ID/pipelines/$PID/bridges" | jq '.[] | {name, status, downstream: .downstream_pipeline.id}'
-glab api "projects/$ID/pipelines/$PID/jobs?include_retried=true" | jq '.[] | {id, name, status, failure_reason, sha: .pipeline.sha}'
-glab api "projects/$ID/pipelines/$PID/jobs" | jq '.[] | {name, queued_duration, duration}'
+glab api "projects/$ID/pipelines/$PID/bridges?per_page=100" | jq '.[] | {name, status, failure_reason, downstream: .downstream_pipeline.id}'
+glab api "projects/$ID/pipelines/$PID/jobs?per_page=100&include_retried=true" | jq '.[] | {id, name, status, failure_reason, sha: .pipeline.sha}'
+glab api "projects/$ID/pipelines/$PID/jobs?per_page=100" | jq '.[] | {name, queued_duration, duration}'
 glab ci get -d
+```
+
+The cause of a failed script is the end of the `step_script` section. An artifact upload or an
+`after_script` section follows it, so the last lines of the file hold none of it (gitlab-org/cli
+job 18870627894: the cause sat 25 lines above `ERROR: Job failed`). This strips colour codes and
+prints the 15 lines before the section end, or the last 20 lines when the log has no such section.
+Widen the window to the section start when the 15 lines hold no error:
+
+```sh
+awk '{ gsub(/\033\[[0-9;]*[A-Za-z]/, ""); l[NR] = $0 }
+     /section_end:[0-9]+:step_script/ { e = NR }
+     END { s = e ? e - 15 : NR - 20; if (s < 1) s = 1
+           for (i = s; i <= (e ? e - 1 : NR); i++) print l[i] }' "$SCRATCH"/job.log
 ```
 
 `glab ci get` on a parent pipeline printed an empty job table when only a bridge failed. Descend
@@ -88,12 +133,15 @@ through the bridge before you read the job list.
 
 ## GraphQL queries
 
-`glab api graphql` carries the query. The field names are the ones measured on CE 19.6.3. When a
+`glab api graphql` carries the query. Replace `IID` with the pipeline's project-scoped `iid`: the
+global pipeline id answers `{"pipeline":null}` (gitlab-org/cli: `iid: "3183949076"` returned null,
+`iid: "21090"` returned the pipeline). The query answers anonymously on a public project and also
+lists `canceled` jobs. The field names are the ones measured on CE 19.6.3. When a
 server answers with a schema error, quote that error in the evidence block and fall back to the CI
 Lint dry run.
 
 ```sh
-glab api graphql -f query='query { project(fullPath: "example-org/example-repo") { pipeline(iid: "123") { status errorMessages { nodes { content } } jobs { nodes { name status stuck } } } } }'
+glab api graphql -f query='query { project(fullPath: "example-org/example-repo") { pipeline(iid: "IID") { status errorMessages { nodes { content } } jobs { nodes { name status stuck } } } } }'
 ```
 
 ## CI Lint dry run
@@ -107,6 +155,11 @@ curl -s --fail-with-body -H "PRIVATE-TOKEN: $GL_TOKEN" "$GL_API/projects/$ID/ci/
 ```
 
 - Never omit `dry_run_ref`: it defaults to the default branch (GL-GATE-09).
+- A dry run counts only when `merged_yaml` is non-null and `jobs` is non-empty. An anonymous call
+  or an unknown ref answered `{"valid":true,"errors":[],"merged_yaml":null,"includes":null,"jobs":[]}`
+  on gitlab.com (gitlab-org/cli, ref `no-such-ref-xyz`), a false "valid". Otherwise write `did not
+  run: CI Lint dry run, no token (valid:true with null merged_yaml)`. Whether a project answers 401
+  or a false `valid` differs per project, so the Developer `read_api` need holds only sometimes.
 - A dry run simulates a push or tag to the ref you name. It cannot simulate a merge request: the API
   refused a merge-request ref. Fill the merge-request rows of the GL-FLOW-19 matrix by reading the
   rules. A "CI Lint passed" claim names the ref type it simulated (GL-GATE-11).

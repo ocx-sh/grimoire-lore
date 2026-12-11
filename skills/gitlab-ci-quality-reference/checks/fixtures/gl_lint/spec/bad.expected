@@ -1,5 +1,4 @@
 fixtures/gl_lint/spec/bad.empty.yml:2: EMPTYINPUTS
-fixtures/gl_lint/spec/bad.pipeline.gitlab-ci.yml:4: NODEFAULT environment
 fixtures/gl_lint/spec/bad.yml:6: UNTYPED flag
 fixtures/gl_lint/spec/bad.yml:9: UNKNOWNKEY mode
 fixtures/gl_lint/spec/bad.yml:9: BADTYPE mode

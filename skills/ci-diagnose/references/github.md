@@ -12,11 +12,16 @@ Contents: [Variables](#variables) · [Status vocabulary](#status-vocabulary) ·
 ## Variables
 
 ```sh
-REPO=example-org/example-repo   # the repository of the run
+REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null)   # the clone's own remote; for a run in another repository write owner/name
 RUN=1234567890                  # the run id (the number in the run URL)
 SHA=0000000000000000000000000000000000000000   # the head SHA of the run
 JOB=1234567891                  # the job databaseId, never the number in the browser URL (see Tool traps)
+BASE=main                       # the PR base branch, or the default branch for schedule and workflow_run
 ```
+
+`RUN`, `SHA`, `JOB` and `BASE` are examples: replace each with the value of the run under diagnosis
+before any command. A 404, or an empty list from an unreplaced value or an empty `REPO`, is not a
+finding of the run: say `did not run: <class>, variable unset` and set it.
 
 ## Status vocabulary
 
@@ -39,27 +44,28 @@ Every row gives the first command, then the follow-up. Filter with `--jq` or pip
 | Class | First command | Then |
 |---|---|---|
 | Never ran | `gh run list -R "$REPO" -c "$SHA" --all` | `gh workflow list -R "$REPO" --all` shows a `disabled_*` workflow. Read `on:` and the `paths` filter at the SHA |
-| Created dead | `gh run list -R "$REPO" --status startup_failure` | run `actionlint` on the workflow file at the run's SHA and quote its first error (step 3 of the skill). The API reports no cause |
+| Created dead | `gh run list -R "$REPO" --status startup_failure` | run `actionlint` on the workflow file and quote its first error (step 3 of the skill). Take the file at the run's SHA, except for `pull_request_target`, `schedule` and `workflow_run`: those use the base or default branch at run time (`gh api -H 'Accept: application/vnd.github.raw+json' "repos/$REPO/contents/.github/workflows/FILE?ref=$BASE"`). The API reports no cause. A clean actionlint left the measured cli/cli `startup_failure` unexplained: read the callee `permissions:` of each called reusable workflow against the caller job's grant, then whether the callee is reachable and allowed by organisation policy, then whether each `uses:` ref exists |
 | Fork hold | `gh api "repos/$REPO/actions/runs/$RUN"` | read `conclusion` and `head_repository.full_name`. A `head_repository` that differs from `$REPO` plus `action_required` means a maintainer must approve. Never re-run |
 | Queued or stuck | the jobs table below, fields `name`, `status`, `runner_name`, `labels` | compare `labels` with the runner labels (actionlint `[runner-label]`). Run level `pending`: `gh run list -R "$REPO" -s pending` and read the concurrency group |
 | Waiting on a gate | `gh api "repos/$REPO/actions/runs/$RUN/pending_deployments"` | the environment and its required reviewers hold the job |
-| Red step | `gh api "repos/$REPO/check-runs/$JOB/annotations"` | `gh run view "$RUN" -R "$REPO" --log-failed > "$SCRATCH"/f.log`, then `grep -n '##\[error\]' "$SCRATCH"/f.log` |
+| Red step | `gh api "repos/$REPO/check-runs/$JOB/annotations"` | `gh run view "$RUN" -R "$REPO" --log-failed > "$SCRATCH"/f.log`, then `grep -n -B3 '##\[error\]' "$SCRATCH"/f.log` and quote the line before the `exit code N` echo |
 | Timeout | the annotations of the cancelled job, filtered for `exceeded the maximum execution time` | the jobs API `started_at` and `completed_at` give the duration; compare with `timeout-minutes` in the workflow at the SHA |
-| Cancelled (other) | `gh run list -R "$REPO" -b "$BRANCH" -w "$WF"` shows a newer run in the same group | read `triggering_actor` of the run for a manual cancel; read the `fail-fast` setting and the sibling legs |
+| Cancelled (other) | `gh run list -R "$REPO" -b "$BRANCH" -w "$WF"` shows a newer run in the same group | read `triggering_actor` of the run for a manual cancel; read the `fail-fast` setting and the sibling legs. A tag-push run cancelled by a run of another tag: read the `concurrency.group` expression. A field the payload does not define (`github.event.push.ref`) resolves empty, so every run of the workflow shares one group and `cancel-in-progress: true` cancels the release (GHA-FLOW-66, GHA-FLOW-09); no linter flags it |
 | Infrastructure | the annotations: "lost communication with the server", a step `in_progress` with a null conclusion | `gh run view` prints `log not found` when no log was written |
 | Downstream | the jobs API: a callee job is named `caller / callee` | descend into the callee job's own annotations |
-| Skipped | read `if:` of the skipped job at the SHA, with `file:line` | the `needs.*.result` values of the job; the `Expanded` line of `system.txt` in the log archive when it exists |
+| Skipped | read `if:` of the skipped job at the SHA, with `file:line` | the `needs.*.result` values of the job; the `Expanded` line of `system.txt` in the log archive (command under "Reading a log"). A skipped required job reads as success on the pull request (step 9 of the skill): a merge over a red upstream job points at GHA-FLOW-02 |
 | Required check never reports | `gh pr checks "$PR" -R "$REPO"` | the text "Expected - Waiting for status to be reported" means a workflow filtered out by `paths` or branch filters never started a check (GHA-FLOW-04) |
 | Flaky | `gh run view "$RUN" -R "$REPO" --attempt 1 --log-failed > "$SCRATCH"/a1.log` | the same for the last attempt; compare `head_sha` and the first failing line |
 | Slow | the jobs table below, fields `name`, `created_at`, `started_at`, `completed_at` | the per-step `started_at` and `completed_at` in the same payload name the longest step |
 
 Jobs API reads. `filter=all` lists every attempt's jobs, not the latest only. The first line is the
-job count for step 2 of the skill.
+job count for step 2 of the skill. `.total_count` is right on one page, but a listing holds 30 jobs
+by default (136 on the measured pytorch run): add `--paginate` to every listing.
 
 ```sh
 gh api "repos/$REPO/actions/runs/$RUN/jobs?filter=all" --jq '.total_count'
-gh api "repos/$REPO/actions/runs/$RUN/jobs?filter=all" --jq '.jobs[] | [.name, .status, .conclusion, .runner_name] | @tsv'
-gh api "repos/$REPO/actions/runs/$RUN/jobs?filter=all" --jq '.jobs[] | [.name, .created_at, .started_at, .completed_at] | @tsv'
+gh api --paginate "repos/$REPO/actions/runs/$RUN/jobs?filter=all&per_page=100" --jq '.jobs[] | [.name, .status, .conclusion, .runner_name] | @tsv'
+gh api --paginate "repos/$REPO/actions/runs/$RUN/jobs?filter=all&per_page=100" --jq '.jobs[] | [.name, .created_at, .started_at, .completed_at] | @tsv'
 gh api "repos/$REPO/check-runs/$JOB/annotations" --jq '.[] | [.annotation_level, .message] | @tsv'
 ```
 
@@ -67,21 +73,40 @@ gh api "repos/$REPO/check-runs/$JOB/annotations" --jq '.[] | [.annotation_level,
 
 1. Annotations first. They give the exit code and the failing step without a download:
    `gh api "repos/$REPO/check-runs/$JOB/annotations"`.
-2. Then one attempt, verbose: `gh run view "$RUN" -R "$REPO" -v --attempt "$N"`.
-3. Then the failed-step log, to a file, filtered:
+2. Then the one failing job of one attempt: `gh run view "$RUN" -R "$REPO" --attempt "$N" --job "$JOB"`.
+   Never `-v` alone: it prints every step of every job (about 190 lines for 27 jobs).
+3. Then the failed-step log, to a file, filtered with three lines of context:
 
    ```sh
    gh run view "$RUN" -R "$REPO" --log-failed > "$SCRATCH"/f.log
-   grep -n '##\[error\]' "$SCRATCH"/f.log
+   grep -n -B3 '##\[error\]' "$SCRATCH"/f.log
    ```
 
 - The unfiltered log of one failed run was 2,423 lines from 4 jobs for a cause on 2 lines, each
   prefixed `UNKNOWN STEP` (gh 2.105.0). Quote the 2 lines, never the log.
-- Quote the first `##[error]` of a job that is not the aggregate gate. The gate echoes
-  `job: failure`.
+- `##[error]Process completed with exit code N.` is the echo of a shell step, never the cause.
+  Quote the last non-boilerplate line before it. On ruff run 48795949506 attempt 1, `grep -n
+  '##\[error\]'` alone printed only the echo, and the cause was the `go: ... verifying module ...
+  stream error: ... INTERNAL_ERROR` line above it.
+- Skip the aggregate gate job: it echoes `job: failure`.
 - A task runner wraps the real status: `exit code 201` wrapped `exit status 80`. Quote the inner one.
 - `--log-failed` on a `startup_failure` answers `failed to get run log: log not found`. Report that
   text in the evidence block and go to step 3 of the skill.
+- The `Expanded` line of a skipped job sits in `system.txt` inside the run's log archive. A run
+  whose jobs were all skipped has an empty archive (cli/cli run 48600844324: 0 entries). The host
+  may lack `unzip`, so read the archive with Python:
+
+  ```sh
+  gh api "repos/$REPO/actions/runs/$RUN/logs" > "$SCRATCH"/logs.zip
+  python3 -I - "$SCRATCH"/logs.zip <<'EOF'
+  import sys, zipfile
+  names = [n for n in zipfile.ZipFile(sys.argv[1]).namelist() if n.endswith("system.txt")]
+  if not names: print("did not run: Expanded line, log not written")
+  for n in names:
+      for l in zipfile.ZipFile(sys.argv[1]).read(n).decode("utf-8", "replace").splitlines():
+          if "Expanded" in l: print(n + ": " + l)
+  EOF
+  ```
 
 ## Attempts and re-runs
 

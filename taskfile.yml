@@ -346,7 +346,7 @@ tasks:
       # include, the `templates/NAME/template.yml` component layout, the older
       # `step.yml` Functions name and the Duo agent config. An extension twin
       # cannot be a typo. The other globs stay checked.
-      - "{{.PY}} .claude/skills/research-lang/scripts/check-artifacts.py --root . --allow-absent '**/.github/workflows/*.yaml' --allow-absent '**/.github/workflows/*.md' --allow-absent '**/.github/workflows/actions.lock' --allow-absent '**/action.yaml' --allow-absent '**/.github/dependabot.yaml' --allow-absent '**/.github/actionlint.yml' --allow-absent '**/.gitlab-ci.yaml' --allow-absent '**/.gitlab/ci/**/*.yml' --allow-absent '**/.gitlab/ci/**/*.yaml' --allow-absent '**/templates/*/template.yml' --allow-absent '**/step.yml' --allow-absent '**/.gitlab/duo/agent-config.yml' rules/github-actions-quality.md rules/gitlab-ci-quality.md"
+      - "{{.PY}} .claude/skills/research-lang/scripts/check-artifacts.py --root . --allow-absent '**/.github/workflows/*.yaml' --allow-absent '**/.github/workflows/**/*.md' --allow-absent '**/.github/workflows/actions.lock' --allow-absent '**/action.yaml' --allow-absent '**/.github/dependabot.yaml' --allow-absent '**/.github/actionlint.yml' --allow-absent '**/.gitlab-ci.yaml' --allow-absent '**/.gitlab/ci/**/*.yml' --allow-absent '**/.gitlab/ci/**/*.yaml' --allow-absent '**/templates/*/template.yml' --allow-absent 'templates/*/template.yml' --allow-absent '**/step.yml' --allow-absent '**/.gitlab/duo/agent-config.yml' rules/github-actions-quality.md rules/gitlab-ci-quality.md"
       - |
         for s in skills/gitlab-ci-quality-reference/checks/*.py; do
           {{.PY}} -I "$s" --self-test || exit 1

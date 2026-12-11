@@ -6,8 +6,8 @@ Read only the depth files of the dimensions that have files in scope. The row ID
 depth file named in the table. This file defines no rule.
 
 Contents: [Dimensions](#dimensions-l1-to-l9) · [Reading prompts](#reading-prompts) ·
-[Context matrix](#the-gl-flow-19-context-matrix) · [Checks](#checks) ·
-[Settings](#settings-reads-get-only) · [Green gate](#what-a-green-gate-does-not-prove)
+[Context matrix](#the-gl-flow-19-context-matrix) · [Scope by hand](#scope-by-hand) · [Checks](#checks) ·
+[Files by hand](#files-read-by-hand) · [Settings](#settings-reads-get-only) · [Green gate](#what-a-green-gate-does-not-prove)
 
 ## Dimensions L1 to L9
 
@@ -18,13 +18,13 @@ where the user asked for Functions.
 | Dim | Reads | Rows | Depth rows | Check |
 |---|---|---|---|---|
 | L1 selection | `$GL_REF/rules-and-workflow.md` | 1, 2 | GL-FLOW-01 to 11, 19, 20 | `workflow_rules.awk`, `changes_paths.awk` |
-| L2 includes and YAML merge | `$GL_REF/includes-and-reuse.md` | 3, 5 | GL-FLOW-12, 13, 14, 17, 18, 51 to 54 | `include_vars.awk`, `gl_lint.py vars` |
-| L3 downstream and deploy safety | `$GL_REF/run-control.md` | 4, 6, 7, 8, 9 | GL-FLOW-15, 16, 21 to 33, 50, 60 | `gljobs.awk` |
-| L4 inputs and component bodies | `$GL_REF/inputs.md`, `$GL_REF/components.md`, and `$GL_REF/catalog-release.md` in a component project | 10, 11 | GL-INPUT-01 to 10, GL-COMP-01 to 10, GL-CAT-01, 02, 04 to 09, 17 | `gl_lint.py spec`, `gl_lint.py semver` |
-| L5 includes trust and pins | `$GL_REF/consuming-components.md` | 12, 13 | GL-CAT-10 to 16 | none |
-| L6 tokens, secrets and OIDC | `$GL_REF/tokens-and-secrets.md` | 14, 15, 16 | GL-SEC-01 to 14, 23 to 26, 50 to 53 | `gl_lint.py trig` |
-| L7 images, runners and caches | `$GL_REF/supply-chain.md` | 17 | GL-SEC-15 to 22 | `gl_lint.py tags` |
-| L8 Functions | `$GL_REF/functions.md` | 18 to 22 | GL-FUNC-01 to 17 | `func_job_scripts.awk`, `func_default_scripts.awk`, `func_script_inject.awk`, `func_exec_inject.awk`, `func_yml.sh` |
+| L2 includes and YAML merge | `$GL_REF/includes-and-reuse.md` | 3, 5 | GL-FLOW-12, 13, 14, 17, 18, 35, 51 to 54 | `include_vars.awk`, `gl_lint.py vars` |
+| L3 downstream and deploy safety | `$GL_REF/run-control.md` | 4, 6, 7, 8, 9 | GL-FLOW-15, 16, 21 to 34, 50, 60, 62 to 64 | `gljobs.awk` |
+| L4 inputs and component bodies | `$GL_REF/inputs.md`, `$GL_REF/components.md`, and `$GL_REF/catalog-release.md` in a component project | 10, 11 | GL-INPUT-01 to 10, GL-COMP-01 to 11, GL-CAT-01, 02, 04 to 09, 17 | `gl_lint.py spec`, `gl_lint.py semver` |
+| L5 includes trust and pins | `$GL_REF/consuming-components.md` | 12, 13 | GL-CAT-10 to 16, 18 | none |
+| L6 tokens, secrets and OIDC | `$GL_REF/tokens-and-secrets.md` | 14, 15, 16 | GL-SEC-01 to 14, 23 to 26, 28, 29, 50 to 53 | `gl_lint.py trig` |
+| L7 images, runners and caches | `$GL_REF/supply-chain.md` | 17 | GL-SEC-15 to 22, 27 | `gl_lint.py tags` |
+| L8 Functions | `$GL_REF/functions.md` | 18 to 22 | GL-FUNC-01 to 18 | `func_job_scripts.awk`, `func_default_scripts.awk`, `func_script_inject.awk`, `func_exec_inject.awk`, `func_yml.sh` |
 | L9 gate config | `$GL_REF/lint-and-local.md` | none | GL-GATE-01 to 17, GL-FLOW-61 | `server_lint.sh`, run by the gate |
 
 Read `$GL_REF/references/facts.md` when a finding rests on a version, a date, a limit or a tier, and
@@ -67,8 +67,28 @@ decides whether it becomes a finding.
   `script` item that contains a colon and a space and is not quoted (GL-FLOW-18).
 - A dynamic child pipeline that `rules`, `parallel:matrix` or `spec:inputs` could express; a task
   runner seam with CI variables or credentials (GL-FLOW-51 to 54).
-- Read the merged result of each job defined across more than one file: `gitlab-ci-local
-  --preview`, or `merged_yaml` from the server (GL-GATE-10).
+- Read the merged result of each job defined across more than one file or through `extends` or
+  `!reference` (hidden jobs and extended keys are invisible to the source-file run: on one real tree
+  the file run printed 1 bare `retry` and the merged run 24, GL-FLOW-32 is a MUST). Gate step 7b
+  (`local_gate.sh merged`) does this; the by-hand form below is for a fence without it. The run
+  leaves a `.gitlab-ci-local/` directory in the repository, so remove it unless it existed before:
+
+  ```sh
+  had=0; [ -e .gitlab-ci-local ] && had=1
+  gitlab-ci-local --preview > "$SCRATCH"/merged.yml 2> "$SCRATCH"/gcl.err   # stdout is a CI file, not a path
+  [ "$had" = 1 ] || rm -rf .gitlab-ci-local
+  [ -s "$SCRATCH"/merged.yml ] || echo 'did not run: merged preview (GL-GATE-06), empty output; read the extends parents by hand'
+  ```
+
+  An empty `merged.yml` is the failure: a tree with a `run:` job exited 1 with 0 bytes, and
+  `gljobs.awk` on the empty file prints nothing, which reads as clean. A non-zero exit with the
+  reason in `gcl.err` is `did not run` too (the known rejections of `SKILL.md` step 2.6; a root
+  file at `.gitlab/.gitlab-ci.yml` needs `--file .gitlab/.gitlab-ci.yml`). Use `merged_yaml` from the
+  server instead (GL-GATE-10) when a token exists. Run `gljobs.awk` on `merged.yml`: on a planted job
+  that gets `retry: 2` from an extended hidden job, the file itself printed no retry finding and
+  the merged file printed four.
+- A generated pipeline file (a marker such as `# Generated by ..., DO NOT EDIT` in the first five
+  lines) is graded at its source, which step 1 of `SKILL.md` names.
 
 **L3 downstream and deploy safety**
 - A `needs:` entry whose target `rules` can remove the job, with no `optional: true`; `needs` and
@@ -95,6 +115,9 @@ decides whether it becomes a finding.
 - A component body with top-level `default`, `stages`, `workflow`, `variables`, `image` or
   `services`; job names that collide; a literal instance host; an `image:` with `latest`; a tag keyed
   on `$[[ component.version ]]` alone (GL-COMP-02, 03, 05, 06, 08).
+- A `rules:if`, `script` or `image` that reads a consumer-set variable (`$DEV_BRANCH`,
+  `$SKIP_SECURITY`) that no `spec:inputs` entry declares: CI Lint rejects an undeclared input, not
+  an undeclared variable, and an unset one turns the `if` false so the job vanishes (GL-COMP-11).
 - A change that renames or removes an input, a job or an output without a MAJOR bump (GL-COMP-09).
 - A component project only: the self-test includes the component at `@$CI_COMMIT_SHA`; one release
   job with `release:`, `tag_name: $CI_COMMIT_TAG` and an anchored `SEMVER_TAG` gate in the last
@@ -113,7 +136,10 @@ decides whether it becomes a finding.
 **L6 tokens, secrets and OIDC**
 - `CI_JOB_JWT*` anywhere; an `id_tokens:` entry without an explicit `aud` that the relying party
   accepts (GL-SEC-01). A trust policy that pins a path-only `sub`, not `project_id` and
-  `ref_protected` (GL-SEC-03, GL-SEC-04).
+  `ref_protected` (GL-SEC-03, GL-SEC-04). The policy is not in the CI file: read each Terraform,
+  README or console-export file that the trust-policy search of step 1 listed (an audience-only
+  trust, `match_field` defaulting to `aud`, or a `project_path:group/*` wildcard under
+  `StringEquals` is the finding). With none listed, write `trust policy not in the repository`.
 - A credential job (`id_tokens:`, `secrets:`, `release:`, a protected variable or a production
   `environment:`) whose rules admit MR pipelines or an unprotected ref, or that restores a cache
   (GL-SEC-05). A pipeline expected after a `git push` made with `CI_JOB_TOKEN` (GL-SEC-06).
@@ -137,6 +163,8 @@ decides whether it becomes a finding.
   in a credential job (GL-SEC-22).
 
 **L8 Functions** (Experiment; see the dimension table)
+- Existing `run:` jobs are graded on rows 19 to 22 of the table in `SKILL.md`; GL-FUNC-01 applies to a
+  new one only.
 - `run:` or `func:` written with no user request or consent that followed the word "Experiment"
   (GL-FUNC-01). Old names: `step:`, `step.yml`, `${{ step_dir }}`, `builtin://step/...`; the
   `action:` step (GL-FUNC-02, GL-FUNC-03).
@@ -145,12 +173,20 @@ decides whether it becomes a finding.
 - A `${{ }}` that carries inputs, vars or step outputs inside a `script:` body or an `exec`
   command that starts with `sh -c` (GL-FUNC-05). `${{ env.CI_* }}` instead of `${{ vars.X }}`
   (GL-FUNC-06).
-- `func.yml` not exactly two documents; an input or output with no `type`; keys other than `type`,
-  `default`, `sensitive` (GL-FUNC-07).
+- `func.yml` not exactly two documents; an input or output with no `type`; a hyphenated step, input,
+  output or env name (MUST, the runtime fails with `invalid identifier`); keys other than `type`,
+  `default`, `sensitive` (SHOULD: step-runner 0.46.0 accepts `description`, `options` and `regex`
+  and enforces none of them, so one that guards an input guards nothing) (GL-FUNC-07).
+- A secret handed to a function as an `exec` `command:` argv element or a `script` argument (a
+  process-list read on a shared runner) instead of `env:` (GL-FUNC-18).
 - A reference without a registry host, with `:latest`, a partial tag, or Git; a third-party function
   with no digest (GL-FUNC-08). Publishing outside the `oci/build` and `oci/publish` builtins
   (GL-FUNC-09).
 - A component for other teams that defaults to `run:` (GL-FUNC-15).
+- A function file named by a path in `func:` or `step:` (`./steps/x.yml`) can have any file name
+  and sits outside the Gate's `func.yml` list: step 1 of `SKILL.md` lists them. Read each for
+  GL-FUNC-05 and GL-FUNC-08, and run `func_script_inject.awk` and `func_exec_inject.awk` on it by
+  hand. Never run `gl_lint.py spec` on a function spec.
 
 **L9 gate config**
 - The offline layer has all three tools, pinned; `check-jsonschema` never reads a component template;
@@ -183,6 +219,48 @@ reading (GL-GATE-11). Fill one row per context and keep the table in the report.
 A row that shows two pipelines or a deploy-class job in an MR row is a finding on GL-FLOW-03 or
 GL-FLOW-29. A merge-gated project whose last row shows no job is a finding on GL-FLOW-20.
 
+## Scope by hand
+
+- A reference that has no `gl_files.sh` is older: run the command below over `gl-files.txt`, read
+  each file it names, and run the file-based checks of step 3 on it yourself.
+- The same command is the check on a current `gl_files.sh`, which follows `local:` with a leading
+  slash only. It also prints a `local:` path with no slash and the shorthand string item
+  (`- .deploy.yml`, `- /.ssh.yml`). One measured tree held 16 CI files, `gl_files.sh` listed 7, and a
+  duplicate key sat in the 9 left out. Add each file it prints that `gl-all.txt` lacks:
+
+  ```sh
+  tr '\n' '\0' < "$SCRATCH"/gl-all.txt | xargs -0 -r awk 'FNR==1{f=0} /^include:/{f=1;next} /^[^[:space:]#-]/{f=0} f && (/local:[[:space:]]/ || /^[[:space:]]*-[[:space:]]+[^[:space:]:]+\.ya?ml[^[:space:]:]?[[:space:]]*$/) {print FILENAME ":" FNR ": " $0}'
+  ```
+
+- `gl_files.sh` follows `include:local` from pipeline files. A component template that includes its own
+  project files (`partials/*.yml`, with shared `before_script` and `git push` loops) may not have
+  them followed: when an included file is missing from `gl-all.txt`, add it by hand.
+- A flow-style include or a `$VAR` path is never followed: read those by hand.
+- An installed Gate fence that already feeds its steps from `gl_files.sh` has read these files. A
+  fence with fixed `git ls-files` pathspecs has not: run its steps 1, 6, 7 and 8 again with
+  `tr '\n' '\0' < "$SCRATCH"/gl-all.txt` in place of the `git ls-files` pipe, and mark any hit
+  evidence class **check** or **tool** as usual.
+- A GitLab block fed by a `**/*.yml` pathspec also reads `.github/workflows/` and every Helm or Vale
+  YAML file of a mixed repository: drop hits under `.github/` and run the check over `gl-all.txt`.
+- A fence that holds a `# wrong:` and a `# right:` command (some sit under a table row, not under a
+  Wrong or Right heading) is an example: run the right line alone, and remove a `.gitlab-ci-local/`
+  it leaves unless it existed before.
+
+## Known tool rejections
+
+Step 2.6 of `SKILL.md` drops these as tool limits: each names the construct and goes under `did not
+run:`. The first two reproduce with `gitlab-ci-local` 4.78.0:
+
+- `property 'tags' must not have fewer than 1 items` for the `tags: []` an included component ships
+  (`--ignore-schema-paths "#/definitions/tags/minItems"` lets the preview run).
+- `'after_script' property type must be string` for the `after_script: null` or `before_script:
+  null` unset idiom; `services: null` and `artifacts: null` draw the same class of error from
+  `check-jsonschema` (`None is not of type 'array'`).
+- `.gitlab-ci.yml could not be found` for a root file at `.gitlab/.gitlab-ci.yml`: rerun with
+  `--file .gitlab/.gitlab-ci.yml`.
+- The vendor schema rejects an `environment: {action: stop}` job whose `name:` arrives through
+  `extends`.
+
 ## Checks
 
 Each runs from the repository root. Files are the git-fed list of the dimension, which includes the
@@ -194,7 +272,7 @@ included files from step 1 of `SKILL.md`. `selftest.sh` runs all of them on thei
 | `workflow_rules.awk` | GL-FLOW-03 aid | counts MR accept, guard and branch rules |
 | `changes_paths.awk` | GL-FLOW-08 | `changes` path form |
 | `include_vars.awk` | GL-FLOW-17 | variables inside `include:` values |
-| `gl_lint.py spec` | GL-INPUT-01, 02, 03, 05, 06; GL-COMP-07 | the `spec:inputs` header |
+| `gl_lint.py spec` | GL-INPUT-01, 02, 03, 05, 06; GL-COMP-07 | the `spec:inputs` header; never on a function spec: it skips `func.yml` and `step.yml` by name (prints nothing, no clearance) and reports `NODESC` and `BADTYPE` for a function file under another name |
 | `gl_lint.py vars` | GL-FLOW-18 | values YAML 1.1 rewrites; mapping-shaped script items |
 | `gl_lint.py trig` | GL-SEC-13 | a trigger job whose `inherit:variables` is not `false` |
 | `gl_lint.py tags` | GL-SEC-20 | a job with no `tags:` in a file whose `default:` has none |
@@ -203,11 +281,31 @@ included files from step 1 of `SKILL.md`. `selftest.sh` runs all of them on thei
 | `func_default_scripts.awk` | GL-FUNC-04 | top-level and `default:` scripts |
 | `func_script_inject.awk` | GL-FUNC-05 | `${{ }}` in a script body |
 | `func_exec_inject.awk` | GL-FUNC-05 | `${{ }}` in an `exec` command with `-c` |
-| `func_yml.sh` | GL-FUNC-07 | two documents; schema when `check-jsonschema` is present |
+| `func_yml.sh` | GL-FUNC-07 | two documents; schema when `check-jsonschema` is present; Gate step 8b of an installed fence runs it, and with no argument it lists every `func.yml` and `step.yml`: feed it `gl_files.sh func` for a function file under another name |
 | `server_lint.sh` | GL-GATE-05, 09, 13, 15, 16, 17 | needs `GL_LINT_TOKEN`; the gate runs it |
 
-`gl_lint.py` reads a YAML subset. It reports a file with an anchor, an alias or a merge key as
-`did not run: FILE: anchor or alias` and exits 2: read that file by hand.
+`gl_lint.py` reads a YAML subset. For a file it cannot read it prints `did not run: FILE: <reason>`
+and exits 2. The reasons seen are `anchor or alias at line N`, `cannot read '<key>' at line N` (a
+key that holds a colon, such as `build:image:`), `unread content at line N` and `multi-line flow
+collection`; 3 of 5 measured real trees had at least one such file. Match on the leading
+`did not run:`, never on the reason text. Read each such file by hand for the check's row, and list
+the check and the file under `did not run:`. Through `xargs` the exit is 123 and the remaining files
+are still checked.
+
+## Files read by hand
+
+The step 1 list matches by name and misses these. Read each one that exists, add it to the list,
+and let L6 and L8 read it:
+
+- A function file that a GitLab file names by path under any file name: `sh "$GL_CHECKS"/gl_files.sh
+  func` lists them with every `func.yml` and `step.yml` (GL-FUNC-05, GL-FUNC-08).
+- A trust policy (GL-SEC-03) lives in Terraform, a README or a console export, not in the CI file.
+  This lists the files that hold one. With none found, write `trust policy not in the repository`
+  for the trust half, never `clean`:
+
+  ```sh
+  git grep -l -E -e 'AssumeRoleWithWebIdentity' -e 'workload_identity' -e 'gitlab.*oidc' -- '*.tf' '*.md' '*.json' '*.yaml'
+  ```
 
 ## Settings reads (GET only)
 

@@ -66,7 +66,7 @@ jobs:
           cat "$RUNNER_TEMP/zizmor.err" >&2
           [ "$zrc" -eq 0 ] || { echo "gate: zizmor exit $zrc"; fail=1; }
           # 4 a degraded zizmor is not a green one (GHA-GATE-08)
-          if grep -F -e 'failed to validate' -e 'offline mode' -e 'fatal:' "$RUNNER_TEMP/zizmor.err"; then
+          if grep -F -e 'failed to validate' -e 'failed to parse input' -e 'no commit matching' -e 'request error while accessing GitHub API' -e 'offline mode' -e 'fatal:' "$RUNNER_TEMP/zizmor.err"; then
             echo "gate: zizmor ran degraded"; fail=1
           fi
 

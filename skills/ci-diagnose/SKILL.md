@@ -1,6 +1,6 @@
 ---
 name: ci-diagnose
-description: Read-only diagnosis of a failed, cancelled, skipped, stuck, slow, flaky or never-started CI run on GitHub Actions or GitLab CI/CD. Classifies the run by status pair and job count before reading any log, quotes the first real failing line, separates timeouts from cancels and infrastructure from deterministic failures, reads every attempt, and decides whether one retry is justified, which it proposes and only executes under a grant from the user or the project. Use when CI is red, a check never reports, a pipeline was not created, a job waits or hangs, a run got slower, a failure looks flaky, or someone asks why a workflow or pipeline did not run. Not for reviewing a CI diff before merge, which ci-review covers, and not for fixing the code a test reports as broken.
+description: Read-only diagnosis of a failed, cancelled, skipped, stuck, slow, flaky or never-started CI run on GitHub Actions or GitLab CI/CD. Classifies the run by status pair and job count before reading any log, quotes the first real failing line, separates timeouts from cancels and infrastructure from deterministic failures, reads every attempt, and decides whether one retry is justified, which it proposes and only executes under a grant from the user or the project. Use when CI is red, a check never reports, a pipeline was not created, a job waits or hangs, a run got slower, a failure looks flaky, or someone asks why a workflow or pipeline did not run. Not for reviewing a CI diff before merge, which ci-review covers, not for fixing the code a test reports as broken, not for a shell script's own exit code or quoting once the failing script is known, which shell-diagnose covers, and not for fleet-wide flake or queue-time rates, which telemetry-analyze covers.
 license: Apache-2.0
 metadata:
   summary: Classifies a red, stuck, skipped or never-started CI run on GitHub or GitLab from its status pair, quotes the cause, and proposes at most one justified retry
@@ -56,8 +56,10 @@ evidence step 8 or step 12 names. Never fix the code under test: hand a rule vio
 - The commands for each class sit in `references/github.md` and `references/gitlab.md`
   next to this file. Read the file for the platform of the run, and only that one.
 - Tools: `gh` for GitHub, `glab` and `curl` for GitLab, `jq` for both. `actionlint` is optional
-  (step 3 and step 11). Run `gh auth status` or `glab auth status` once. A missing login goes
-  under `did not run:`.
+  (step 3 and step 11). Run `gh auth status` or `glab auth status` once. A missing login, a
+  missing binary (`glab`) or a missing token goes under `did not run:`. `references/gitlab.md` has
+  an anonymous `curl` form for the job list and the job trace of a public project: use it when
+  `glab` or the token is absent.
 - Scratch directory: `SCRATCH=$(mktemp -d)`, printed once, outside the repository. Every log, API
   dump and fixture goes there. A shell call may start fresh and drop exports: write each export
   into `$SCRATCH/env.sh` and start each command with `. "$SCRATCH"/env.sh`.
@@ -83,7 +85,9 @@ the event.
   or a `.gitlab-ci.yml` is GitLab. A repository with both says which pipeline fails.
 - GitLab only: record the server version with `GET /version` before any `failure_reason` is read
   (P16). The reason values changed in 19.1 and an 18.x server writes `stuck_or_timeout_failure`
-  (as of 2026-12, [GL-F25]).
+  (as of 2026-12, [GL-F25]). `GET /version` answers 401 without a token (gitlab.com, measured
+  2026-12-11): write `did not run: GET /version, 401 anonymous`, say "reason vocabulary version
+  unknown", and read every `failure_reason` as a hint to check against the trace text (step 6).
 - Done: the object and the platform are named in one line.
 
 ## 2. Record the status pair and the job count
@@ -106,7 +110,7 @@ For zero jobs or no pipeline, find the cause in the file, not the log (P2, MUST)
 
 | Signal | Cause comes from |
 |---|---|
-| GitHub `startup_failure`, 0 jobs, "likely failed because of a workflow file issue" | `actionlint` on the workflow file at the run's SHA; quote its first error, or write "cause not determinable from the API" |
+| GitHub `startup_failure`, 0 jobs, "likely failed because of a workflow file issue" | `actionlint` on the workflow file; quote its first error, or write "cause not determinable from the API". Take the file at the run's SHA, except for `pull_request_target`, `schedule` and `workflow_run`: those run the file of the base or default branch at run time. A clean actionlint is no clearance: also check a called reusable workflow that asks for wider `permissions:` than its caller grants, a callee that is unreachable or blocked by organisation policy, and a `uses:` ref that does not exist |
 | GitHub `action_required`, 0 jobs, `head_repository` differs | A fork run waits for a maintainer approval. Do not re-run and do not push. An unapproved run expires after 30 days (as of 2026-12) |
 | GitLab `failed` with `config_error`, 0 jobs | GraphQL `errorMessages` of the pipeline, or the CI Lint dry run |
 | GitLab no pipeline row | the CI Lint dry run for the ref: GitLab never stores `filtered_by_rules` and `filtered_by_workflow_rules` pipelines |
@@ -122,12 +126,18 @@ platform reference.
 Send every log to a file (P3, MUST). A full `--log-failed` returned 2,423 lines from 4 jobs for a
 cause on 2 lines, each prefixed `UNKNOWN STEP` (gh 2.105.0).
 
-1. GitHub: the annotations of the failing job, then `gh run view $RUN -v --attempt $N`, then
-   `--log-failed > "$SCRATCH"/f.log` and `grep -n '##\[error\]' "$SCRATCH"/f.log`.
-2. GitLab: the `failure_reason` from `glab ci get -d`, then the last 20 lines of
-   `glab ci trace $JOB`. The `failure_reason` separates a timeout from an image pull when both
-   end in `ERROR: Job failed`.
-3. Never paste an unredirected `--log-failed` or `--log` into the report or the conversation.
+1. GitHub: the annotations of the failing job, then the one failing job of one attempt
+   (`gh run view $RUN --job $JOB`, never `-v` alone: it prints every step of every job, 190 lines
+   for 27 jobs), then `--log-failed > "$SCRATCH"/f.log` and
+   `grep -n -B3 '##\[error\]' "$SCRATCH"/f.log`.
+2. GitLab: the `failure_reason` from `glab ci get -d`, then the lines before the end of the
+   `step_script` section of `glab ci trace $JOB` (command in `references/gitlab.md`), never the
+   last 20 lines of the file: an artifact upload or `after_script` section follows the script and
+   pushes the cause out of the tail. The `failure_reason` separates a timeout from an image pull
+   when both end in `ERROR: Job failed`.
+3. A list command is paginated: pass `per_page=100` (GitLab) or `--paginate` (GitHub), because a
+   default page holds 20 or 30 rows and the job count of step 2 would be wrong.
+4. Never paste an unredirected `--log-failed` or `--log` into the report or the conversation.
 
 Done: one literal annotation, `failure_reason` or filtered log line is in hand. A GitLab diagnosis
 quotes one literal `failure_reason`.
@@ -136,19 +146,41 @@ quotes one literal `failure_reason`.
 
 The first line of a log is often an echo of the cause (P4, MUST).
 
-- Skip the aggregate gate job. The cause is the first `##[error]` in a job that is not the gate
-  (GHA-FLOW-01). The gate printed `lint: failure ... repo: failure`.
+- Skip the aggregate gate job. The cause sits in a job that is not the gate (GHA-FLOW-01). The
+  gate printed `lint: failure ... repo: failure`.
+- `##[error]Process completed with exit code N.` is an echo, not a cause: any shell step ends with
+  it. The cause is the last non-boilerplate line before it (`grep -n -B3 '##\[error\]'`). On the
+  measured ruff run the decisive line was the `go: ... verifying module ... INTERNAL_ERROR` line
+  just above the echo.
 - Quote the inner `exit status`, not a task-runner wrapper code (`exit code 201` wrapped
   `exit status 80`).
 - GitLab bridge: descend. List the bridges of the pipeline, follow `downstream_pipeline.id`, read
   the jobs of that pipeline. A bridge carries `unknown_failure` under both `mirror` and `depend`,
-  and `glab ci get` on the parent printed an empty job table (CE 19.6.3, [GL-F48]).
+  and `glab ci get` on the parent printed an empty job table (CE 19.6.3, [GL-F48]). Print the
+  bridge's own `failure_reason` too. A bridge with `downstream_pipeline: null` and an empty parent
+  job list has no child: its own reason is the cause (`insufficient_bridge_permissions` on
+  gitlab.com, measured 2026-12-11). Stop at the bridge and report that reason.
+- A job that is green while its result is missing (a package that is not in the registry, a release
+  link that answers 404) is no Red step. Read the publish command: `curl --upload-file` or
+  `curl -X POST` without `--fail` exits 0 on an HTTP 401, 403 or 500 (one measured project ran
+  about 25 such uploads), so the cause is the HTTP status line in the trace, not an exit code.
+  Quote that line, name the command, and hand the missing `--fail-with-body` to `ci-review`.
 - Done: the quoted line comes from a non-gate job or a child job id, and carries the inner status.
 
 ## 6. Classify
 
 Pick one row. The classification table lines up across both platforms. The last column names the
 rule that owns the defect, if the class is a defect.
+
+Precedence when two rows fit. An infrastructure signal wins as the `Class:`: a network or registry
+failure inside a script is Infrastructure, not Red step, and a runner reason (`runner_*`,
+`api_failure`, `scheduler_failure`) is Infrastructure whatever the trace says about the script.
+"Flaky" is a qualifier, never a class that replaces Infrastructure: write `Class: Infrastructure,
+flaky: yes` only when step 8 holds both attempts on one SHA. The class feeds the retry table, so a
+wrong pick changes the retry count. The GitLab `failure_reason` is a hint: it depends on the
+daemon's message (an image pull that failed with HTTP 404 was `runner_system_failure`, one that
+failed with `unauthorized: HTTP Basic: Access denied` was `runner_configuration_error`, measured on
+gitlab.com 2026-12-11). Classify by the trace text and quote both.
 
 | Class | GitHub signal | GitHub first command | GitLab signal | GitLab first command | Owner rule |
 |---|---|---|---|---|---|
@@ -159,10 +191,10 @@ rule that owns the defect, if the class is a defect.
 | Waiting on a gate | job `waiting` (environment) | `pending_deployments` of the run | pipeline `manual` (blocking); job `waiting_for_resource` | `glab ci status --fail-on-manual blocking`; `upcoming_jobs` | GL-FLOW-09, GL-FLOW-61 |
 | Red step | job `failure`, annotation `Process completed with exit code N.` | annotations, then `--log-failed` to a file | `script_failure` | `glab ci trace $JOB` | the owner of the tool |
 | Timeout | job `cancelled` plus "exceeded the maximum execution time" | annotations; jobs API durations | `job_execution_timeout`, `server_timeout_*`, `no_updates_running` | `glab ci get -d` | GHA-FLOW-12, GHA-FLOW-28, GHA-FLOW-60 |
-| Cancelled (other) | newer run in group; `fail-fast` sibling; actor; force cancel | `gh run list -b $BRANCH -w $WF` | `canceled` (not measured) | none | GHA-FLOW-09, GHA-FLOW-14 |
+| Cancelled (other) | newer run in group; `fail-fast` sibling; actor; force cancel | `gh run list -b $BRANCH -w $WF` | `canceled`, `failure_reason: null` | GraphQL job `status` beside the failed job; step 7 | GHA-FLOW-09, GHA-FLOW-14, GHA-FLOW-66 |
 | Infrastructure | job `failure`, a step `in_progress` with null conclusion, "lost communication with the server", `log not found` | annotations | `runner_*`, `api_failure`, `scheduler_failure` | `glab ci trace $JOB` | the runner owner; GHA-FLOW-12 caps the wait |
-| Downstream | callee job `caller / callee` | jobs API | bridge `failed`, `unknown_failure` | bridges of the pipeline | GL-FLOW-21 |
-| Skipped | run `skipped` (all `if:` false); job `skipped`, `steps: 0` | read `if:` at the SHA | job absent (rules); job `skipped` (`needs`); pipeline `skipped` | lint dry run per `source` | GHA-FLOW-06; GL-FLOW-02, GL-FLOW-06 |
+| Downstream | callee job `caller / callee` | jobs API | bridge `failed`, `unknown_failure`, or a bridge reason with no child | bridges of the pipeline, with the bridge's own `failure_reason` | GL-FLOW-21 |
+| Skipped | run `skipped` (all `if:` false); job `skipped`, `steps: 0` | read `if:` at the SHA | job absent (rules); job `skipped` (`needs`); pipeline `skipped` | lint dry run per `source` | GHA-FLOW-02, GHA-FLOW-06; GL-FLOW-02, GL-FLOW-06 |
 | Required check never reports | "Expected - Waiting for status to be reported" | `gh pr checks $PR` | merge blocked with no pipeline (`workflow:rules` matched nothing, or `changes` removed every job) | lint dry run per `source` | GHA-FLOW-01, GHA-FLOW-02, GHA-FLOW-04; GL-FLOW-11, GL-FLOW-20 |
 | Flaky | same `head_sha`, attempt 1 red, attempt N green | `gh run view $RUN --attempt 1 --log-failed` to a file | same name, several rows, same SHA | `jobs?include_retried=true` | step 8 |
 | Slow | long run time or queue time | jobs API timestamps | `duration`, `queued_duration` | jobs API | GHA-CACHE-04, GHA-FLOW-14; GL-SEC-17 |
@@ -188,6 +220,14 @@ is "the owner of the tool" is a failure in the code under test: stop at the quot
   order: the timeout annotation; a newer run in the same concurrency group; a failed sibling under
   `fail-fast`; the `triggering_actor` for a manual cancel; the 5-minute force cancel after
   SIGINT and SIGTERM (as of 2026-12). The report names which of the five applies.
+  GitLab `canceled` carries `failure_reason: null`, so the reason names nothing. Check in this
+  order: a failed job in an earlier stage or a `needs` parent beside it (the jobs after it are
+  `canceled`); `workflow:auto_cancel` and a newer pipeline on the same ref; `interruptible: true`
+  jobs cancelled by a newer commit; the `user` of `GET /projects/$ID/jobs/$JOB` for a manual
+  cancel. Only the first cause was observed: gitlab.com showed 5 `canceled` jobs with
+  `failure_reason: null` beside one failed `govulncheck` job (2026-12-11). The other three come
+  from the GitLab auto-cancel documentation and are unmeasured: say so. The report names which of
+  the four applies.
 - A consumer that treats `timed_out` as the timeout signal, or a gate built on
   `contains(needs.*.result, 'failure')`, is silent for a run whose only break was a timeout
   (GHA-FLOW-60, GHA-FLOW-01). Cite the owner rule and hand it to `ci-review`.
@@ -223,8 +263,15 @@ is "the owner of the tool" is a failure in the code under test: stop at the quot
   skipped runs before you compute a pass rate: 15% of 1,600 sampled GitHub runs were `skipped`,
   116 of 200 in one repository whose `issues` and `issue_comment` triggers are filtered by `if:`.
   For a skipped job, quote the `if:` (GitHub) or the `rules` (GitLab) at the run's SHA with
-  `file:line`, and the `needs.*.result` values. Read the `Expanded` line of the GitHub
-  `system.txt` when the log exists. A job that `rules` removed is never created on GitLab.
+  `file:line`, and the `needs.*.result` values. A required job skipped by its own `if:` reports
+  `Success`, and one whose `needs` job failed is skipped and "may not block merging"
+  ([GitHub docs](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks),
+  read 2026-12-11). So a pull request that merged over a red compute job is a Skipped class: read
+  the `needs` chain and any `if:` a label or a compute output controls first (GHA-FLOW-01,
+  GHA-FLOW-02). Read the `Expanded` line of the GitHub
+  `system.txt` when the log exists, with the command in `references/github.md` (a skipped run
+  often has an empty archive: then write `did not run: Expanded line, log not written`). A job
+  that `rules` removed is never created on GitLab.
 
 ## 10. Slow
 
@@ -278,11 +325,14 @@ SHA, the stored job definition and the pipeline variables after a fix commit had
 | Waiting on a gate | never; a human decides, or the resource holder finishes | 0 |
 | Stuck on tags or labels | only after the runner owner changes tags or capacity | 1 |
 | Infrastructure (lost runner, registry or network failure, `runner_system_failure`, `runner_interrupted`, `runner_external_dependency_failure`, `api_failure`, `scheduler_failure`, `no_updates_*`) | yes, with a grant | 1 per job per SHA |
+| Infrastructure that did not clear (the same reason on the retry row, or on earlier rows of one job and SHA) | never a second retry; a persistent runner or registry fault | 0 |
 | Downstream | retry the bridge only when the child's reason is infrastructure; it replaces the child pipeline | 1 |
 | Flaky candidate | the retry is the measurement; quote both attempts | 1 |
 
 `runner_configuration_error` is never an infrastructure retry: a bad image tag is recorded under
-it and cannot pass on retry (GL-FLOW-32). `no_updates_*` justifies one granted retry of a job, never
+it and cannot pass on retry (GL-FLOW-32). Read its trace first: a registry credential fault
+(`unauthorized: HTTP Basic: Access denied`) is recorded under it too, and the owner of the registry
+fixes that, not the pipeline author. `no_updates_*` justifies one granted retry of a job, never
 a value for a `retry:when` list (GL-FLOW-32).
 
 Procedure:
@@ -290,7 +340,10 @@ Procedure:
 1. Match the class from step 6 to a row. A class with count 0 gets no retry. Say so in `Next:`.
 2. A row that allows a retry gets a proposal in `Next:`: the class, the command, the count, and the
    SHA it will re-run. Never more than one retry per job per SHA. A second red is a real failure:
-   go back to step 5 with the new attempt.
+   go back to step 5 with the new attempt. When the second red carries the same infrastructure
+   reason (gitlab.com: `runner_system_failure` x3 on one SHA, 7.7 s each, trace
+   `failed to pull image ... error parsing HTTP 404 response body`), the fault persists: write
+   `Next: escalate to the runner or registry owner, with the three job ids`, and propose no retry.
 3. Run the proposal only under a grant (P10, MUST). Two grants count:
    - the user's request in this session names the retry ("re-run the failed job");
    - the project's agent configuration states a standing delegation for CI re-runs. Locate
@@ -298,7 +351,7 @@ Procedure:
      when it names who may re-run and which failures.
 
    ```sh
-   git ls-files -z --cached --others --exclude-standard -- ':(glob)**/CLAUDE.md' ':(glob)**/AGENTS.md' ':(glob).claude/**/*.md' | xargs -0 -r grep -n -i -E -e 're-?run' -e 'retry'
+   git ls-files -z --cached --others --exclude-standard -- ':(glob)**/CLAUDE.md' ':(glob)**/AGENTS.md' ':(glob).claude/rules/**' ':(glob).claude/settings*.json' | xargs -0 -r grep -n -i -E -e 're-?run' -e 'retry'
    ```
 
    The report states which grant it found and quotes it. No grant means the proposal stands and the
@@ -382,9 +435,12 @@ glab 1.138.0 and a GitLab CE 19.6.3 server with runner 19.6.2; gitlab.com 19.7 w
 [GL-F48]. A `failure_reason` split in 19.1 [GL-F25]. GitLab `retry` limits [GL-F24]. GitLab
 `trigger:strategy` [GL-F19]. GitHub job timeout default [GHA-F27]. GitHub timeout conclusion
 [GHA-F28]. Limits that carry no fact row (re-run cap, link expiry, queue limit, stuck thresholds)
-are dated in the platform references with their source. Not measured: GitLab fork merge-request
-pipelines, the `canceled` status, `stale` and `neutral` GitHub conclusions, and whether a GitHub
-`failure()` condition fires after an ancestor job timed out.
+are dated in the platform references with their source. The anonymous gitlab.com reads (401 on
+`GET /version`, the job list, the `/-/jobs/ID/raw` trace, bridge reasons, `canceled` with a null
+reason) were observed on 2026-12-11 on public projects. Not measured: GitLab fork merge-request
+pipelines, the cause of a `canceled` job beyond the earlier-failed-job case, `stale` and `neutral`
+GitHub conclusions, and whether a GitHub `failure()` condition fires after an ancestor job timed
+out.
 
 ## Siblings
 

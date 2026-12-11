@@ -1,6 +1,6 @@
 ---
 name: gitlab-function-author
-description: Step-by-step authoring of a GitLab Function (formerly a CI/CD Step) behind an Experiment gate, from confirming the user wants an Experiment feature before any run or func keyword, writing func.yml as a typed spec plus one exec or run definition, passing inputs through env instead of textual expansion, testing with step-runner run, and publishing through the OCI build and publish builtins with exact pins. Use when someone asks to write, test, publish or call a GitLab Function, a func.yml or step.yml, or a run job, or to migrate CI/CD Steps names. Refuses to make Functions a production default without the user's consent. Not for script jobs or components, which gitlab-ci-quality and gitlab-component-author cover.
+description: Step-by-step authoring of a GitLab Function (formerly a CI/CD Step) behind an Experiment gate, from confirming the user wants an Experiment feature before any run or func keyword, writing func.yml as a typed spec plus one exec or run definition, passing inputs through env instead of textual expansion, testing with step-runner run, and publishing through the OCI build and publish builtins with exact pins. Use when someone asks to write, test, publish or call a GitLab Function, a func.yml or step.yml, or a run job, to migrate CI/CD Steps names, or wants a reusable step smaller than a job or a component on GitLab. Refuses to make Functions a production default without the user's consent. Not for script jobs or components, which gitlab-ci-quality and gitlab-component-author cover.
 license: Apache-2.0
 metadata:
   summary: Authors, tests and publishes a GitLab Function behind the Experiment gate against the GL-FUNC rows
@@ -30,27 +30,36 @@ Stop when the owner has consented to an Experiment feature (step 0), the functio
 `did not run:` with its reason. Stop at step 0 when consent is missing, and at step 5 until the
 owner asks for a publish. Findings in files the change does not touch go under
 `pre-existing findings:` and do not block. Re-run the Gate at most 3 times after the first run,
-then report what remains and stop. gitlab-ci-local cannot run a `run:` job: it prints `SKIP`
-(GL-GATE-06), and a green Gate says nothing about runner behaviour. Say so.
+then report what remains and stop. gitlab-ci-local cannot run a `run:` job: it fails with
+`<job> must have script specified` (GL-GATE-06), so Gate steps 3 and 4 are skipped by you with
+`SKIP gitlab-ci-local: run: job (GL-GATE-06)`, and a green Gate says nothing about runner behaviour.
+Say so.
 
 ## Before you start
 
-- `GL_REF` is the `gitlab-ci-quality-reference` skill. Resolve it in this order and take the first
-  directory that exists: `.claude/skills/gitlab-ci-quality-reference`,
-  `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/gitlab-ci-quality-reference`, then
-  `skills/gitlab-ci-quality-reference` in a catalog checkout. Then run:
+- `GL_REF` is the `gitlab-ci-quality-reference` skill and `GL_AUTHOR` is this skill. Resolve both
+  to the first directory that exists, project install first, global install second, catalog
+  checkout third. A value the caller already set stays.
 
   ```sh
-  export GL_REF=.claude/skills/gitlab-ci-quality-reference   # the first directory that exists
-  export GL_CHECKS="$GL_REF/checks"
+  for d in .claude/skills "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" skills; do
+    [ -d "$d/gitlab-ci-quality-reference" ] && : "${GL_REF:=$d/gitlab-ci-quality-reference}"
+    [ -d "$d/gitlab-function-author" ] && : "${GL_AUTHOR:=$d/gitlab-function-author}"
+  done
+  export GL_REF GL_AUTHOR GL_CHECKS="$GL_REF/checks" CHECKS="$GL_REF/checks"   # CHECKS is the name the rule's Gate reads
   ```
 
-  If none exists, print `did not run: gitlab-ci-quality-reference not installed` and stop. Every
-  later `$GL_REF` and `$GL_CHECKS` means this resolution.
+  If `GL_REF` is empty, print `did not run: gitlab-ci-quality-reference not installed` and stop.
+  Every later `$GL_REF`, `$GL_AUTHOR` and `$GL_CHECKS` means this resolution, and `templates/` in
+  this file means `$GL_AUTHOR/templates/`.
+- A project-level install under `.claude/skills/` carries `func.yml` fixtures and templates that
+  the checks glob would read as the function's files. Add the install to the local exclude before
+  the first run, and never commit it into the repository that holds the function. `.git` is a file
+  in a linked worktree or a submodule, so ask git for the path:
+  `p=$(git rev-parse --git-path info/exclude) && mkdir -p "$(dirname "$p")" && printf '%s\n' '.claude/skills/' >> "$p"`.
 - Tools: `step-runner` and `jq` for the test, `check-jsonschema` for `func_yml.sh`, `git`, and a
   POSIX shell. Name each missing one under `did not run:`. A missing tool is not a pass.
-- Work from the repository root. The templates for this skill sit in `templates/` beside this file.
-  Copy one and edit the copy.
+- Work from the repository root. Copy a template and edit the copy.
 - Read only the depth file a step names. Do not read the set.
 
 ## 0. Experiment gate
@@ -66,14 +75,17 @@ Then ask: "Do you want GitLab Functions in this project, knowing that?" (GL-FUNC
 | Answer | Do |
 |---|---|
 | Yes, in so many words, or the task text already asks for Functions | go to step 1 |
-| No, or no answer | write a `script:` job instead, say why, and stop |
-| The runner is older than 18.9, or its version is unknown | ask for the version. Below 18.9, write a `script:` job and stop |
+| No, or no answer | write one `script:` job in `.gitlab-ci.yml` that runs the same command, say why, and stop |
+| The runner is older than 18.9, or its version is unknown | ask for the version. Below 18.9, write that `script:` job and stop |
+| No human can answer (a headless run) and the task text does not ask for Functions | print the statement, write no file, report `consent: missing` and stop |
 
-Record the consent and the runner version in the hand-off. A task that only says "reuse this
-logic across jobs" does not ask for Functions: a component, a hidden job or `extends` can serve it,
-so offer those first.
+Record the consent as `consent: owner-yes` or `consent: task-text`, and the runner version, in the
+hand-off. A task that only says "reuse this logic across jobs" does not ask for Functions: a
+component, a hidden job or `extends` can serve it, so offer those first. A task that says "write a
+func.yml" or "use the run: keyword" asks for Functions, but still gets the statement above.
 
-Done: consent and the runner version are recorded, or a `script:` job replaced the function.
+Done: consent and the runner version are recorded, or a `script:` job replaced the function, or the
+run reported `consent: missing`.
 
 ## 1. Names
 
@@ -93,9 +105,13 @@ ships them. Migrating a CI/CD Steps project means renaming each one and re-runni
 Never write the `action:` step form (GL-FUNC-03). It always fetches at `main` and cannot be pinned.
 Replace it with a function or a `script` step.
 
-Never name a feature flag or a `gitlab-runner exec` subcommand, and never print step-runner 0.47.0
-as available (GL-FUNC-16). Take Functions facts from the Functions pages, the runner pages and the
-step-runner Releases API, never from a changelog head.
+Never tell the owner that a feature flag or `gitlab-runner exec` is needed, and never print
+step-runner 0.47.0 as available (GL-FUNC-16). The runner docker-executor page still names
+`FF_USE_NATIVE_STEPS` (introduced 17.6.0, off by default, fetched 2026-12-11) and the step-runner
+README says it is required, but a `run:` job ran on Runner 19.6.2 without it. Runner 18.9 to 19.5 is
+not measured: when a `run:` job does nothing there, say that the flag is the first thing to try.
+Take Functions facts from the Functions pages, the runner pages and the step-runner Releases API,
+never from a changelog head.
 
 Done: no old name remains in the files you touched.
 
@@ -106,8 +122,12 @@ documents (GL-FUNC-07):
 
 - Document 1 is `spec:` with `inputs:` and `outputs:`. Give every input and output a `type`:
   `string`, `number`, `boolean`, `struct` or `array`. Use only the keys `type`, `default` and
-  `sensitive`. A `description`, `options`, `regex` or hyphenated name is an error, and the runtime
-  rejects it. Document the inputs in a README.
+  `sensitive`. A `description`, `options` or `regex` key fails the published schema (`spec.json`),
+  and a hyphenated name fails at load. step-runner 0.46.0, run locally on 2026-12-11, accepted a
+  `description`, an `options`, a `regex` and an unknown key on an input, and GitLab's own example
+  functions ship `description` on their inputs: so write none, but do not tell the owner the
+  runtime refuses one, and do not rewrite a working function only for it. Document the inputs in a
+  README.
 - Document 2 is one `exec:` or `run:` definition. Name steps, inputs, outputs and env keys to match
   `^[a-zA-Z_][a-zA-Z0-9_]*$`.
 
@@ -118,11 +138,24 @@ Choose the definition:
 | `exec:` | the function runs one command and returns outputs. A `script` step has no outputs |
 | `run:` | the function composes other steps, each with its own `script:` or `func:` |
 
-Validate. It prints nothing when clean:
+A file that predates the rename has a `type: exec` or `type: steps` line in document 2 (and
+`steps:` where `run:` now stands). Delete the `type:` line and name the key `exec:` or `run:`.
+The schema error is `Additional properties are not allowed ('exec', 'type' were unexpected)`, and
+`func_yml.sh` prints only `definition document fails step.json`: look for that `type:` line first.
+
+Validate the file you wrote. With no argument the check lists every `func.yml` and `step.yml` git
+knows (and prints `func_yml: no func.yml or step.yml listed` when there is none). Pass the path of a
+function file that has another name. It prints nothing when clean:
 
 ```sh
-sh "$GL_CHECKS"/func_yml.sh
+sh "$GL_CHECKS"/func_yml.sh func.yml    # <dir>/func.yml for a function in a directory
 ```
+
+A `description` key under an output prints `$.spec.outputs: {...} is not of type 'string'`: the
+message does not name the key, so look for `description` there first.
+
+Gate step 8b of the rule calls `func_yml.sh` too. A function file with another name is not listed
+by it: run that one by hand and list it under `ran:`.
 
 Done: `func_yml.sh` is clean.
 
@@ -133,7 +166,20 @@ shell starts, so a value becomes shell source.
 
 - Inputs. Never put `${{ }}` that carries an input, a variable or a step output into a `script:`
   body or into an `exec` command that starts with `bash -c` or `sh -c`. Map the value to `env:` and
-  read `"$VAR"`, or pass it as an argv element (GL-FUNC-05).
+  read `"$VAR"`, or pass it as an argv element (GL-FUNC-05). A secret goes through `env:` only,
+  never as an argv element: an argument is visible in the process list. The same holds inside a
+  `script:` step: log in with `--password-stdin`, never `docker login -p "$TOKEN"` (`-p` seen in 3
+  trees of one slice, 2026-12-11). The three credential
+  functions GitLab publishes (`docker-auth`, `upload-to-package-registry`, `create-gitlab-release`)
+  all take the secret through `env:` (GL-FUNC-18).
+  The check lists every `${{ }}` in a script body except the runner paths (`export_file`,
+  `output_file`, `func_dir`, `step_dir`, `work_dir`) and a short list of predefined variables that
+  hold a number, a SHA or a fixed value (`vars.CI_PIPELINE_IID`, `CI_COMMIT_SHA`,
+  `CI_DEFAULT_BRANCH` and the like, see the header of `func_script_inject.awk`). The old `job.`
+  spelling, `CI_PROJECT_DIR` and an expression that combines two exempt values still print: read
+  each, and clear a real one with an `env:` mapping (`EXPORT: ${{ export_file }}`, then `> "$EXPORT"`), which the check goes silent on.
+  A step output is not exempt: one read from the repository's own file on a default-branch job is
+  low in substance, and still a hit.
 - Job variables. Read them only as `${{ vars.NAME }}`. Never `${{ env.CI_* }}`, and never `$CI_*`
   inside a script without an `env:` mapping (GL-FUNC-06). Job variables are not environment
   variables inside a function.
@@ -147,21 +193,34 @@ shell starts, so a value becomes shell source.
 
 Run the checks. Each prints nothing when clean:
 
+The lists include new, untracked files, because a plain `git ls-files` lists none of a function
+that is not yet added and the checks then print nothing and read as clean:
+
 ```sh
-awk -f "$GL_CHECKS"/func_script_inject.awk func.yml .gitlab-ci.yml
-awk -f "$GL_CHECKS"/func_exec_inject.awk func.yml
-git ls-files -z '*.gitlab-ci.yml' '.gitlab/ci/*' | xargs -0 -r awk -f "$GL_CHECKS"/func_job_scripts.awk
-git ls-files -z '*.gitlab-ci.yml' '.gitlab/ci/*' | xargs -0 -r awk -f "$GL_CHECKS"/func_default_scripts.awk
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/func.yml' ':(glob)**/step.yml' ':(glob)**/.gitlab-ci.yml' ':(glob).gitlab/ci/**/*.yml' | xargs -0 -r awk -f "$GL_CHECKS"/func_script_inject.awk
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/func.yml' ':(glob)**/step.yml' | xargs -0 -r awk -f "$GL_CHECKS"/func_exec_inject.awk
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.gitlab-ci.yml' ':(glob).gitlab/ci/**/*.yml' | xargs -0 -r awk -f "$GL_CHECKS"/func_job_scripts.awk
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.gitlab-ci.yml' ':(glob).gitlab/ci/**/*.yml' | xargs -0 -r awk -f "$GL_CHECKS"/func_default_scripts.awk
 ```
 
+A function file with another name, referenced as `func: ./steps/name.yml`, is read by hand with
+the same rows: no list above names it.
+
 Read each hit. A hit on a non-shell `-c` flag with argv input is a false hit.
+
+Gate steps 3, 4 and 7b of the rule (gitlab-ci-local) cannot read a `run:` job, and the Gate
+scripts print `SKIP gitlab-ci-local: run: job (GL-GATE-06)` for it themselves. Run them as written,
+report the SKIP line under `did not run:`, and read the retry, deploy and trigger keys of the
+classic jobs of that file by hand.
+
+Never add a `script:` to a `run:` job to make it pass.
 
 Done: the four checks print nothing, or each hit is read and explained.
 
 ## 4. Test
 
 Read `references/step-runner.md`. Copy `templates/test.sh` beside the function, edit its five
-settings, and run its self-test first:
+settings (any of them can change; the self-test follows), and run its self-test first:
 
 ```sh
 sh test.sh --self-test
@@ -175,7 +234,23 @@ red on a bad twin proves nothing (GL-FUNC-13).
 The test runs `step-runner run ./<dir> --inputs ... --step-results-file F`, asserts `status` and
 `subStepResults[0].outputs`, runs a negative test with a misspelt input, and deletes `F` on every
 exit path. Step-runner v0.46.0 rejects an undeclared input and checks no value types (as of 2026-12
-[GL-F38]), so a real call per input shape is the only guard. Add one run per input type (a number, a boolean, an array).
+[GL-F38]), so a real call per input shape is the only guard. Add one run per input type (a
+number, a boolean, an array) by running `test.sh` again with the settings overridden:
+
+```sh
+INPUTS='name=bob
+count=3
+loud=true' OUT_VALUE='bob x3 loud=true' sh test.sh
+```
+
+A boolean reaches the command as `true` and an array as JSON text such as `["a","b"]`. A function in
+a directory is tested with `FN_DIR=./<dir> sh test.sh`. `INPUTS=''` runs a function with no inputs.
+
+A failed run prints step-runner's stderr under `FAIL run exits non-zero`: read it first. A function
+whose `exec` runs a compiled binary from `${{ func_dir }}` (GitLab's `random` example runs
+`${func_dir}/random`) fails with `fork/exec ./random: no such file or directory` until that binary
+exists there. Run the project's build (`make build`) and copy the result next to `func.yml`, then
+test; or test the published OCI image in a pipeline. Say which in the hand-off.
 
 Do not pass `--write-steps-results` in a job that handles tokens (GL-FUNC-14).
 
@@ -195,10 +270,24 @@ GL-FUNC-17:
   Never `docker push`, `crane`, `skopeo` or `oras` a function.
 - Both jobs run only on a tag that is the version in strict semver: `X.Y.Z`, no `v` prefix, no
   `+build`. A release candidate is `X.Y.Z-rc1`. Fix a bad release by publishing the next patch.
+  GitLab's own function repositories (5 of 5 read on 2026-12-11) instead publish
+  `1.0.${{ job.CI_PIPELINE_IID }}` from the default branch behind a manual job, and the Functions
+  docs example writes a literal `version`. Treat a manual default-branch publish as a deviation
+  from this template, worth a line in the hand-off, not as a defect on its own. An automatic
+  publish on any ref is a finding. A pipeline-IID version cannot be rebuilt from a tag, and a
+  published number is never reused, so a wrong build locks it.
+- An `ancestry` job gates the publish, as in the template: a tag filter selects by name only, so
+  anyone who may push a tag would publish an unmerged commit with the registry credential
+  (GL-FLOW-50). `PUBLISH_PASSWORD` is masked and protected, and the tag pattern is a protected tag.
+  A protected variable reaches only protected refs, so an unprotected tag push cannot read it.
 - A `builtin://docker/auth` step runs before the publish, with the password from a masked CI/CD
   variable through `${{ vars.X }}`. Never store `DOCKER_AUTH_CONFIG` as a File-type variable, and
   never rely on a bare `DOCKER_AUTH_CONFIG` variable on Runner 19.6.2: a pull and a publish fail with
   401 (GL-FUNC-10, [GL-F39]).
+- `files:` maps the path in the repository to the path in the image, source first. A function at
+  the root writes `func.yml: func.yml`. A function in `greeter/` writes `greeter/func.yml:
+  func.yml`, and every sidecar file the same way. The reverse fails at build with
+  `stat func.yml: no such file or directory`.
 - `platforms`: a function that holds only scripts publishes once as `generic/generic`. A function
   that ships a native binary lists one key per `os/arch` its runners use (GL-FUNC-17).
 
@@ -207,7 +296,8 @@ Before the first real release, push an `X.Y.Z-rc1` tag and read the published ta
 own tag. The publish auth path on the runner is not measured either; say so in the hand-off.
 
 Done: the pipeline shape matches, and the hand-off lists the variables the owner must set
-(`PUBLISH_USER`, `PUBLISH_PASSWORD`) and the first tag to push.
+(`PUBLISH_USER`, and `PUBLISH_PASSWORD` masked and protected), the protected tag pattern, and the
+first tag to push.
 
 ## 6. Consume
 
@@ -219,6 +309,12 @@ Calling a function is the same rule set. A `func:` reference (GL-FUNC-08):
 | Same-organisation function | `registry.example.com/org/fn:MAJOR.MINOR.PATCH`, exact |
 | In this repository | `./path/to/fn`, `../x` or `.` |
 | Built in | `builtin://function/oci/build`, `builtin://function/oci/publish`, `builtin://docker/auth` |
+
+The Functions docs example writes `func: registry.gitlab.com/.../docker-auth:1`: that is a
+floating `:MAJOR` reference, which this table forbids. Write the exact tag (`docker-auth:0.0.13` on
+the day it was read) or the digest, and `builtin://docker/auth` where the runner carries it
+(step-runner 0.46.0 contains the `docker/auth` builtin; the docs list only `oci/build` and
+`oci/publish` as builtins, so read the runner's version before relying on it).
 
 Always write the registry host. A reference without one falls through to deprecated Git loading.
 Never write `:latest`, `:MAJOR`, `:MAJOR.MINOR` or an untagged reference, because each is
@@ -268,7 +364,7 @@ Done: the opt-in input and the README sentence exist, or the component has no `r
 | Contents | scripts only, or a native binary (GL-FUNC-17) | scripts only |
 | Registry | the project registry, or a private one that needs `docker/auth` (GL-FUNC-10) | project registry |
 | Pin | digest for a third party, exact semver for the same organisation (GL-FUNC-08) | digest |
-| Version source | the tag is the version, `X.Y.Z` (GL-FUNC-09) | tag |
+| Version source | the tag is the version, `X.Y.Z` (GL-FUNC-09). A manual default-branch publish is a named deviation | tag |
 
 ## Refuse
 
@@ -278,8 +374,8 @@ Decline, say which row forbids it, and offer the compliant form.
 - Write `step:`, `step.yml`, `${{ step_dir }}` or `builtin://step/...` (GL-FUNC-02).
 - Write the `action:` step (GL-FUNC-03).
 - `docker push`, `crane`, `skopeo` or `oras` a function (GL-FUNC-09).
-- Name `FF_USE_NATIVE_STEPS` or `gitlab-runner exec`, or print step-runner 0.47.0 as available
-  (GL-FUNC-16).
+- State that `FF_USE_NATIVE_STEPS` or `gitlab-runner exec` is required, or print step-runner
+  0.47.0 as available (GL-FUNC-16).
 - Put `${{ }}` into a script body or a `bash -c` command (GL-FUNC-05).
 - Overwrite or delete a published `X.Y.Z` (GL-FUNC-09).
 - Pass `--write-steps-results` in a job that handles tokens (GL-FUNC-14).
@@ -302,7 +398,11 @@ Cite the row; the fix is in the depth file.
 - Build output JSON with `echo`, which breaks on a quote (GL-FUNC-11).
 - Expect a later step to clean up after a failed one (GL-FUNC-12).
 - Test only the happy path, and miss that a misspelt input is accepted by the caller (GL-FUNC-13).
-- Trust `sensitive: true` to hide a secret (GL-FUNC-14).
+- Trust `sensitive: true` to hide a secret (GL-FUNC-14), or pass a secret as an argv element
+  (step 3).
+- Publish on every tag with an unprotected password and no ancestry job, so any pushed tag
+  publishes (GL-FLOW-50, GL-SEC-11).
+- Copy the docs' `docker-auth:1` example and ship a floating reference (GL-FUNC-08).
 - Build a per-architecture matrix for a script, or publish one architecture of a binary
   (GL-FUNC-17).
 - Add `before_script` under `default:` next to a `run:` job, which is accepted and skipped

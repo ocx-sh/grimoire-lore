@@ -14,3 +14,9 @@ jobs:
     permissions:
       contents: read
     uses: ./callee.yml
+  root:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: ./

@@ -28,7 +28,7 @@ tmp=$(mktemp) || exit 1
 trap 'rm -f "$tmp"' EXIT
 
 for stem in file_gate gljobs workflow_rules changes_paths include_vars \
-  func_job_scripts func_default_scripts func_script_inject func_exec_inject; do
+  func_job_scripts func_default_scripts func_script_inject func_exec_inject input_script include_ref trigger_files image_refs; do
   # file_gate reads its patterns from the environment, like every use of it.
   if [ "$stem" = file_gate ]; then
     HAS='^[[:space:]]+release:'
@@ -63,7 +63,7 @@ cmp -s ../templates/workflow-rules.yml fixtures/shipped_config/.gitlab-ci.yml ||
 n=$((n + 1))
 
 skipped=""
-for script in func_yml server_lint; do
+for script in func_yml server_lint gl_files local_gate; do
   sh "$script.sh" --self-test > "$tmp" 2>&1
   rc=$?
   case $rc in

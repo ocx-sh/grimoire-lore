@@ -82,7 +82,7 @@ assert-job-count:
 #     matrix:
 #       - VARIANT: [default, strict]
 
-# The README input table must equal the spec (GL-CAT-09). The generator script is in the component contract file of this skill.
+# The README input table must equal the spec (GL-CAT-09). Copy the generator from templates/gen-readme-inputs.py of this skill to .gitlab/scripts/gen-readme-inputs.py.
 check-readme:
   stage: test
   image: $README_IMAGE

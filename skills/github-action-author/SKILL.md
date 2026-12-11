@@ -38,22 +38,54 @@ the unit works on a runner: only the step 4 run does that.
 
 ## Before you start
 
-- `GHA_REF` is the `github-actions-quality-reference` skill. Resolve it in this order and take the
-  first directory that exists: `.claude/skills/github-actions-quality-reference`,
-  `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/github-actions-quality-reference`, then
-  `skills/github-actions-quality-reference` in a catalog checkout. Then run:
+- `GHA_REF` is the `github-actions-quality-reference` skill and `GHA_AUTHOR` is this skill. Resolve
+  both to the first directory that exists, project install first, global install second, catalog
+  checkout third. A value the caller already set stays.
 
   ```sh
-  export GHA_REF=.claude/skills/github-actions-quality-reference   # the first directory that exists
-  export GHA_CHECKS="$GHA_REF/checks"
+  for d in .claude/skills "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" skills; do
+    [ -d "$d/github-actions-quality-reference" ] && : "${GHA_REF:=$d/github-actions-quality-reference}"
+    [ -d "$d/github-action-author" ] && : "${GHA_AUTHOR:=$d/github-action-author}"
+  done
+  export GHA_REF GHA_AUTHOR GHA_CHECKS="$GHA_REF/checks" CHECKS="$GHA_REF/checks"   # CHECKS is the name the rule's Gate reads
   ```
 
-  If none exists, print `did not run: github-actions-quality-reference not installed` and stop.
-  Every later `$GHA_REF` and `$GHA_CHECKS` means this resolution.
+  If `GHA_REF` is empty, print `did not run: github-actions-quality-reference not installed` and
+  stop. Every later `$GHA_REF`, `$GHA_AUTHOR` and `$GHA_CHECKS` means this resolution, and
+  `templates/` in this file means `$GHA_AUTHOR/templates/`.
+- A project-level install under `.claude/skills/` carries templates and fixtures full of
+  placeholders, and the Gate, the pin check and zizmor would read them as the unit's files. Add the
+  install to the local exclude before the first run, and never commit it into the repository that
+  holds the unit. `.git` is a file in a linked worktree or a submodule, so ask git for the path:
+  `p=$(git rev-parse --git-path info/exclude) && mkdir -p "$(dirname "$p")" && printf '%s\n' '.claude/skills/' >> "$p"`.
+- The Gate reads three files the repository may lack. Create each that is missing. Test every
+  spelling and both places: zizmor reads `zizmor.yml` and `zizmor.yaml` at the root and under
+  `.github/`, and actionlint reads `.github/actionlint.yaml` and `.github/actionlint.yml` (measured
+  2026-12-11, zizmor 1.33.1, actionlint 1.7.12). A second file beside an existing policy takes
+  precedence over it and silently replaces it: one repository with a `forbidden-uses` allow-list
+  went from 54 findings to 66 after a copy. When any spelling exists, keep that policy, do not copy
+  the template, and name the file in the hand-off.
+
+  ```sh
+  mkdir -p .github/schemas
+  find .github -maxdepth 1 -name 'actionlint.y*ml' | grep -q . || cp "$GHA_REF/templates/actionlint.yaml" .github/actionlint.yaml   # staleness shim (GHA-GATE-03)
+  find . .github -maxdepth 1 -name 'zizmor.y*ml' | grep -q . || cp "$GHA_REF/templates/zizmor.yaml" .github/zizmor.yml   # (GHA-GATE-06)
+  [ -f .github/schemas/github-action.json ] || curl -fsSL -o .github/schemas/github-action.json \
+    https://raw.githubusercontent.com/SchemaStore/schemastore/master/src/schemas/json/github-action.json
+  git hash-object .github/schemas/github-action.json   # [GHA-F11] records blob 659b89cf; a different hash means the schema moved, say so in the hand-off
+  ```
+
+  The `github.com/.../blob/...` URL in [GHA-F11] is the HTML view: use the raw URL above. With no
+  network, run the schema layer from the copy `check-jsonschema` carries and label it:
+  `git ls-files -z --cached --others --exclude-standard -- ':(glob)**/action.yml' ':(glob)**/action.yaml' | xargs -0 -r check-jsonschema --builtin-schema vendor.github-actions`,
+  then write `schema: builtin vendor.github-actions, check-jsonschema 0.40.0, not the recorded blob`
+  in the hand-off. That copy is another snapshot (blob `83068c48`, not `659b89cf`); it flagged all
+  four planted classes of the vendored one on 2026-12-11 (bare boolean `default`, missing input
+  `description`, `deprecation-message`, an unknown `runs.using`). With no `check-jsonschema` either,
+  print `did not run: schema layer, schema not vendored` and go on.
 - Tools the Gate needs: `actionlint`, `zizmor`, `shellcheck`, `check-jsonschema`, `jq`, `gh` and a
   POSIX shell. Name each missing one under `did not run:`; a missing tool is not a pass.
-- Work from the repository root. Templates for this skill sit in `templates/` beside this file.
-  Copy one and edit the copy. Never edit the template.
+- Work from the repository root. Copy a template and edit the copy. Never edit the template.
 - Read only the depth file a step names. Do not read the set.
 
 ## 1. Pick the kind
@@ -95,8 +127,11 @@ Write the contract before the body. An input list nobody can read is a contract 
 
 - Inputs. Give each a `description`. A `workflow_call` input has a `type` (`boolean`, `number` or
   `string`) and either `required: true` or a `default` (GHA-UNIT-02). An action input is always a
-  string. Never rely on its `required: true`: give an optional input a `default` and enforce a
-  mandatory one in code or in a first step that exits non-zero (GHA-UNIT-03).
+  string: quote its `default` (`'false'`, `''`), because the vendored schema types `default` as a
+  string and fails a bare `false` or an empty value that GitHub accepts (as of 2026-12, 2 of 4
+  action repositories measured). Never rely on its `required: true`: give an optional input a
+  `default` and enforce a mandatory one in code or in a first step that exits non-zero
+  (GHA-UNIT-03).
 - Outputs. A composite output carries `value: ${{ steps.<id>.outputs.<name> }}` and the step has
   that `id` (GHA-UNIT-05). A reusable workflow returns data only through `on.workflow_call.outputs`
   mapped from job outputs (GHA-UNIT-04).
@@ -107,19 +142,45 @@ Write the contract before the body. An input list nobody can read is a contract 
 - Concurrency. Leave the callee's `concurrency` unset, or give it a prefix no caller uses
   (GHA-FLOW-11).
 - Bundled files. A composite action reaches its own scripts through `github.action_path`, passed
-  in `env:` (GHA-UNIT-12). Never assume the workspace holds them.
+  in `env:` (GHA-UNIT-12). Never assume the workspace holds them. A composite that lives in the
+  same repository and is called only by that repository's own workflows may reach a repository-root
+  script (`./.github/scripts/x.sh`), because a local action needs that checkout first; the
+  `action_path` form is for a script inside the action directory and for every unit another
+  repository could call (SHOULD, so say which case applies in the hand-off).
+- No `env:` at the top of `action.yml`. It is not a manifest key: the schema layer fails it
+  (`Additional properties are not allowed ('env' was unexpected)`, measured 2026-12-11), and a
+  `${{ env.X }}` in a step `with:` reads empty, so a version pin silently falls back to the
+  default (`langchain` `uv_setup/action.yml`). Set the value in a step `env:`, or take it as an input.
 - Same-repository references. Use `./` in the tests and wherever the unit runs on GHES or an old
   runner. Use `$/` only where the GHA-UNIT-09 floors hold.
 - Runtime. A JavaScript action declares `runs.using: node24` (GHA-UNIT-10). A composite action
   declares no `pre`, `post`, `pre-if` or `post-if` (GHA-UNIT-11). A Docker action's final stage
-  sets no `USER` and no `WORKDIR` (GHA-UNIT-15).
+  sets no `USER` and no `WORKDIR` (GHA-UNIT-15). A `USER root` line names the default user, which
+  the docs say a Docker action must run as, and it blocks nothing: delete it, and read a
+  `docker_final_stage.sh` hit on it as a note, not a defect.
 - Deprecation. The key is `deprecationMessage`, camelCase (GHA-UNIT-13). Keep the old input and
   honour both for one minor release.
-
+- Cache. A unit that restores or saves a cache exposes an input that switches it off, because
+  GHA-CACHE-01 forbids a cache restore in a credential job and the caller can only comply through
+  that input. Seen in `cli` `.github/actions/setup-go`: it caches with no off switch, so a release
+  job can use it only by not calling it.
+- Entrypoint. An action never evaluates text built from its inputs: no `eval`, `sh -c`,
+  `bash -c "$INPUT"`, `shell: true` or JavaScript `exec` of a string. Pass arguments as an array
+  (`"$@"`, `execFile`, `spawn` without a shell). The consumer rule GHA-SEC-02 assumes the action
+  evaluates; the author is the one who stops it (GHA-UNIT-23). Seen in `hadolint-action`
+  (`eval "$COMMAND"` over `$*` built from `${{ inputs.* }}`) and in `s3-sync-action`
+  (`sh -c "aws s3 sync ... $*"`, so every `args:` word is shell-evaluated). Step 5 greps for it.
 Every `${{ inputs.* }}` that reaches a shell goes through `env:` (GHA-SEC-01). Write the body last.
 
-Done: the contract section of the file is complete, with no `EXAMPLE` left in a name or a
-description.
+Delete the comment block at the top of each copied template (every line above `name:`) once you
+have read it. Keep the inline comments that explain a why.
+
+Done: the contract section of the file is complete, and this prints nothing, so no `EXAMPLE` is
+left in a name, a description or a path (read each hit that is genuine prose):
+
+```sh
+git ls-files -z --cached --others --exclude-standard -- . ':(exclude,glob)**/dist/**' ':(exclude,glob)**/node_modules/**' ':(exclude)package-lock.json' | xargs -0 -r grep -n -H 'EXAMPLE'
+```
 
 ## 3. Pin what it calls
 
@@ -132,12 +193,20 @@ Resolve each SHA when you write it, from the action's own repository:
 gh api repos/OWNER/REPO/commits/vX.Y.Z --jq .sha
 ```
 
-Never take a SHA from memory, from another workflow in the repository or from a blog (GHA-PIN-02).
-The templates carry `0000000000000000000000000000000000000000` as a placeholder. A placeholder that
-reaches a commit is a defect. This prints nothing when every pin is resolved:
+A repository that pins `@v5` names no exact version. List the tags of that major, then take the
+highest `vX.Y.Z` whose `commits/<tag>` SHA equals the pinned one:
 
 ```sh
-git ls-files -z --cached --others --exclude-standard | xargs -0 -r grep -n -E '@0{40}|sha256:0{64}'
+gh api repos/OWNER/REPO/git/matching-refs/tags/v5 --jq '.[].ref'
+```
+
+Never take a SHA from memory, from another workflow in the repository or from a blog (GHA-PIN-02).
+The templates carry `0000000000000000000000000000000000000000` as a placeholder. A placeholder that
+reaches a commit is a defect. This prints nothing when every pin is resolved (the `.claude/skills/`
+exclude from Before you start keeps the installed skill out of it):
+
+```sh
+git ls-files -z --cached --others --exclude-standard | xargs -0 -r grep -n -H -E '@0{40}|sha256:0{64}'
 ```
 
 | What | Rule |
@@ -146,32 +215,52 @@ git ls-files -z --cached --others --exclude-standard | xargs -0 -r grep -n -E '@
 | Image in `container:`, `services:`, `docker://` or a Dockerfile `FROM` | `name:tag@sha256:<64 hex>` (GHA-PIN-04) |
 | Tool download inside a step | versioned URL and a digest from an independent source (GHA-PIN-05) |
 | Same-repository action | `./`, committed in the repository (GHA-PIN-06) |
-| Updater | Dependabot or Renovate covers `github-actions` (GHA-PIN-07) |
+| Updater | Dependabot or Renovate covers `github-actions` (GHA-PIN-07). With neither, copy `$GHA_REF/templates/dependabot.yaml` to `.github/dependabot.yml` |
 
 When `gh` cannot reach GitHub, leave the placeholder, list each unresolved pin under
 `did not run:` and do not release.
 
-Done: no tag ref and no placeholder remains, or each remaining one is listed as open.
+Done: no tag ref and no placeholder remains, or each remaining one is listed as open, and an
+updater config for `github-actions` exists.
 
 ## 4. Self-test it
 
-Copy `templates/self-test.yaml` to `.github/workflows/self-test.yml` and keep the job for the
-unit's kind (GHA-UNIT-16).
+Copy the self-test for the unit's kind to `.github/workflows/self-test.yml`: `templates/self-test-action.yaml`
+for a composite, JavaScript or Docker action, `templates/self-test-workflow.yaml` for a reusable
+workflow (GHA-UNIT-16). Each runs on `pull_request`, `merge_group`, `workflow_dispatch` and on
+`push` to `main`; the release workflow requires a green run on the commit it releases.
 
 - The caller uses `./` at the commit under review, after a checkout. The workflow template calls
   the callee as `./.github/workflows/<name>.yml`. Keep `./` here, because actionlint 1.7.12 checks
-  no interface at a `$/` call site (GHA-UNIT-09, as of 2026-12 [GHA-F03]).
+  no interface at a `$/` call site (GHA-UNIT-09, as of 2026-12 [GHA-F03]). The pedantic zizmor run
+  of the Gate reports `self-repository` on every `./` call: the templates carry a one-line
+  `# zizmor: ignore[self-repository]` with the reason. Keep that comment. Never disable the audit
+  for the whole repository.
 - Every output and every behaviour-changing input gets an assert step that exits non-zero. Values
   reach the shell through `env:`.
 - The OS matrix lists every OS the README claims, as pinned labels (GHA-FLOW-16). A Docker action
   has a Linux row only.
 - Give each job `timeout-minutes` and the caller job `permissions:` (GHA-FLOW-12).
-- Add the aggregate gate job from `$GHA_REF/templates/gate-job.yaml` when the workflow feeds a
-  required check (GHA-FLOW-01).
+- Add the aggregate gate job when the workflow feeds a required check (GHA-FLOW-01). Copy only the
+  `gate:` job of `$GHA_REF/templates/gate-job.yaml` into the self-test file, and set its `needs:`
+  to every job of that file. Keep the self-test's own `name`, `on` and `concurrency`.
+- A JavaScript action also gets `templates/javascript/dist-check.yaml` as
+  `.github/workflows/dist-check.yml`, and its job joins the gate's `needs:` (GHA-UNIT-14). Commit
+  the built bundle on the default branch. A bundle built only at release and committed to the tag
+  (`peaceiris/actions-gh-pages`, `JamesIves/github-pages-deploy-action`) leaves the `./` self-test
+  with actionlint's `file "lib/index.js" does not exist ... "main" key in "runs"`.
+- A test that must fail (a rejected input) runs the unit with `continue-on-error: true` and an `id`,
+  then asserts `steps.<id>.outcome == 'failure'` in a later step that exits non-zero otherwise.
+- Read an actionlint `property "X" is not defined` inside the self-test as a finding: the assert
+  compares against an empty string and can never go red (seen 4 times in `tj-actions/changed-files`).
+  Never skip a check job by actor identity (`if: github.actor != 'dependabot[bot]'`): a bot's pull
+  request that edits `dist/` or a dependency is what the check is for (`tj-actions/changed-files`
+  `test.yml` skips its `dist/` drift check that way).
 - Plant one wrong expected value, run, and watch the job go red. Then restore it. A test never
   seen red proves nothing.
 
-Run it on hosted runners. Push the branch and dispatch or open the pull request, then read the run.
+Run it on hosted runners. Push the branch and open the pull request or dispatch the workflow, then
+read the run. Both triggers exist in the templates.
 `act` runs logic only: never report an `act` run as evidence for OS coverage, outputs,
 permissions or required inputs (GHA-GATE-13, GHA-GATE-14, `$GHA_REF/lint-stack.md`).
 
@@ -186,18 +275,40 @@ and the grep for `::set-output`, `::save-state` and `node12`, `node16`, `node20`
 
 - A JavaScript action also rebuilds `dist/` and fails on drift (GHA-UNIT-14).
 - Run the Docker final-stage check, the two composite checks (each prints nothing when clean) and the
-  local-reference check (GHA-UNIT-15, 05, 11, GHA-PIN-06).
+  local-reference check (GHA-UNIT-15, 05, 11, GHA-PIN-06). The file lists include new, untracked
+  files: a plain `git ls-files` lists none of them while the unit is still uncommitted.
+  `local_actions.sh` reads the index, so run `git add -N .` over the new files first (intent to
+  add, no commit).
 
   ```sh
   npm ci --ignore-scripts && npm run build && git diff --exit-code -- dist/   # JavaScript action only
   sh "$GHA_CHECKS"/docker_final_stage.sh                                      # Docker action only
-  git ls-files -z '*action.yml' '*action.yaml' | xargs -0 -r awk -f "$GHA_CHECKS"/composite_outputs.awk
-  git ls-files -z '*action.yml' '*action.yaml' | xargs -0 -r awk -f "$GHA_CHECKS"/composite_prepost.awk
+  git ls-files -z --cached --others --exclude-standard -- ':(glob)**/action.yml' ':(glob)**/action.yaml' | xargs -0 -r awk -f "$GHA_CHECKS"/composite_outputs.awk
+  git ls-files -z --cached --others --exclude-standard -- ':(glob)**/action.yml' ':(glob)**/action.yaml' | xargs -0 -r awk -f "$GHA_CHECKS"/composite_prepost.awk
   sh "$GHA_CHECKS"/local_actions.sh
+  # entrypoint and file-command checks over the scripts and sources the unit ships (prints a line per hit; read each, none may remain unexplained)
+  git ls-files -z --cached --others --exclude-standard -- ':(glob)**/*.sh' ':(glob)src/**' ':(glob)**/action.yml' ':(exclude,glob)**/dist/**' ':(exclude,glob)**/node_modules/**' | xargs -0 -r grep -n -H -E '\beval\b|(sh|bash) -c|shell: *true|(^|[^[:alnum:]_.])exec\(|execSync\(|spawn(Sync)?\(|child_process|GITHUB_(ENV|PATH|OUTPUT)'
   ```
+
+  Read each hit of the last command. An `eval` or a shell string built from an input is a defect
+  (see Entrypoint in step 2). `exec.exec('git', [...])` of `@actions/exec` takes an argv array and
+  is the compliant form: the pattern skips it (a `.exec(` call), and prints the `child_process`
+  import line instead, so read the file for `cp.exec(` of a string. A `GITHUB_ENV`, `GITHUB_PATH` or `GITHUB_OUTPUT` write is GHA-SEC-03:
+  check the value is validated and that a heredoc delimiter is random, never fixed.
+
+The Gate fence ends most steps in `xargs`, which turns a child exit of 1 into 123, and its step 4
+`grep` exits 1 when clean. Read the printed lines, never the exit status, and say so in the report.
 
 Fix a finding in the unit, not in the linter's config. Never delete or rename a documented keyword
 to silence a stale linter (GHA-GATE-03).
+
+End the Gate output with the three lines by hand, in this shape (the rule's Gate section names the fields):
+
+```text
+ran: actionlint 1.7.12, zizmor 1.33.1 persona=pedantic online=yes, shellcheck 0.12.0, check-jsonschema 0.40.0; 3 workflow files, 1 action.yml
+did not run: hosted self-test (no push allowed)
+green does not cover: GHA-GATE-11 classes by ID, for example runner behaviour and hosted enforcement
+```
 
 Done: the Gate output ends with the `ran:`, `did not run:` and `green does not cover:` lines.
 
@@ -209,10 +320,16 @@ When the owner has asked for the release, read `$GHA_REF/releases.md` and take t
 
 1. Pick the version. A change that matches any GHA-UNIT-21 interface list is a new MAJOR. A
    deprecation first ships as a MINOR with `deprecationMessage`. State the version and the reason.
-2. Copy `templates/release.yaml` for a dispatch release. A release that starts on a pushed tag
+2. Copy `templates/release.yaml` for a dispatch release. Its `prepare` job needs a green
+   `self-test.yml` run on the dispatched commit: the self-test templates run on `push` to `main`
+   for that reason. A release that starts on a pushed tag
    uses `$GHA_REF/templates/release-verify.yaml`, and the ancestry job runs before any publish job
-   (GHA-FLOW-50). A tag made by a workflow that must start another workflow needs an App token,
-   never `GITHUB_TOKEN` (GHA-FLOW-51).
+   (GHA-FLOW-50). A tag or a release made by a workflow that must start another workflow (a
+   `push: tags`, a `release: [released]` trigger) needs an App token, never `GITHUB_TOKEN`: its
+   events other than `workflow_dispatch` and `repository_dispatch` start no run (GHA-FLOW-51).
+   Otherwise do the follow-up in the same run, as the template does for the major tag.
+   `peaceiris/actions-gh-pages` creates a release with the token and hangs `update-major-tag.yml`
+   on `release: [released]` (read from the files, not run).
 3. Cut the release as a draft with release immutability on, then publish it from the workflow
    (GHA-UNIT-19). Settings (immutability, the `release` environment, a tag ruleset on `v*`) are the
    owner's: list the missing ones as actions, do not try to set them.
@@ -248,7 +365,7 @@ Done: the summary exists and every cell has content or the word `none`.
 | Point | Decide | Default |
 |---|---|---|
 | Unit kind | GHA-UNIT-01 order | composite |
-| JavaScript build tooling | Use the project's bundler. Commit `dist/` and check it in CI (GHA-UNIT-14) | none: ask |
+| JavaScript build tooling | Use the project's bundler. With none, take `templates/javascript/package.json` and `src/index.js` (esbuild and `@actions/core`), run `npm install` once and commit `package-lock.json` and `dist/` (GHA-UNIT-14) | the template bundler |
 | Docker final stage | No `USER`, no `WORKDIR`, wrapper entrypoint (GHA-UNIT-15) | wrapper script |
 | GHES consumers | Rule out `$/`. Keep `./` and note it (GHA-UNIT-09) | `./` |
 | Pre-1.0 unit | No floating major tag (GHA-UNIT-22). Every minor may break | no floating tag |
@@ -289,13 +406,18 @@ Cite the row; the fix is in the depth file.
 - Write `deprecation-message`, which is not a key (GHA-UNIT-13).
 - Commit a JavaScript action with a stale `dist/` (GHA-UNIT-14).
 - Leave `USER` or `WORKDIR` in the Docker final stage (GHA-UNIT-15).
-- Test the unit through `owner/repo@<old-sha>`, which tests the past (GHA-UNIT-16).
+- Test the unit through `owner/repo@<old-sha>`, which tests the past, or through a checkout of the
+  unit's own repository at a defaulted published ref (`ref: ${{ inputs.action-ref || 'v4' }}`,
+  `JamesIves` `integration.yml`) (GHA-UNIT-16).
 - Switch the self-test caller to `$/` and lose the interface check (GHA-UNIT-09).
 - Trust an `act` pass for output, permission or OS claims (GHA-GATE-13).
 - Release as a `vMAJOR` release, which freezes that name for good (GHA-UNIT-18).
 - Ship an interface change as a MINOR (GHA-UNIT-21).
 - Tag with `GITHUB_TOKEN` and wonder why the release workflow never starts (GHA-FLOW-51).
 - Write a tag-pushed release with no ancestry job, so any pushed tag publishes (GHA-FLOW-50).
+- Ship an entrypoint that `eval`s or `sh -c`s a string built from an input (GHA-UNIT-23), or a
+  cache with no off switch (step 2).
+- Leave a template placeholder or a template instruction comment in the committed unit (step 2).
 
 ## Dates and versions
 

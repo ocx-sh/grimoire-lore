@@ -1,8 +1,0 @@
-# An anchor and an alias: the reader does not support them, so the file is not linted.
-.base: &base
-  tags: [example-runner]
-
-job1:
-  <<: *base
-  script:
-    - echo one

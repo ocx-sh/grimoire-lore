@@ -17,8 +17,9 @@ names.
 
 Before any `run:` or `func:` keyword, the skill states that the feature is an
 Experiment and asks for the owner's consent. With no consent it stops and writes
-`script:` instead. It will not make Functions a production default without that
-consent.
+one `script:` job instead. In a headless run with no one to answer and no mention of
+Functions in the task, it writes nothing and reports `consent: missing`. It will not
+make Functions a production default without that consent.
 
 ## The steps after consent
 
@@ -28,8 +29,13 @@ publishes through the OCI build and publish builtins with exact pins, and consum
 the function with an explicit registry host and a digest or exact version. It
 refuses the retired `step:` names, the `action:` step, a `${{ }}` inside a script
 body, a function pushed by hand with `docker push` or `crane`, and an overwritten
-`X.Y.Z`. A green gate here says nothing about runner behaviour, because gitlab-ci-local cannot run a
-`run:` job.
+`X.Y.Z`. Its publish template runs an `ancestry` job before the publish and expects the
+registry password masked and protected, so a pushed tag alone cannot publish. A secret
+input reaches a function through `env:`, not as an argument, and a `script:` step logs in with
+`--password-stdin`, never `-p`. gitlab-ci-local fails on a `run:` job, so the Gate scripts print
+a `SKIP` line for it; a green gate says nothing about runner behaviour. Its `test.sh`
+template follows every setting you edit, one run per input shape comes from overriding them,
+and a failed run prints step-runner's stderr, which names a compiled binary that is not built yet.
 
 ## What it does not cover
 

@@ -1,5 +1,0 @@
-# A multi-line plain scalar: the reader does not place the continuation line.
-job1:
-  script:
-    - echo one
-      two

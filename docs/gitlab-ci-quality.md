@@ -15,23 +15,24 @@ and grim installs with it.
 
 ## What loads where, and what it costs
 
-The rule loads by file path. Nine globs bind it, in three groups:
+The rule loads by file path. Ten globs bind it, in three groups:
 
 - Pipeline files: `.gitlab-ci.yml` and `.yaml`, and `.gitlab/ci/**/*.yml` and
   `*.yaml`.
-- Component templates: `templates/*.yml` and `templates/*/template.yml`.
+- Component templates: `templates/*.yml` and `templates/*/template.yml` at the repository root, plus this skill's own `templates/*.yml`.
 - Functions and agents: `func.yml`, `step.yml` and `.gitlab/duo/agent-config.yml`.
 
 The cost is stated, not hidden:
 
-- The index is about 15 KB (`wc -c rules/gitlab-ci-quality.md`). It loads in full
+- The index is about 18 KB (`wc -c rules/gitlab-ci-quality.md`). It loads in full
   on every match.
 - A `.gitlab-ci.yml` edit also loads `shell-quality` and `telemetry-quality`.
-- `templates/*.yml` matches any file of that name in any repository, so a
-  non-GitLab file such as a workflow template loads the rule by accident. The set
-  accepts that trade, because a Catalog component has no other stable path.
+- `templates/*.yml` binds only at the repository root, where a Catalog component
+  must live, so a Helm chart or a docs template deeper in the tree does not load
+  the rule.
 - A file that a `.gitlab-ci.yml` includes from outside `.gitlab/ci/` does not
-  match. Load the rule by hand for it.
+  match. Load the rule by hand for it. The gate's file lists do follow
+  `include: local:` and read `.gitlab/ci/` in any letter case.
 
 ## The gate
 
@@ -40,16 +41,17 @@ component template or a `func.yml`:
 
 1. `yamllint` for duplicate keys, YAML 1.1 octal and truthy values.
 2. `check-jsonschema` against the vendored GitLab schema, on pipeline files only.
-3. `gitlab-ci-local --preview`, skipped when any job uses `run:`.
+3. `gitlab-ci-local --preview` (through `--file` when the CI config path is not the root file), skipped when any job uses `run:`; a fetch failure or a known tool misfire (`tags: []` from a component, a `key: null` unset, a `number` input with a null default) prints `did not run:`.
 4. `gitlab-ci-local --validate-dependency-chain` on its own.
 5. `gl_lint.py spec`: `spec:inputs` headers.
 6. `gl_lint.py vars`: values YAML 1.1 rewrites, and mapping-shaped script items.
-7. `gljobs.awk`: trigger, deploy, timeout and retry blocks.
-8. `func_script_inject.awk`: no `${{ }}` in a script body.
+7. `gljobs.awk`: `only`/`except`, trigger, deploy, timeout and retry blocks, on the source files and again on the merged preview (7b), which sees a retry in a hidden job. 7c `workflow_rules.awk` reads the `workflow:rules` block and rule-less jobs of every pipeline file; 7d `include_ref.awk` and `gl_lint.py trig` read `include:project` refs and multi-project triggers.
+8. `func_script_inject.awk` and `func_exec_inject.awk`: no `${{ }}` in a script body or a `-c` command, in function files too; then `func_yml.sh` (8b) for the two-document `func.yml` and `step.yml` shape.
 9. `server_lint.sh`: the CI Lint API, static and dry run.
 
-The gate exits 0 when clean, 1 on a failure, and 3 when clean with a skipped
-layer. Exit 3 is the token decision. Step 9 needs a Developer project access token
+Judge a step by its printed lines: `xargs` turns a child's exit 1 into 123. A step
+that cannot run prints `did not run:` or `SKIP`, and the server layer exits 3 when
+it skipped. Exit 3 is the token decision. Step 9 needs a Developer project access token
 with `read_api`. You choose one of two options, and the set imposes neither:
 
 - Provision the token, and the server layer runs. It catches what no offline tool
@@ -81,7 +83,7 @@ verification and a severity:
 | `functions.md` | GitLab Functions behind the Experiment gate |
 | `lint-and-local.md` | The lint gate, gitlab-ci-local, CI Lint, glab |
 
-It also carries a 51-row facts file with a refresh interval per fact, the checks
+It also carries a 52-row facts file with a refresh interval per fact, the checks
 scripts with fixtures, and the templates the rows cite.
 
 ## What it does not cover

@@ -6,5 +6,7 @@ workflow:
     - if: $CI_COMMIT_BRANCH
 
 test:
+  rules:
+    - if: $CI_COMMIT_BRANCH
   script:
     - echo test

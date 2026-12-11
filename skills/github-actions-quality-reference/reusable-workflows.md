@@ -28,9 +28,9 @@ Read 2026-12-11. Re-check a row when actionlint or zizmor ships a release, or af
 A grep over an empty list prints nothing, which reads as a pass. Run every block from the repository root, with `CHECKS` set to the checks directory of this skill (`.claude/skills/github-actions-quality-reference/checks` in a project install). Run the canary first.
 
 ```sh
-CHECKS=.claude/skills/github-actions-quality-reference/checks
+: "${CHECKS:=.claude/skills/github-actions-quality-reference/checks}"
 # canary: any output means a list is empty, so a silent block below proves nothing
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.github/workflows/*.yml' ':(glob)**/.github/workflows/*.yaml' | xargs -0 -r -n 1 echo | awk 'END { if (NR == 0) print "canary: no workflow files" }'
+git ls-files -z --cached --others --exclude-standard -- ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml' | xargs -0 -r -n 1 echo | awk 'END { if (NR == 0) print "canary: no workflow files" }'
 ```
 
 ## Choose the Unit
@@ -56,10 +56,10 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/action.yml' '
 
 ```sh
 # GHA-UNIT-02: the callees. Read each inputs: block for type, required or default, and description
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.github/workflows/*.yml' ':(glob)**/.github/workflows/*.yaml' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml' \
   | xargs -0 -r grep -l -E -e '^[[:space:]]+workflow_call:' --
 # GHA-UNIT-04: callees that also write $GITHUB_ENV. Read each: no caller step may rely on it
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.github/workflows/*.yml' ':(glob)**/.github/workflows/*.yaml' \
+git ls-files -z --cached --others --exclude-standard -- ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml' \
   | HAS='^[[:space:]]+workflow_call:' ALSO='GITHUB_ENV' xargs -0 -r awk -f "$CHECKS"/file_gate.awk --
 # GHA-UNIT-06: a secrets context inside an action. Prints nothing
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/action.yml' ':(glob)**/action.yaml' ':(exclude,glob)**/fixtures/**' ':(exclude,glob)**/node_modules/**' \

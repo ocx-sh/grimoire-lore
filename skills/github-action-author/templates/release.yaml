@@ -4,6 +4,7 @@
 #   1. Turn on release immutability in the repository settings (GHA-UNIT-19). It applies to new releases only (as of 2026-12 [GHA-F23]).
 #   2. Create the environment named release and require a reviewer on it (GHA-UNIT-19).
 #   3. If a tag ruleset covers v*, put the actor that moves the floating major tag in its bypass list (GHA-FLOW-53).
+#   4. The prepare job needs a green self-test.yml run on the dispatched commit. The self-test templates run on push to main, so a merged commit has one. Dispatch the release after that run ends.
 # Order: refuse bad inputs, create a draft, check it, publish it, then move the floating major tag. The version tag is created last, by publishing (GHA-FLOW-52).
 # A release that starts on a pushed tag uses the release-verify template of the reference skill instead (GHA-FLOW-50). Do not combine both triggers in one file.
 # Never publish with actions/publish-immutable-action (GHA-UNIT-20). Publish only full vX.Y.Z releases, and never a release named vMAJOR (GHA-UNIT-18).

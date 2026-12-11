@@ -33,3 +33,19 @@ jobs:
             Review this issue.
             - Number: ${{ github.event.issue.number }}
             - Body: ${{ github.event.issue.body }}
+      - name: laundered
+        uses: ask-bonk/ask-bonk/github@0000000000000000000000000000000000000000 # v1.0.0
+        with:
+          prompt: ${{ steps.prompt.outputs.value }}
+      - name: free-text input
+        uses: anthropics/claude-code-action@0000000000000000000000000000000000000000 # v1.0.0
+        with:
+          prompt: "Suspect: ${{ inputs.suspect_commit }} of ${{ github.event.issue.number || github.event.issue.title }}"
+      - name: unlisted agent
+        uses: example/unlisted-agent@0000000000000000000000000000000000000000 # v1.0.0
+        with:
+          prompt: "Fix: ${{ github.event.issue.title }}"
+      - name: quoted uses
+        uses: "anthropics/claude-code-action@0000000000000000000000000000000000000000" # v1.0.0
+        with:
+          prompt: "Fix: ${{ github.event.issue.body }}"

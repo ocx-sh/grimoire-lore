@@ -30,7 +30,7 @@ spec:
       default: [{when: on_success}]
       description: 'Job rules, as a YAML list of rules. Default: run on success.'
 ---
-# The job key comes from an input (GL-COMP-03). A hidden job would be named .<component>:<purpose>, for example .example:setup.
+# The job key comes from an input (GL-COMP-03). A hidden job would be named .<component>:<purpose>, such as .lint:setup.
 "$[[ inputs.job_name ]]":
   stage: $[[ inputs.stage ]]
   image: $[[ inputs.image ]]
@@ -44,4 +44,4 @@ spec:
 # A deploy-class job sets interruptible: false on the job itself, never through default: (GL-FLOW-26).
 #
 # Context at the use site, GitLab 19.7 or later (as of 2026-12 [GL-F03]); chain the SHA fallback, because component.version is empty for a SHA pin (GL-COMP-08):
-#   image: registry.example.com/tool:$[[ inputs.tool_tag | default(component.version) | default(component.sha) ]]
+#   image: $[[ inputs.registry ]]/tool:$[[ inputs.tool_tag | default(component.version) | default(component.sha) ]]

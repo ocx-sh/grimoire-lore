@@ -26,30 +26,42 @@ The rule loads by file path. Twelve globs bind it, in three groups:
 
 The cost is stated, not hidden:
 
-- The index is about 15.5 KB (`wc -c rules/github-actions-quality.md`). It loads
+- The index is about 20.8 KB (`wc -c rules/github-actions-quality.md`). It loads
   in full on every match, and no depth file loads until the work needs it.
 - A workflow file edit now loads four rules: `shell-quality`,
   `telemetry-quality`, `dotnet-build` and this one. The set accepts that
   overlap, because each rule owns a different failure: the shell in `run:`, trace
   context, the .NET build steps, and the workflow itself.
-- A `.md` glob under `.github/workflows/` loads the rule for any Markdown file
-  placed there. The set accepts that for gh-aw sources.
+- A `.md` glob under `.github/workflows/` (any depth) loads the rule for any
+  Markdown file placed there, a `README.md` included. The set accepts that for
+  gh-aw sources and their `shared/` imports.
 
 ## The gate
 
-Eight steps, run after a change to a workflow, an action, Dependabot config or
+Ten steps, run after a change to a workflow, an action, Dependabot config or
 gate config:
 
-1. `shellcheck` present, or the gate fails: actionlint skips every `run:` body
-   without it.
+1. `shellcheck` present, or the gate prints `did not run: shellcheck`: actionlint
+   skips every `run:` body without it.
 2. `actionlint`, pinned to the version in the facts file, with a staleness shim in
    `.github/actionlint.yaml`.
-3. `zizmor` in the pedantic persona at `--min-severity=low`, online, with a token.
-4. A scan of zizmor's stderr: a degraded run is not a green one.
-5. `check-jsonschema` over each `action.yml` against a vendored SchemaStore schema.
+3. `zizmor` in the pedantic persona at `--min-severity=low`, online, with a token
+   (taken from `gh auth token` when the shell is logged in), with the template
+   config passed by `--config` when the tree has none.
+4. A scan of zizmor's stderr for a `fatal` line or a degradation `WARN` (offline
+   mode, failed to validate, failed to parse input, no commit matching, a request error in the impostor audit): a
+   degraded run is not a green one. Other `WARN` lines (the lockfile and YAML
+   anchor notes) print as notes. A missing token prints `did not run:` and the
+   later steps still run.
+5. `check-jsonschema` over each `action.yml` against a vendored SchemaStore schema,
+   or its builtin copy when none is vendored.
 6. A grep for retired workflow commands and a retired Node runtime.
-7. Every job holds its own `permissions:` block.
+7. Every job holds its own `permissions:` block. A missing block blocks when the
+   root grant is absent or wide, and warns under `{}` or a read root.
 8. No event text inside an agent step.
+9. On a tree with a workflow lockfile, `gh actions-lock --verify`: a workflow the
+   lockfile omits reads as pinned otherwise.
+10. Comment-triggered files that never call the permission API, read by hand.
 
 Tool versions live in the facts file by ID (`GHA-F01` actionlint, `GHA-F04` zizmor,
 `GHA-F10` check-jsonschema), each with a 30-day refresh. Pedantic is chosen

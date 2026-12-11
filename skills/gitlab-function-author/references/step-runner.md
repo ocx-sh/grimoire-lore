@@ -61,6 +61,7 @@ Measured on GitLab CE 19.6.3 with Runner 19.6.2, docker executor, Linux amd64 (a
 | The server rejected a job with both `run:` and `script:`. It accepted a top-level or `default:` `before_script`, and the runner skipped it with no warning | put setup into a `run:` step | GL-FUNC-04 |
 | A Variable-type `DOCKER_AUTH_CONFIG` did not authenticate a pull: `UNAUTHORIZED`. The same pull after a `docker/auth` step ran | log in with the `docker/auth` step and a masked variable | GL-FUNC-10 |
 | A `generic/generic` image ran on an amd64 runner. An image published for arm64 only failed with `no image matching platform linux/amd64 or generic/generic` | publish scripts once as `generic/generic`, binaries once per `os/arch` | GL-FUNC-17 |
+| Local `step-runner run` v0.46.0 (linux-amd64, 2026-12-11) loaded a function whose input carried `description`, `options` and `regex`, and one with an unknown key (`foo`), and ran it (exit 0). A hyphenated input name failed at load with `validating spec schema: jsonschema validation failed`. The published `spec.json` rejects all of these, and `func_yml.sh` reports them | write only `type`, `default` and `sensitive`; do not claim the runtime refuses an extra key. The runner path on 19.6.2 is not measured | GL-FUNC-07 |
 | Build, publish and consume ran as three jobs with `function-image.tar` as an artifact between the first two | keep the two-job shape | GL-FUNC-09 |
 | `${{ func_dir }}` was absolute on the runner, and at job level it was the project directory | never assume a relative path | GL-FUNC-13 |
 

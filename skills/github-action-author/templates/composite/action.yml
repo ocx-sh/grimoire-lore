@@ -3,6 +3,8 @@
 # Inputs are always strings: say so in each description, give every optional input a default, and enforce a mandatory one in the first step. required: true is not enforced (GHA-UNIT-03).
 # Run the Gate of the github-actions-quality rule after editing: step 5 validates this file against the vendored schema, step 6 greps for retired commands.
 # A composite action cannot declare pre or post (GHA-UNIT-11). Use a JavaScript action when cleanup must run after the job.
+# Create scripts/run.sh beside this file: it is the bundled file the run step calls through ACTION_PATH (GHA-UNIT-12).
+# A unit that restores or saves a cache should expose an input that switches it off, so a caller in a credential job can set it (GHA-CACHE-01).
 name: EXAMPLE unit
 description: One sentence that says what the action does for the consumer.
 inputs:
@@ -47,9 +49,7 @@ runs:
         # Bundled files sit under the action's own directory, not the workspace (GHA-UNIT-12).
         ACTION_PATH: ${{ github.action_path }}
       run: |
-        # Create scripts/run.sh in this directory. It is a bundled file, reached through ACTION_PATH.
         result=$("$ACTION_PATH/scripts/run.sh" "$VERSION" "$TARGET")
         printf 'result=%s\n' "$result" >> "$GITHUB_OUTPUT"
-    # A step that calls another action pins it by SHA, in both pin tiers (GHA-PIN-01).
-    # - uses: actions/EXAMPLE@0000000000000000000000000000000000000000 # vX.Y.Z
-    #   Resolve the zeros before you save: gh api repos/actions/EXAMPLE/commits/vX.Y.Z --jq .sha  (GHA-PIN-02). Never write a SHA from memory.
+    # A step that calls another action is written as: uses: actions/NAME@<40-hex SHA> # vX.Y.Z, in both pin tiers (GHA-PIN-01).
+    # Resolve the SHA with: gh api repos/actions/NAME/commits/vX.Y.Z --jq .sha  (GHA-PIN-02). Never write a SHA from memory. Delete this comment when the unit calls no action.

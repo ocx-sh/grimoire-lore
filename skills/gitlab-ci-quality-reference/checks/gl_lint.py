@@ -21,7 +21,9 @@ spec codes (VARDEFAULT is information and never changes the exit): UNTYPED NODEF
 UNKNOWNKEY BADTYPE REGEXSLASH REGEXANCHOR REGEXTYPE REGEXDEFAULT OPTDEFAULT RULESDEFAULT
 HEADERCTX EMPTYINPUTS PARSE VARDEFAULT. REGEXDEFAULT uses Python re, which approximates RE2 for
 anchored closed-set patterns; the CI Lint API is the proof.
-Scope limits: spec reads only the first document of a file that has a top-level spec: header.
+Scope limits: spec reads only the first document of a file that has a top-level spec: header, and treats
+only a file named .gitlab-ci.yml or .gitlab-ci.yaml as the pipeline root (NODEFAULT): an included file named
+*.gitlab-ci.yml gets its inputs from its caller.
 tags skips hidden jobs and global keys and prints a job that gets tags through extends: read it.
 """
 
@@ -36,7 +38,7 @@ import tempfile
 from pathlib import Path
 
 BLOCK_HEADS = ("|", "|-", "|+", ">", ">-", ">+")
-KEY = re.compile(r"""^("[^"]*"|'[^']*'|[^\s"'{\[#-][^:]*?|-[^\s][^:]*?):(\s|$)""")
+KEY = re.compile(r"""^("[^"]*"|'[^']*'|[^\s"'{\[#-].*?|-[^\s].*?):(\s|$)""")
 
 
 class Unsupported(ValueError):
@@ -61,12 +63,38 @@ class Ref:
         self.text = text
 
 
+class Alias:
+    """A *name alias; resolved through ANCHORS only where a check needs the value."""
+
+    def __init__(self, name):
+        self.name = name
+
+
+ANCHORS = {}
+
+
 class Map(dict):
     """A mapping that remembers the 1-based line of each key."""
 
     def __init__(self):
         super().__init__()
         self.lines = {}
+
+
+def merge_get(body, key, seen=()):
+    """body[key], else the value a `<<: *anchor` merge brings in, else None. Aliases resolve one hop."""
+    if not isinstance(body, Map):
+        return None
+    if key in body:
+        val = body[key]
+        return ANCHORS.get(val.name) if isinstance(val, Alias) else val
+    sources = body.get("<<")
+    for a in sources if isinstance(sources, list) else [sources]:
+        if isinstance(a, Alias) and a.name in ANCHORS and a.name not in seen:
+            found = merge_get(ANCHORS[a.name], key, (*seen, a.name))
+            if found is not None:
+                return found
+    return None
 
 
 def strip_comment(line):
@@ -147,12 +175,32 @@ def scalar(text):
         return [scalar(p) for p in split_top(text[1:-1], ",") if p.strip()]
     if text.startswith("!reference"):
         return Ref(text)
+    if head == "*" and re.fullmatch(r"\*[\w.-]+", text):
+        return Alias(text[1:])
     return Raw(text)
 
 
 def no_alias(text, where):
     if text.startswith(("&", "*")) or text == "<<":
         raise Unsupported(f"anchor or alias at {where}")
+
+
+QUOTED = {'"': re.compile(r'"(?:[^"\\]|\\.)*"'), "'": re.compile(r"'(?:[^']|'')*'")}
+
+
+def flow_depth(text):
+    """Open brackets left at the end of text, ignoring quoted parts."""
+    depth, quote = 0, None
+    for c in text:
+        if quote:
+            quote = None if c == quote else quote
+        elif c in "\"'":
+            quote = c
+        elif c in "{[":
+            depth += 1
+        elif c in "}]":
+            depth -= 1
+    return depth
 
 
 def is_dash(text):
@@ -176,6 +224,28 @@ class Reader:
             self.i += 1
         return None
 
+    def more(self, val, ind):
+        """The value with its continuation lines: a multi-line quoted or flow scalar, or a wrapped plain one."""
+        head = val[:1]
+        if head in QUOTED:
+            while not QUOTED[head].match(val):
+                if self.i >= len(self.raw):
+                    raise Unsupported("unterminated quoted scalar")
+                val += " " + self.raw[self.i].strip()
+                self.i += 1
+            return strip_comment(val)
+        if head in "{[" or val.startswith("!reference"):
+            while flow_depth(val) > 0:
+                if self.i >= len(self.raw):
+                    raise Unsupported("unterminated flow collection")
+                val += " " + strip_comment(self.raw[self.i]).strip()
+                self.i += 1
+            return val
+        while (nxt := self.peek()) and nxt[0] > ind:
+            val += " " + nxt[1]
+            self.i += 1
+        return val
+
     def finish(self):
         if self.peek() is not None:
             raise Unsupported(f"unread content at {self.where()}")
@@ -186,7 +256,7 @@ class Reader:
             return None
         if nxt[1].startswith(("{", "[")):
             self.i += 1
-            return scalar(nxt[1])
+            return scalar(self.more(nxt[1], indent))
         return self.seq(nxt[0]) if is_dash(nxt[1]) else self.mapping(nxt[0])
 
     def seq(self, ind):
@@ -194,6 +264,11 @@ class Reader:
         while (nxt := self.peek()) and nxt[0] == ind and is_dash(nxt[1]):
             rest = nxt[1][1:].lstrip()
             width = len(nxt[1]) - len(rest)
+            anchor = None
+            if rest.startswith("&"):
+                tok, _, tail = rest.partition(" ")
+                anchor, rest = tok[1:], tail.strip()
+                width = len(nxt[1]) - len(rest)
             if not rest:
                 self.i += 1
                 out.append(self.block(ind + 1))
@@ -204,9 +279,10 @@ class Reader:
                 self.raw[self.i] = " " * (ind + width) + rest
                 out.append(self.mapping(ind + width))
             else:
-                no_alias(rest, self.where())
                 self.i += 1
-                out.append(scalar(rest))
+                out.append(scalar(self.more(rest, ind)))
+            if anchor:
+                ANCHORS[anchor] = out[-1]
         return out
 
     def mapping(self, ind):
@@ -217,18 +293,24 @@ class Reader:
                 raise Unsupported(f"cannot read {nxt[1][:40]!r} at {self.where()}")
             key, val = pair
             lineno = self.first + self.i
-            no_alias(key, self.where())
-            no_alias(val, self.where())
+            if key != "<<":
+                no_alias(key, self.where())
+            anchor = None
+            if val.startswith("&"):
+                tok, _, tail = val.partition(" ")
+                anchor, val = tok[1:], tail.strip()
             self.i += 1
             out.lines[key] = lineno
             if val in BLOCK_HEADS:
                 out[key] = self.scalar_block(ind, val)
             elif val:
-                out[key] = scalar(val)
+                out[key] = scalar(self.more(val, ind))
             else:
                 after = self.peek()
                 same = after and after[0] == ind and is_dash(after[1])
                 out[key] = self.seq(ind) if same else self.block(ind + 1)
+            if anchor:
+                ANCHORS[anchor] = out[key]
         return out
 
     def scalar_block(self, ind, head):
@@ -247,6 +329,7 @@ class Reader:
 def load(path, first_only=False):
     """The YAML documents of the file in order; an empty document is None. Raises Unsupported."""
     text = Path(path).read_text(encoding="utf-8").removeprefix("\ufeff")
+    ANCHORS.clear()
     docs, cur, start = [], [], 1
     for n, line in enumerate([*text.splitlines(), "---"], 1):
         if strip_comment(line) in ("---", "..."):
@@ -337,6 +420,7 @@ def is_false(value):
 
 # ---- subcommands: each returns (message, counts_as_finding) lines ----
 
+SHOULD_CODES = {"NODESC"}  # GL-INPUT-03 is SHOULD: printed, but the exit stays 0
 INPUT_KEYS = {"type", "default", "description", "options", "regex", "rules"}
 CTX = re.compile(r"\$\[\[ *component\.")
 VAR = re.compile(r"\$\{?[A-Za-z_]")
@@ -381,7 +465,9 @@ def check_spec(path, name):
         out.append((f"{name}:{spec.lines['inputs']}: EMPTYINPUTS", True))
     if inputs is not None and not isinstance(inputs, Map):
         return [*out, (f"{name}:{spec.lines['inputs']}: PARSE spec:inputs is not a mapping", True)]
-    pipeline = Path(path).name.endswith((".gitlab-ci.yml", ".gitlab-ci.yaml"))
+    # Only the root file can hold pipeline-level inputs, which nothing but a manual run supplies; an included
+    # `ci-image.gitlab-ci.yml` or `.gitlab/ci/*.gitlab-ci.yml` gets its inputs from the `include: inputs:` of its caller.
+    pipeline = Path(path).name in (".gitlab-ci.yml", ".gitlab-ci.yaml")
     rules_inputs = set(RULES.findall(text))
     for k, v in (inputs or {}).items():
         line = inputs.lines[k]
@@ -417,7 +503,7 @@ def check_spec(path, name):
         strs = list(walk(body))
         if any(isinstance(s, Ref) or (isinstance(s, str) and CTX.search(s)) for s in strs):
             found.append("HEADERCTX")
-        out += [(f"{name}:{line}: {code} {k}", True) for code in found]
+        out += [(f"{name}:{line}: {code} {k}", code not in SHOULD_CODES) for code in found]
         if any(isinstance(s, str) and VAR.search(s) for s in strs):
             out.append(
                 (f"{name}:{line}: VARDEFAULT {k} (literal text, review the use site)", False)
@@ -495,14 +581,36 @@ def check_trig(path, name):
         for job, body in doc.items():
             if not isinstance(body, Map):
                 continue
-            trig = body.get("trigger")
+            trig = merge_get(body, "trigger")
             multi = isinstance(trig, Raw) or (isinstance(trig, Map) and "project" in trig)
-            inherit = body.get("inherit")
+            inherit = merge_get(body, "inherit")
             held = inherit.get("variables") if isinstance(inherit, Map) else None
             if multi and not is_false(held):
                 msg = f"{job}: multi-project trigger without inherit: variables: false"
                 out.append((f"{name}:{doc.lines[job]}: {msg}", True))
     return out
+
+
+DEFAULT_TAGS = False  # set by run(): some listed file has a default: with tags
+
+
+def tags_of(doc, name, seen=()):
+    """True or False for the tags a job holds through << and extends in this file, None when an extends target is elsewhere."""
+    body = doc.get(name)
+    if merge_get(body, "tags"):
+        return True
+    ext = merge_get(body, "extends")
+    unknown = False
+    for raw in ext if isinstance(ext, list) else [ext] if ext is not None else []:
+        target = str(raw)
+        if target not in doc:
+            unknown = True
+        elif target not in seen:
+            found = tags_of(doc, target, (*seen, name))
+            if found:
+                return True
+            unknown = unknown or found is None
+    return None if unknown else False
 
 
 def check_tags(path, name):
@@ -511,12 +619,12 @@ def check_tags(path, name):
         if not isinstance(doc, Map):
             continue
         default = doc.get("default")
-        if isinstance(default, Map) and default.get("tags"):
+        if DEFAULT_TAGS or (isinstance(default, Map) and default.get("tags")):
             continue
         for job, body in doc.items():
             if job in NOT_JOBS or str(job).startswith(".") or not isinstance(body, Map):
                 continue
-            if not body.get("tags"):
+            if tags_of(doc, job) is False:
                 out.append(
                     (f"{name}:{doc.lines[job]}: {job}: no tags: and default: has none", True)
                 )
@@ -562,12 +670,30 @@ SUBS = {
 }
 
 
+FUNCTION_FILES = {"func.yml", "step.yml"}
+
+
+def has_default_tags(path):
+    try:
+        return any(
+            isinstance(d, Map) and isinstance(d.get("default"), Map) and d["default"].get("tags")
+            for d in load(path)
+        )
+    except (Unsupported, OSError, ValueError):
+        return False
+
+
 def run(sub, files, merged=False, display=None):
     """Lint the files, print findings, and return the exit code."""
+    global DEFAULT_TAGS  # noqa: PLW0603
     check = check_merged if merged else SUBS[sub]
     worst, seen = 0, False
+    if sub == "tags":
+        DEFAULT_TAGS = any(has_default_tags(f) for f in files)
     for f in files:
         name = display(f) if display else f
+        if not merged and Path(f).name in FUNCTION_FILES:
+            continue  # a function spec has its own schema (GL-FUNC-07); func_yml.sh checks it
         try:
             lines = check(f, name)
         except (Unsupported, OSError, ValueError) as e:
@@ -581,7 +707,9 @@ def run(sub, files, merged=False, display=None):
         if any(counts for _, counts in lines):
             worst = max(worst, 1)
     if sub == "semver" and not merged and not seen and worst == 0:
-        print("gl_lint: no SEMVER_TAG variable in any file")
+        print(
+            "gl_lint: no SEMVER_TAG variable in any file (read the release rule: an inline =~ test, or no tag gate at all, GL-CAT-06)"
+        )
         worst = 1
     return worst
 
@@ -601,6 +729,14 @@ def captured(*args, **kwargs):
     return status, buf.getvalue()
 
 
+def NODESC_EXIT_OK():
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / "t.yml"
+        f.write_text("spec:\n  inputs:\n    a:\n      default: x\n---\nj:\n  script: [x]\n")
+        status, out = captured("spec", [str(f)])
+        return status == 0 and "NODESC a" in out
+
+
 def self_test():
     sample = (
         "a:\n  - x: 1  # note\n    y: {k: 'v, w', z: \"q\"}\n  - 'plain'\n  - |\n    block\n"
@@ -614,6 +750,22 @@ def self_test():
     expect(doc["a"][1] == "plain" and doc["a"][2] == "block", f"seq items: {doc['a']}")
     expect(doc["b"] == "one\ntwo" and isinstance(doc["c"], Ref), f"scalars: {doc}")
     expect(doc.lines["b"] == 7, f"line of b: {doc.lines}")
+    wrapped = (
+        "k:v: &a one\n  two\nl: 'x\n  y'\nm: [a,\n  b]\nn: *a\n<<: [*a]\n"
+        "o: &blk\n  p: 1\nq:\n  <<: *blk\n  r: 2\n"
+    )
+    reader = Reader(wrapped)
+    ANCHORS.clear()
+    doc = reader.block(0)
+    reader.finish()
+    expect(
+        doc["k:v"] == "one two" and doc["l"] == "x y" and doc["m"] == ["a", "b"], f"wrapped: {doc}"
+    )
+    expect(isinstance(doc["n"], Alias) and ANCHORS["a"] == "one two", f"alias: {doc}")
+    expect(
+        merge_get(doc["q"], "p") == "1" and merge_get(doc["q"], "r") == "2", f"merge: {doc['q']}"
+    )
+    expect(NODESC_EXIT_OK(), "NODESC must not change the exit")
     lossy = {
         "0755": "493", "1.10": "1.1", "yes": "true", "1:30:00": "5400", "1:30": "90",
         "0x1F": "31", "1_000": "1000", "~": "null", "2026-12-11": "a timestamp",
@@ -643,22 +795,34 @@ def self_test():
         expect(status == 0 and out == "", f"{label}: good must be silent, exit {status}: {out!r}")
 
     twins("spec", "bad*.yml", "good*.yml")
-    twins("vars", "bad.yml", "good.yml")
+    with tempfile.TemporaryDirectory() as tmp:
+        for kind in ("bad", "good"):
+            root = Path(tmp) / kind
+            root.mkdir()
+            (root / ".gitlab-ci.yml").write_text(
+                (here / "spec" / f"{kind}.root.txt").read_text(encoding="utf-8"), encoding="utf-8"
+            )
+            status, out = captured("spec", [str(root / ".gitlab-ci.yml")])
+            want = (
+                (1, f"{root / '.gitlab-ci.yml'}:4: NODEFAULT environment\n")
+                if kind == "bad"
+                else (0, "")
+            )
+            expect((status, out) == want, f"spec root {kind}: {status} {out!r}")
+    twins("vars", "bad*.yml", "good.yml")
     twins("vars", "bad.merged.json", "good.merged.json", merged=True)
     twins("trig", "bad*.yml", "good*.yml")
     twins("tags", "bad*.yml", "good*.yml")
     twins("semver", "bad*.yml", "good*.yml")
     unreadable = here / "unsupported"
     for sub in ("spec", "vars", "trig", "tags", "semver"):
-        for fixture in ("anchor.yml", "multiline.yml"):
-            if sub == "spec":
-                fixture = "spec-" + fixture  # noqa: PLW2901
-            status, out = captured(sub, [str(unreadable / fixture)], display=shown)
-            expect(
-                status == 2 and out.startswith("did not run: ") and fixture in out,
-                f"{sub} {fixture}: must exit 2 with did not run, got {status}: {out!r}",
-            )
-    mixed = [str(unreadable / "anchor.yml"), str(here / "tags" / "bad.yml")]
+        fixture = ("spec-" if sub == "spec" else "") + "complex-key.yml"
+        status, out = captured(sub, [str(unreadable / fixture)], display=shown)
+        expect(
+            status == 2 and out.startswith("did not run: ") and fixture in out,
+            f"{sub} {fixture}: must exit 2 with did not run, got {status}: {out!r}",
+        )
+    mixed = [str(unreadable / "complex-key.yml"), str(here / "tags" / "bad.yml")]
     status, out = captured("tags", mixed, display=shown)
     expect(status == 2 and "no tags:" in out, f"mixed files: exit {status}: {out!r}")
     with tempfile.TemporaryDirectory() as tmp:

@@ -27,6 +27,22 @@ refute each finding, and reports. The gates and scripts are blind to part of the
 rows, so the dimension read is not optional. A finding that survives carries a
 rule ID, a file and line, a concrete failure scenario and an evidence class.
 
+## A silent tool is not a pass
+
+A tool that hangs or crashes, a gate step whose input file is missing, an empty
+default-branch variable and a selector that finds no agent file all print nothing. The
+skill treats each as `did not run:` or reads the files by hand. It follows GitLab includes
+that live outside `.gitlab/ci/`, grades a generated pipeline file at its source, reads a
+Terraform or README trust policy, and weighs a missing `permissions:` block by the
+workflow's root block, so a tree with a root of `{}` does not yield one blocker per job.
+It grades only the workflows GitHub runs (the root `.github/workflows/`, not a vendored or
+subtree copy), reads a branch's required checks from classic protection as well as rulesets,
+and answers a 403 on a settings call with `did not run:`, never with a pass.
+A merged GitLab preview that exits non-zero or comes back empty, a tool that rejects a
+valid `tags: []` or `after_script: null`, and a clean clone on the trunk (an empty branch
+diff, so a whole-setup scope) are each handled by name. Listings of hundreds of lines are
+read by per-file count first, never cut to their first 50 lines.
+
 ## It reports, and it never writes a verdict
 
 The report has `Findings`, `ran:`, `did not run:`, `green does not cover:` and

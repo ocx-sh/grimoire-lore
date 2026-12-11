@@ -1,3 +1,4 @@
+fixtures/gl_lint/vars/bad.reader.yml:4: MODE: 0755 is read as 493
 fixtures/gl_lint/vars/bad.yml:3: FILE_MODE: 0755 is read as 493
 fixtures/gl_lint/vars/bad.yml:4: PY_VERSION: 1.10 is read as 1.1
 fixtures/gl_lint/vars/bad.yml:5: DEBUG: yes is read as true

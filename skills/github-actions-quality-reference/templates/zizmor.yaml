@@ -2,7 +2,7 @@
 # Run it as: zizmor --persona=pedantic --min-severity=low --format=plain .   with GH_TOKEN set.
 # Every entry is a recorded exception. disable: true is allowed only for the three audits below, plus self-repository under its stated exception.
 # Silence any other finding on one line with a comment above it, never here:  # zizmor: ignore[RULE] reason and removal condition
-# Never disable dangerous-triggers, unpinned-uses, excessive-permissions, template-injection or artipacked. Never put --persona=auditor in a blocking step.
+# Never disable dangerous-triggers, unpinned-uses, excessive-permissions, template-injection or artipacked. Never put the auditor persona in a blocking step.
 rules:
   # Pedantic-only style audit that fires on every workflow in the measured corpus (as of 2026-12).
   anonymous-definition:

@@ -7,9 +7,8 @@ project settings is not empty: the Catalog needs it.
 
 - GitLab EXAMPLE_VERSION or later. State the floor, because a floor that rises is a MAJOR change.
 - Runner and tier requirements, or the words `none`.
-- Experiment slot. Delete this line unless a `run:` path exists. When one exists, write: "The
-  `run:` path is an Experiment feature, subject to breaking changes, and needs Runner 18.9 or newer
-  (as of 2026-12). It is off by default" and name the input that turns it on.
+<!-- Experiment slot: delete this comment. When a `run:` path exists, add this bullet to Requirements: "The `run:` path is an
+Experiment feature, subject to breaking changes, and needs Runner 18.9 or newer (as of 2026-12). It is off by default", and name the input that turns it on. -->
 
 ## example
 

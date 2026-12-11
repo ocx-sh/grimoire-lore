@@ -17,7 +17,15 @@ It picks the kind (composite, JavaScript, Docker or reusable workflow) with a
 decision table, writes `action.yml` or the `workflow_call` contract with typed
 inputs, outputs and named secrets, pins everything the unit calls, tests it with a
 self-test workflow on hosted runners, runs the gate, releases it with immutable
-`vX.Y.Z` releases and a moving major tag, and hands off the consumer's pin.
+`vX.Y.Z` releases and a moving major tag, and hands off the consumer's pin. It ships one
+self-test template for an action and one for a reusable workflow, a JavaScript starter
+(`package.json`, `src/index.js` and a `dist/` drift check), and vendors the action
+schema and the linter configuration the gate reads before the first run, and it keeps
+a zizmor or actionlint policy the repository already has, in either file spelling, instead
+of copying a template over it.
+Release guidance names the `GITHUB_TOKEN` limit: a tag or a release it creates starts no
+other workflow, so a follow-up that hangs on `release: [released]` needs an App token or
+runs in the same job.
 
 ## It stops and refuses
 

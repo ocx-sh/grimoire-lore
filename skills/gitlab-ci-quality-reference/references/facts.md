@@ -5,7 +5,7 @@ summary: Dated GitLab CI/CD platform and tool facts for the gitlab-ci-quality se
 
 # GitLab CI facts
 
-Dated platform and tool facts for `gitlab-ci-quality-reference`. Rules and depth files keep no copy of a version, a default, a limit or a date. They cite a row as `GL-F37`. A row says what was true on its `verified` date, and a stale row is a finding of its own.
+Dated platform and tool facts for `gitlab-ci-quality-reference`. Rules and depth files keep no copy of a version, a default, a limit or a date unless it carries a fact ID or sits in the depth file's local-facts table with its source link and an "as of" date (values read or measured once, such as a Beta since 19.2 or a Runner 19.6.2 measurement). They cite a row as `GL-F37`. A row says what was true on its `verified` date, and a stale row is a finding of its own.
 
 Contents: [Dates and Versions](#dates-and-versions) · [Refresh](#refresh) · [Registry](#registry) · [Notes](#notes)
 
@@ -31,7 +31,7 @@ Columns: `id, platform, fact, value, url, source_date, verified, refresh_days, p
 | GL-F01 | gitlab | `spec:inputs`; pipeline-level inputs | GA 17.0; 17.11 | https://docs.gitlab.com/ci/inputs/ | 2026-12-11 | 2026-12-11 | 180 | platform | spec:inputs |
 | GL-F02 | gitlab | `spec:inputs:rules`; `posix_escape`; component context | 18.7; 18.6; GA 18.7 | https://docs.gitlab.com/ci/yaml/#speccomponent | 2026-12-11 | 2026-12-11 | 180 | platform | component |
 | GL-F03 | gitlab | interpolation functions | `default()` GA 19.7 (flag 19.6); `split()` 19.2; array index GA 18.11; `options` on arrays 19.0 | https://docs.gitlab.com/ci/inputs/#default | 2026-12-11 | 2026-12-11 | 90 | platform | default |
-| GL-F04 | gitlab | interpolation limits | 3 functions per block; block under 1 KB; 50 `options` per input | https://docs.gitlab.com/ci/inputs/ | 2026-12-11 | 2026-12-11 | 180 | platform | 1 KB |
+| GL-F04 | gitlab | interpolation limits | 3 functions per block; block under 1 KB | https://docs.gitlab.com/ci/inputs/ | 2026-12-11 | 2026-12-11 | 180 | platform | 1 KB |
 | GL-F05 | gitlab | input limits | 500 per `spec:inputs` section; 20 inputs per pipeline run | https://docs.gitlab.com/ci/yaml/#specinputs | 2026-12-11 | 2026-12-11 | 90 | platform | 500 |
 | GL-F06 | gitlab | component limits | 100 per project (since 18.5); `spec` up to 256 KiB (19.7) | https://docs.gitlab.com/ci/components/ | 2026-12-11 | 2026-12-11 | 90 | platform | 256 |
 | GL-F07 | gitlab | `component.*` in input defaults | not interpolated, by design | https://gitlab.com/gitlab-org/gitlab/-/work_items/601160 | 2026-06-02 | 2026-12-11 | 180 | platform | component |
@@ -79,10 +79,12 @@ Columns: `id, platform, fact, value, url, source_date, verified, refresh_days, p
 | GL-F49 | renovate | Renovate on components | 45.28.5: tag pins bumped; `@<sha> # x.y.z` skipped without a custom manager | https://docs.renovatebot.com/modules/manager/gitlabci/ | 2026-12-11 | 2026-12-11 | 30 | independent | GitLab CI |
 | GL-F50 | gitlab | pipeline limits | `needs` 50 per job; `extends` depth 11; YAML 2 MB, depth 100 | https://docs.gitlab.com/administration/cicd/limits/ | 2026-12-11 | 2026-12-11 | 180 | platform | 2 MB |
 | GL-F51 | check-jsonschema | check-jsonschema | 0.40.0; vendored GitLab schema refreshed 2026-11-27 | https://github.com/python-jsonschema/check-jsonschema/blob/main/CHANGELOG.rst | 2026-11-27 | 2026-12-11 | 30 | independent | 0.40.0 |
+| GL-F52 | gitlab | `options` limit | 50 `options` per input | https://docs.gitlab.com/ci/yaml/ | 2026-12-11 | 2026-12-11 | 180 | platform | 50 options per input |
 
 ## Notes
 
 - Measured on CE 19.6.3 (the page documents only part of the value): `GL-F09`, `GL-F10`, `GL-F27`, `GL-F31`, `GL-F33`, `GL-F45` and the quoted CI Lint behaviour. `GL-F33` records a disagreement between the documentation (`maintainer`) and the fresh server (`developer`).
+- `GL-F37`: the Docker executor page ([docs](https://docs.gitlab.com/runner/executors/docker/)) still names `FF_USE_NATIVE_STEPS` (introduced 17.6.0, disabled by default). A `run:` job ran on Runner 19.6.2 without it; 18.9 to 19.5 was not measured.
 - `GL-F07`: the issue is closed by design, and the behaviour is a silent literal. A lint run reports no error, and the literal reaches `merged_yaml`.
 - `GL-F12`: the URL is the registry API entry for the tag. The registry's own tag list needs authentication. The `latest` tag shared the digest of `v1.138.0` on 2026-12-11.
 - `GL-F39`: the runner release list shows v19.6.2. That the helper embeds step-runner 0.46.0 and ships no `exec` subcommand is a local measurement of the helper image.

@@ -36,23 +36,30 @@ say so.
 
 ## Before you start
 
-- `GL_REF` is the `gitlab-ci-quality-reference` skill. Resolve it in this order and take the first
-  directory that exists: `.claude/skills/gitlab-ci-quality-reference`,
-  `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/gitlab-ci-quality-reference`, then
-  `skills/gitlab-ci-quality-reference` in a catalog checkout. Then run:
+- `GL_REF` is the `gitlab-ci-quality-reference` skill and `GL_AUTHOR` is this skill. Resolve both
+  to the first directory that exists, project install first, global install second, catalog
+  checkout third. A value the caller already set stays.
 
   ```sh
-  export GL_REF=.claude/skills/gitlab-ci-quality-reference   # the first directory that exists
-  export GL_CHECKS="$GL_REF/checks"
+  for d in .claude/skills "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" skills; do
+    [ -d "$d/gitlab-ci-quality-reference" ] && : "${GL_REF:=$d/gitlab-ci-quality-reference}"
+    [ -d "$d/gitlab-component-author" ] && : "${GL_AUTHOR:=$d/gitlab-component-author}"
+  done
+  export GL_REF GL_AUTHOR GL_CHECKS="$GL_REF/checks" CHECKS="$GL_REF/checks"   # CHECKS is the name the rule's Gate reads
   ```
 
-  If none exists, print `did not run: gitlab-ci-quality-reference not installed` and stop. Every
-  later `$GL_REF` and `$GL_CHECKS` means this resolution.
-- Tools the Gate and the self-test need: `python3`, `yamllint`, `check-jsonschema`,
-  `gitlab-ci-local`, `git`, and a `GL_LINT_TOKEN` for the server layer. Name each missing one under
-  `did not run:`. A missing tool is not a pass.
-- Work from the repository root. The templates for this skill sit in `templates/` beside this file.
-  Copy one and edit the copy.
+  If `GL_REF` is empty, print `did not run: gitlab-ci-quality-reference not installed` and stop.
+  Every later `$GL_REF`, `$GL_AUTHOR` and `$GL_CHECKS` means this resolution, and `templates/` in
+  this file means `$GL_AUTHOR/templates/`.
+- A project-level install under `.claude/skills/` carries templates and fixtures that the Gate
+  globs (`**/templates/*.yml`, `func.yml`) would read as the component's files. Add the install to
+  the local exclude before the first run, and never commit it into the component project. `.git` is
+  a file in a linked worktree or a submodule, so ask git for the path:
+  `p=$(git rev-parse --git-path info/exclude) && mkdir -p "$(dirname "$p")" && printf '%s\n' '.claude/skills/' >> "$p"`.
+- Tools the Gate and the self-test need: `python3` with `PyYAML` (the README generator), `yamllint`,
+  `check-jsonschema`, `gitlab-ci-local`, `git`, and a `GL_LINT_TOKEN` for the server layer. Name each
+  missing one under `did not run:`. A missing tool is not a pass.
+- Work from the repository root. Copy a template and edit the copy.
 - Read only the depth file a step names. Do not read the set.
 
 ## 0. Scope
@@ -65,7 +72,18 @@ minimum GitLab version.
 - Components with different release cadence, runner or tier needs go in separate projects
   (GL-COMP-10). All components in one project share one version.
 - A request to "turn this template into a component" lists the consumers first. Every consumer's
-  `include:` changes, and a rename is a MAJOR release (GL-COMP-09).
+  `include:` changes, and a rename is a MAJOR release (GL-COMP-09). The conversion takes these
+  steps, in order:
+  1. List each `include:` (`local:`, `project:` or `template:`) that names the file, in this
+     repository and in the projects the owner names.
+  2. Move the file to `templates/<name>.yml`. Keep its jobs and hidden jobs; give each job key an
+     input default that names the component (GL-COMP-03). A `spec:` header at the top of a
+     pipeline file (a root `.gitlab-ci.yml` with `---` below it) is pipeline inputs: leave it there
+     and write a separate component header in the moved file.
+  3. Add the README and the self-test (step 1), then step 2 and 3 for the header and body.
+  4. Rewrite each includer to `component: $CI_SERVER_FQDN/<project path>/<name>@<version>` with an
+     `inputs:` block, once a version exists. Until then it keeps its old include.
+  5. Record the old include forms and the new one in the hand-off, as the MAJOR note.
 - State the minimum GitLab version. It decides whether `default()` (19.7), array index (18.11) and
   `spec:inputs:rules` can be used (as of 2026-12 [GL-F03]).
 
@@ -82,10 +100,18 @@ Read `$GL_REF/components.md`. Apply GL-COMP-01:
   2026-12 [GL-F06]).
 
 Copy `templates/component.yml` to `templates/<name>.yml`, `templates/self-test.gitlab-ci.yml` to
-`.gitlab-ci.yml` and `templates/README.md` to `README.md`. These three carry `EXAMPLE` and
-`example` markers; replace every one.
+`.gitlab-ci.yml`, `templates/README.md` to `README.md` and `templates/gen-readme-inputs.py` to
+`.gitlab/scripts/gen-readme-inputs.py`. The first three carry `EXAMPLE` and `example` markers
+(the component name, the job names, the group and project path, the version floor). Replace every
+one, and delete the comment block at the top of each copied file once you have read it.
 
-Done: the three files exist at the right paths and no `EXAMPLE` marker remains in a name.
+Done: the four files exist at the right paths, and this prints nothing (it lists a marker, the
+README's experiment-slot comment or an unreplaced `example` name). It names the markers the copied
+files carry, so a `gitlab.example.com` host in README prose is not a hit:
+
+```sh
+git ls-files -z --cached --others --exclude-standard -- templates README.md .gitlab-ci.yml | xargs -0 -r grep -n -H -E 'EXAMPLE|Experiment slot|example[-@]|inputs:example|^## example'
+```
 
 ## 2. Spec header
 
@@ -106,17 +132,24 @@ Read `$GL_REF/inputs.md`. The header is the component's contract, so write it be
 - Use at most 3 functions per interpolation block. Use `split` (19.2), `default()` (19.7) and array
   `options` (19.0) only if the step 0 minimum version has them (GL-INPUT-08, as of 2026-12
   [GL-F03]).
-- Name inputs in `snake_case` (GL-INPUT-10).
+- Name inputs in `snake_case`. A project that already publishes hyphenated names keeps them,
+  because a rename is MAJOR (GL-INPUT-10 is CONSIDER, and the docs' own examples use both).
 
-Run the header checks. It prints nothing when clean:
+Run the header checks. Take the file list from `gl_files.sh`, so a project with only
+`templates/<name>.yml` files, or only `templates/<name>/template.yml` files, never passes a glob that
+matches nothing (that aborts the command in zsh and fails in sh). It prints nothing when clean, apart
+from `VARDEFAULT` lines, which are information (a default that holds `$VAR` text: read its use site)
+and never change the exit status:
 
 ```sh
-python3 -I "$GL_CHECKS"/gl_lint.py spec templates/*.yml templates/*/template.yml
+sh "$GL_CHECKS"/gl_files.sh templates | xargs -0 -r python3 -I "$GL_CHECKS"/gl_lint.py spec
 ```
 
-Pass only the files that exist. Fix a finding in the file. A `did not run:` line is not clean.
+`xargs` turns a child exit of 1 into 123: read the printed lines, not the status. Fix a finding in
+the file. A `did not run:` line is not clean.
 
-Done: `gl_lint.py spec` prints nothing for every component file.
+Done: `gl_lint.py spec` prints nothing for every component file, or only `VARDEFAULT` lines that
+were read.
 
 ## 3. Body
 
@@ -128,7 +161,9 @@ The body is jobs and hidden jobs. Nothing else (GL-COMP-02).
 - No literal instance host. `$CI_SERVER_FQDN` in includes and `$CI_API_V4_URL` for API calls.
   Never `$CI_CATALOG_ROOT` (GL-COMP-05).
 - `image:` comes from an input with a concrete tag. Never `latest` or a bare name (GL-COMP-06,
-  GL-SEC-18). Pin by digest when an updater runs (GL-SEC-19).
+  GL-SEC-18). A floating major (`:1`) or a branch tag (`:main`) is not a concrete tag: the grep
+  prints only `latest`, so read each `image` default yourself (`shipyardbuild` defaults an
+  `image` input to `ci-plugin:1`). Pin by digest when an updater runs (GL-SEC-19).
 - `rules` is an `array` input with `default: [{when: on_success}]` (GL-COMP-07). A job that holds a
   credential takes its `rules` from an input whose default is the two lines of GL-SEC-05, and the
   README documents it. Read `$GL_REF/tokens-and-secrets.md` for that row.
@@ -137,9 +172,30 @@ The body is jobs and hidden jobs. Nothing else (GL-COMP-02).
 - Key an image tag or a resource name on component context only as
   `$[[ inputs.x | default(component.version) | default(component.sha) ]]` and only on 19.7 or later
   (GL-COMP-08). On an older server use `component.sha` alone.
+- Ship the logic as plain text in `script:` or in an image pinned by digest. Never keep an encoded
+  program in an input default or a variable that a script decodes and runs (`source <( echo "$BLOB" |
+  base64 -d )`): the consumer's SHA pin then hides what runs, a bump review reads YAML and not the
+  blob, and the script may fetch more code at run time. Measured in one library only (`xrow`, 66 of
+  79 templates), so this is guidance with no row of its own (GL-SEC-22 is the nearest). A credential goes to
+  a command through its stdin or an env var, never `-p "$TOKEN"` on the command line, where the
+  runner's process list shows it (`docker login --password-stdin`; `devguard-scanner login -p`,
+  `crane auth login -p`, `docker login -p` seen in 3 trees).
 - A component defaults to `script:` jobs. A `run:` path sits behind an opt-in input (GL-FUNC-15).
+- A variable the body reads and the consumer must set (`rules: if: $DEV_BRANCH == ...`, `$SKIP_SECURITY`,
+  a deploy token) is part of the contract but no `spec:inputs` header declares it, and the server
+  lint rejects an undeclared input, not an undeclared variable: an unset one turns a `rules:` `if`
+  silently false and the job vanishes (GL-COMP-11). Declare it as an input where the body can take
+  it from `$[[ inputs.x ]]`. Where it must stay a variable (a secret, a protected value), list it in
+  the README and add a `.pre` job that fails with a message when it is unset. The GL-COMP-11 block
+  lists each `rules:if` line that reads a variable other than a `CI_` or `GITLAB_` one: read each hit.
+Done: a read of `templates/*.yml` finds no top-level key other than `spec`, jobs and hidden jobs,
+and every consumer variable the body reads is an input or is listed. A job without a
+`rules: $[[ inputs.rules ]]` line has no `rules` input to override, and no check names it: this
+lists every component file with no such line, so read each file (GL-COMP-07):
 
-Done: a read of `templates/*.yml` finds no top-level key other than `spec`, jobs and hidden jobs.
+```sh
+git ls-files -z --cached --others --exclude-standard -- ':(glob)templates/*.yml' ':(glob)templates/*/template.yml' | xargs -0 -r grep -L -E '^[[:space:]]+rules:[[:space:]]*[$]\[\[[[:space:]]*inputs\.[a-z_-]+'
+```
 
 ## 4. Self-test pipeline
 
@@ -161,10 +217,17 @@ Run it locally before you push:
 
 1. Prepare gitlab-ci-local the GL-GATE-12 way: test `rules:` with an unnamed `--list` plus
    `--variable`, `git add` every template and fixture, set `origin` to the component's project
-   path, and pass `--fetch-includes` when a remote include may have changed.
-2. Run the Gate fenced in the `gitlab-ci-quality` rule. Steps 3 to 6 read the merged shape.
+   path, and pass `--fetch-includes` when a remote include may have changed. A repository that
+   never fetched `origin` prints `Unable to retrieve default remote branch` on every call: it
+   falls back to `main` and is harmless. To silence it:
+   `git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/<default>` and
+   `git update-ref refs/remotes/origin/<default> HEAD`.
+2. Run the Gate fenced in the `gitlab-ci-quality` rule. Its steps 3 and 4 fetch every remote
+   include over the network and leave a `.gitlab-ci-local/` directory in the repository: delete it
+   afterwards, and add it to `.gitignore` if the project has none.
 3. Read the merged result of each job when the component uses `extends`, `!reference` or an array
-   key (GL-GATE-10).
+   key (GL-GATE-10): `gitlab-ci-local --preview` prints it, and nothing else in the Gate shows
+   it.
 
 Do not claim gitlab-ci-local verified rule selection, `workflow:rules` suppression, masking or the
 rejection of an undeclared input (GL-GATE-11). Push the branch and read the real pipeline; say
@@ -176,8 +239,14 @@ Done: the self-test pipeline is green at the head commit and its URL is recorded
 
 The `.gitlab-ci.yml` template carries the release job. Check each part:
 
-- One job with the `release:` keyword, `tag_name: $CI_COMMIT_TAG` and a `script:`. Never the
-  Releases API, `glab release create` or `release-cli` in a script (GL-CAT-04).
+- One job with the `release:` keyword, `tag_name: $CI_COMMIT_TAG` and a `script:`. Write no
+  Releases API call, `glab release create` or `release-cli` in a script: the docs require the
+  keyword (GL-CAT-04). The docs do not say what the Catalog does with an API-made release, and one
+  project listed them: `op_so/components/extra` has no `release:` key, releases through the
+  semantic-release GitLab plugin, and its Catalog page lists v3.5.6 to v3.5.8 (gitlab.com,
+  2026-12-11). So the keyword is the documented path and the template, not a measured gate. Use it
+  for every new component. Report an existing API release as a deviation from the docs, not as a
+  component the Catalog cannot list.
 - The image is `registry.gitlab.com/gitlab-org/cli:vX.Y.Z` in one `RELEASE_IMAGE` variable, exact
   tag, never `latest` (GL-CAT-05; `v1.138.0` as of 2026-12-11 [GL-F12]). The `release:` keyword
   needs glab 1.58.0 or later [GL-F13]. `release-cli` is deprecated [GL-F11].
@@ -195,7 +264,17 @@ Test the pattern. It prints nothing and exits 0 when the pattern accepts every l
 python3 -I "$GL_CHECKS"/gl_lint.py semver .gitlab-ci.yml
 ```
 
-Done: `gl_lint.py semver` prints nothing and the release job reads as above.
+If it prints `no SEMVER_TAG variable in any file`, either the tag gate is written inline (a regex in
+each `rules:` line) or there is no gate at all (`if: $CI_COMMIT_TAG` and nothing else, as in
+`shipyardbuild`: any pushed tag then releases). Read the release rule to tell them apart. Inline:
+move the pattern into one `SEMVER_TAG: '/^...$/'` variable and use `=~ $SEMVER_TAG`. No gate: write
+the variable, the `=~` rule and the `.pre` job from the template. Either way, run it again
+(GL-CAT-06). When this project does not make the release (a mirror whose pipeline
+only lints, a release workflow in another system), print `did not run: semver, release made
+outside this project`, and say where the release is made.
+
+Done: `gl_lint.py semver` prints nothing and the release job reads as above, or it printed
+`did not run:` with that reason.
 
 ## 6. README
 
@@ -207,11 +286,13 @@ Read `references/component-contract.md`. The README is the contract consumers pi
 - A usage block per component that starts `component: $CI_SERVER_FQDN/...`, with no literal host
   and no `@~latest` (GL-COMP-05, GL-CAT-11).
 - The `rules` default, the guard on a credential job, the minimum GitLab version and the tag form.
+- Every variable the consumer must set that is not an input, with what happens when it is unset.
 - For a `run:` path: the word "Experiment" and the Runner 18.9 floor (GL-FUNC-15).
 
 Run the generator once without `--check` and commit its output with the spec.
 
-Done: `python3 .gitlab/scripts/gen-readme-inputs.py --check` exits 0.
+Done: `python3 .gitlab/scripts/gen-readme-inputs.py --check` exits 0 and the step 1 marker grep
+prints nothing.
 
 ## 7. Tag
 
@@ -250,7 +331,8 @@ Decline, say which row forbids it, and offer the compliant form.
 - Write a literal instance host in a template, a README or an include (GL-COMP-05).
 - Write a top-level `default`, `stages`, `workflow`, `variables` or `image` in a body
   (GL-COMP-02).
-- Use `release-cli`, the Releases API, or `glab release create` to publish (GL-CAT-04).
+- Use `release-cli`, the Releases API, or `glab release create` to publish a new component, where
+  the docs require the `release:` keyword (GL-CAT-04).
 - Include the component at a tag, a branch or `~latest` in its own self-test (GL-CAT-01).
 - Omit `strategy: mirror` from a self-test `trigger:` (GL-FLOW-21).
 - Push a tag, create a release or change a project setting without approval of the exact SHA
@@ -277,7 +359,8 @@ Cite the row; the fix is in the depth file.
   (GL-FLOW-03).
 - Use an unanchored `/\d+/` as the tag gate, which accepts `nightly1` (GL-CAT-06).
 - Read `$CI_COMMIT_BRANCH` in a tag job (GL-FLOW-50).
-- Call the Releases API for the release, and the Catalog never lists it (GL-CAT-04).
+- Call the Releases API or `release-cli` for the release of a new component, against the docs, and
+  leave a deprecated tool in the release path (GL-CAT-04, GL-CAT-05).
 - Tag a commit nobody approved (GL-CAT-08).
 - Pin the glab image to `latest` (GL-CAT-05).
 

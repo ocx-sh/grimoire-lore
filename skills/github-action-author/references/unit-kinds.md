@@ -22,7 +22,7 @@ Contents: [Compare the kinds](#compare-the-kinds) · [Composite action](#composi
 | Secrets | passed as inputs or step `env:` | passed as inputs | passed as inputs | declared under `on.workflow_call.secrets` (GHA-UNIT-06) |
 | Typed inputs | strings only | strings only | strings only | `boolean`, `number`, `string` (GHA-UNIT-02) |
 | Returns data through | outputs with `value` (GHA-UNIT-05) | outputs set in code | outputs set in code | `on.workflow_call.outputs` (GHA-UNIT-04) |
-| Starting file | `templates/composite/action.yml` | `templates/javascript/action.yml` | `templates/docker/action.yml` and `Dockerfile` | `templates/reusable/workflow.yaml` |
+| Starting file | `templates/composite/action.yml` | `templates/javascript/action.yml`, `package.json`, `src/index.js` | `templates/docker/action.yml` and `Dockerfile` | `templates/reusable/workflow.yaml` |
 | Rows that bind it first | GHA-UNIT-03, 05, 11, 12, 13 | GHA-UNIT-03, 10, 14 | GHA-UNIT-03, 15, GHA-PIN-04 | GHA-UNIT-02, 04, 06, 07, GHA-FLOW-11 |
 
 A reusable workflow cannot add steps to the calling job. An action cannot start a job. When the
@@ -44,7 +44,7 @@ its own runner, services or environment gate, the answer is a reusable workflow.
 ## JavaScript action
 
 - `runs.using: node24` and `main: dist/index.js` (GHA-UNIT-10).
-- `dist/` is committed. CI rebuilds it and fails on drift (GHA-UNIT-14).
+- `dist/` is committed. CI rebuilds it and fails on drift (GHA-UNIT-14): `templates/javascript/dist-check.yaml` is that job.
 - Reads a mandatory input in code, with `core.getInput(name, { required: true })`, because
   `required: true` in the metadata is not enforced (GHA-UNIT-03).
 - Cleanup: `post:` in the metadata, state passed with `core.saveState` and `core.getState`
@@ -111,10 +111,10 @@ for actions or reusable workflows (GHA-UNIT-21).
 
 | Kind | Self-test caller | Assert |
 |---|---|---|
-| Composite | a job with a `uses: ./` step on a matrix of the claimed OS labels | each output, and one behaviour-changing input |
-| JavaScript | the same, plus the CI job that rebuilds `dist/` | the same |
+| Composite (`self-test-action.yaml`) | a job with a `uses: ./` step on a matrix of the claimed OS labels | each output, and one behaviour-changing input |
+| JavaScript | the same, plus `templates/javascript/dist-check.yaml`, the CI job that rebuilds `dist/` | the same |
 | Docker | the same on a Linux row only | the same |
-| Reusable workflow | a job with `uses: ./.github/workflows/NAME.yml`, then a second job that reads `needs.<job>.outputs` | each output; the interface check by actionlint catches a wrong input name |
+| Reusable workflow (`self-test-workflow.yaml`) | a job with `uses: ./.github/workflows/NAME.yml`, then a second job that reads `needs.<job>.outputs` | each output; the interface check by actionlint catches a wrong input name |
 
 Plant one wrong expected value and watch the job go red before you trust it (GHA-UNIT-16). A run of
 `act` is a logic smoke test only (GHA-GATE-13).

@@ -28,59 +28,10 @@ Every item is a yes or no. A `no` is a defect of the README, not of the componen
 
 ## Input table generator
 
-Save as `.gitlab/scripts/gen-readme-inputs.py` and run it with `python3`. It rewrites the block between the markers from the
-first YAML document of `templates/NAME.yml` (the `spec`), and `--check` exits 1 without writing when
-the README would change. It needs PyYAML. A component in a directory (`templates/NAME/template.yml`)
-changes the path on the `read_text` line.
-
-```python
-"""Rewrite the README input tables from the spec of each component. --check only reports."""
-
-import json
-import pathlib
-import re
-import sys
-
-import yaml
-
-root = pathlib.Path(__file__).resolve().parents[2]
-readme = root / "README.md"
-text = readme.read_text()
-
-
-def cell(value):
-    if isinstance(value, bool):
-        return str(value).lower()
-    if isinstance(value, (list, dict)):
-        return json.dumps(value)
-    return str(value)
-
-
-def table(name):
-    spec = next(yaml.safe_load_all((root / "templates" / f"{name}.yml").read_text()))["spec"][
-        "inputs"
-    ]
-    rows = ["| Input | Type | Default | Description |", "|---|---|---|---|"]
-    for key, item in spec.items():
-        default = cell(item["default"]) if "default" in item else "*(required)*"
-        desc = item.get("description", "").replace("|", "\\|")
-        rows.append(f"| `{key}` | `{item.get('type', 'string')}` | `{default}` | {desc} |")
-    return "\n".join(rows)
-
-
-new = re.sub(
-    r"(<!-- inputs:(\S+) -->\n).*?(\n<!-- /inputs -->)",
-    lambda m: m.group(1) + table(m.group(2)) + m.group(3),
-    text,
-    flags=re.DOTALL,
-)
-if "--check" in sys.argv:
-    if new != text:
-        print("README.md inputs table is stale: run gen-readme-inputs.py", file=sys.stderr)
-        sys.exit(1)
-else:
-    readme.write_text(new)
-```
+`templates/gen-readme-inputs.py` in this skill is the generator. Copy it to
+`.gitlab/scripts/gen-readme-inputs.py` and run it with `python3`. It rewrites the block between the
+markers from the first YAML document of `templates/NAME.yml` or `templates/NAME/template.yml` (the
+`spec`), and `--check` exits 1 without writing when the README would change. It needs PyYAML.
 
 An edit to one `description:` makes `--check` fail. Run it without `--check` after every spec
 change, and commit the result with the spec.
@@ -96,7 +47,7 @@ Dated facts as of 2026-12-11, read from the GitLab documentation source.
 | A non-empty project description | the docs list it as a prerequisite |
 | `README.md` at the root of the tagged commit | missing at the tag SHA means no publication |
 | At least one component under `templates/` at that SHA | the layout is GL-COMP-01 |
-| A `release:` keyword job creates the release | the Releases API does not publish to the Catalog (GL-CAT-04) |
+| A `release:` keyword job creates the release | the docs require the keyword and not the Releases API (GL-CAT-04); one project's API-made releases were listed (2026-12-11), so this is the documented path, not a measured gate |
 
 Settings are the owner's. List each unmet prerequisite in the hand-off. Never try to change a
 project setting.

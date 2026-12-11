@@ -3,6 +3,8 @@
 # Node 20 is retired (as of 2026-12, GHA-F34): the only valid runs.using values are node24, composite and docker. Never write node20, node16 or node12.
 # Build dist/ with the bundler the project already uses, commit it, and fail CI on drift (GHA-UNIT-14):
 #   npm ci --ignore-scripts && npm run build && git diff --exit-code -- dist/
+# A project with no bundler copies package.json and src/index.js from this directory (esbuild and @actions/core, versions as of 2026-12-11 by npm view),
+# runs npm install once, and commits package-lock.json and dist/. dist-check.yaml in this directory is the CI job that rebuilds dist/.
 # Read inputs in code with core.getInput(name, { required: true }) for a mandatory input: required: true below is not enforced (GHA-UNIT-03).
 # Run the Gate of the github-actions-quality rule after editing: step 5 validates this file, step 6 greps for the retired runtimes and the retired output commands (GHA-GATE-10).
 name: EXAMPLE unit

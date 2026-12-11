@@ -39,27 +39,19 @@ gitlab-ci-lint:
     - |
       rc=0
       skipped=0
-      files=$(git ls-files -- '.gitlab-ci.yml' '.gitlab-ci.yaml' ':(glob).gitlab/ci/**/*.yml' ':(glob).gitlab/ci/**/*.yaml')
-      [ -n "$files" ] || { echo "no pipeline files listed"; exit 1; }
-      # Offline layer, GL-GATE-01.
-      yamllint -s -d "$YAMLLINT_CONF" $files || rc=1
-      for f in $files; do
-        # GL-GATE-03: the schema cannot read a file with a spec: header and ---, so print a SKIP.
-        if grep -q -E '^---[[:space:]]*$' "$f"; then
-          echo "SKIP check-jsonschema $f: multi-document file"
-        else
-          check-jsonschema --builtin-schema vendor.gitlab-ci --data-transform gitlab-ci --regex-variant nonunicode "$f" || rc=1
-        fi
+      [ -n "$(sh "$CHECKS/gl_files.sh" all | tr -d '\0')" ] || { echo "no pipeline files listed"; exit 1; }
+      # Offline layer, GL-GATE-01. The file lists come from gl_files.sh, the same as the rule's Gate.
+      sh "$CHECKS/gl_files.sh" all | xargs -0 -r yamllint -s -d "$YAMLLINT_CONF" || rc=1
+      # GL-GATE-03: gl_files.sh schema prints SKIP for a multi-document or !reference-as-value file.
+      sh "$CHECKS/gl_files.sh" schema | xargs -0 -r check-jsonschema --builtin-schema vendor.gitlab-ci --data-transform gitlab-ci --regex-variant nonunicode || rc=1
+      sh "$CHECKS/gl_files.sh" all | xargs -0 -r python3 -I "$CHECKS/gl_lint.py" vars || rc=1
+      # GL-GATE-04 and 06: local_gate.sh skips a run: job and names the known gitlab-ci-local misfires. Exit 2 and 3 are skips.
+      for mode in chain preview; do
+        sh "$CHECKS/local_gate.sh" "$mode"
+        s=$?
+        [ "$s" -ne 1 ] || rc=1
+        [ "$s" -lt 2 ] || skipped=1
       done
-      python3 -I "$CHECKS/gl_lint.py" vars $files || rc=1
-      # GL-GATE-06: gitlab-ci-local fails every valid run: job, so skip it and review that job against GL-FUNC.
-      if grep -q -E '^  run:' $files; then
-        echo "SKIP gitlab-ci-local: a run: job is present"
-      else
-        # GL-GATE-04: its own invocation, never combined with --list.
-        timeout -s KILL 30 gitlab-ci-local --validate-dependency-chain </dev/null || rc=1
-        gitlab-ci-local --preview >/dev/null || rc=1
-      fi
       # Server layer, GL-GATE-09. Exit 3 is a skip, any other non-zero exit is a failure.
       sh "$CHECKS/server_lint.sh"
       s=$?

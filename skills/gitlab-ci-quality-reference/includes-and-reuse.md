@@ -12,11 +12,11 @@ Contents: [Dates and Versions](#dates-and-versions) · [Merging and Reuse](#merg
 [Thin Pipeline](#thin-pipeline) · [Wrong and Right](#wrong-and-right) ·
 [What Agents Get Wrong Here](#what-agents-get-wrong-here)
 
-Blocks run from the repository root. `CHECKS` is set as in the rule's Gate section (`CHECKS=.claude/skills/gitlab-ci-quality-reference/checks`). An empty file list reads as a pass, so run the canary first. The lists miss a file that the root includes from a path they do not name: add that path to the pathspec.
+Blocks run from the repository root. `CHECKS` is set as in the rule's Gate section (`CHECKS=.claude/skills/gitlab-ci-quality-reference/checks`). An empty file list reads as a pass, so run the canary first. `gl_files.sh` adds every `include: local:` file and reads `.gitlab/ci/` in any letter case; a file included through a variable is read by hand.
 
 ```sh
 # canary: any output means the pipeline file list is empty
-git ls-files --cached --others --exclude-standard -- ':(glob)**/.gitlab-ci.yml' ':(glob)**/.gitlab-ci.yaml' ':(glob)**/.gitlab/ci/**/*.yml' ':(glob)**/.gitlab/ci/**/*.yaml' ':(glob)**/templates/*.yml' ':(glob)**/templates/*/template.yml' | awk 'END { if (NR == 0) print "canary: no pipeline files listed" }'
+sh "$CHECKS"/gl_files.sh all | tr '\0' '\n' | awk 'END { if (NR == 0) print "canary: no pipeline files listed" }'
 ```
 
 ## Dates and Versions
@@ -44,7 +44,7 @@ Local facts, not in the registry. Read 2026-12-11.
 | Task runner CI output | Task 3.53.1 prints `::error` only when `GITHUB_ACTIONS=true` | [Task output](https://taskfile.dev/docs/guide/output) |
 | gitlab-ci-local 4.78.0 | Renders YAML 1.1 values as written, sets `GITLAB_CI=false` where a runner sets `true`, and mints no `id_tokens` value (measured 2026-12-11) | [project](https://github.com/firecow/gitlab-ci-local) |
 
-GL-FLOW-15 and GL-FLOW-16 sit with the `needs` rows. GL-FLOW-34 to 49 and GL-FLOW-55 to 59 are not assigned. No ID of this file is retired. The twin rows GHA-FLOW-57, 58 and 59 carry the same text for GitHub Actions.
+GL-FLOW-15 and GL-FLOW-16 sit with the `needs` rows. GL-FLOW-34 is in the run-control file. GL-FLOW-36 to 49 and GL-FLOW-55 to 59 are not assigned. No ID of this file is retired. The twin rows GHA-FLOW-57, 58 and 59 carry the same text for GitHub Actions.
 
 ## Merging and Reuse
 
@@ -56,14 +56,14 @@ GL-FLOW-15 and GL-FLOW-16 sit with the `needs` rows. GL-FLOW-34 to 49 and GL-FLO
 | GL-FLOW-17 | Use only include-time variables in `include:` values: project, group and instance variables, `CI_PROJECT_*`, `CI_COMMIT_REF_NAME`, `CI_PIPELINE_SOURCE`, `CI_PIPELINE_TRIGGERED`, trigger, schedule and manual-run variables, and, for `include:component`, `CI_SERVER_FQDN` and `CI_COMMIT_SHA`. Inside a component template, `$[[ inputs.* ]]` is also fine. Never use file-level or job `variables:`. | "Includes are evaluated before jobs", so the value is empty. The component docs use `$CI_SERVER_FQDN` and `$CI_COMMIT_SHA` in `include:component`. Measured on CE 19.6.3: `trigger:include:component: $CI_SERVER_FQDN/<path>/<name>@$CI_COMMIT_SHA` resolved, directly and through a child file. | See block GL-FLOW-17. The check scans top-level `include:` blocks and drops the allowed variables and inputs. Read each remaining hit. | SHOULD |
 
 ```sh
-# GL-FLOW-13: alias uses and anchor definitions; every alias needs an anchor of the same name in the same file
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.gitlab-ci.yml' ':(glob)**/.gitlab-ci.yaml' ':(glob)**/.gitlab/ci/**/*.yml' ':(glob)**/.gitlab/ci/**/*.yaml' ':(glob)**/templates/*.yml' ':(glob)**/templates/*/template.yml' | xargs -0 -r grep -n -H -E -e '(^|[[:space:]-])\*[A-Za-z_][A-Za-z0-9_-]*' -e '&[A-Za-z_][A-Za-z0-9_-]*' --
+# GL-FLOW-13: alias uses and anchor definitions, as YAML writes them (after `: `, `- ` or a flow bracket, or at the line start; a shell `*h)` and a URL `&page=` do not match); every alias needs an anchor of the same name in the same file
+sh "$CHECKS"/gl_files.sh all | xargs -0 -r grep -n -H -E -e '(^|:[[:space:]]+|-[[:space:]]+|[[,][[:space:]]*)[*&][A-Za-z_][A-Za-z0-9_-]*([[:space:]]|,|]|$)' --
 # GL-FLOW-13: files the stdlib reader cannot read because of an alias, anchor or merge key
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.gitlab-ci.yml' ':(glob)**/.gitlab-ci.yaml' ':(glob)**/.gitlab/ci/**/*.yml' ':(glob)**/.gitlab/ci/**/*.yaml' ':(glob)**/templates/*.yml' ':(glob)**/templates/*/template.yml' | xargs -0 -r python3 -I "$CHECKS"/gl_lint.py vars
-# GL-FLOW-14: empty maps and lists that were meant to unset a key; each variables hit is a finding when the job has an extends
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.gitlab-ci.yml' ':(glob)**/.gitlab-ci.yaml' ':(glob)**/.gitlab/ci/**/*.yml' ':(glob)**/.gitlab/ci/**/*.yaml' ':(glob)**/templates/*.yml' ':(glob)**/templates/*/template.yml' | xargs -0 -r grep -n -H -E -e '^[[:space:]]+(variables|needs|tags|rules):[[:space:]]*(\{\}|\[\])[[:space:]]*$' --
+sh "$CHECKS"/gl_files.sh all | xargs -0 -r python3 -I "$CHECKS"/gl_lint.py vars
+# GL-FLOW-14: empty maps and lists that were meant to unset a key; each variables hit is a finding when the job has an extends (`needs: []` is the valid way to start a job at once and is not listed)
+sh "$CHECKS"/gl_files.sh all | xargs -0 -r grep -n -H -E -e '^[[:space:]]+(variables|tags|rules):[[:space:]]*(\{\}|\[\])[[:space:]]*$' --
 # GL-FLOW-17: include values that hold a variable outside the allowed set; read each remaining hit
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.gitlab-ci.yml' ':(glob)**/.gitlab-ci.yaml' ':(glob)**/.gitlab/ci/**/*.yml' ':(glob)**/.gitlab/ci/**/*.yaml' ':(glob)**/templates/*.yml' ':(glob)**/templates/*/template.yml' | xargs -0 -r awk -f "$CHECKS"/include_vars.awk
+sh "$CHECKS"/gl_files.sh all | xargs -0 -r awk -f "$CHECKS"/include_vars.awk
 ```
 
 ## YAML Scalars
@@ -74,37 +74,45 @@ git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.gitlab-ci.ym
 
 ```sh
 # GL-FLOW-18: lossy variables values and mapping-shaped script items; prints nothing when clean
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.gitlab-ci.yml' ':(glob)**/.gitlab-ci.yaml' ':(glob)**/.gitlab/ci/**/*.yml' ':(glob)**/.gitlab/ci/**/*.yaml' ':(glob)**/templates/*.yml' ':(glob)**/templates/*/template.yml' | xargs -0 -r python3 -I "$CHECKS"/gl_lint.py vars
+sh "$CHECKS"/gl_files.sh all | xargs -0 -r python3 -I "$CHECKS"/gl_lint.py vars
 ```
 
 ## Generated Pipelines
 
 | ID | Rule | Rationale | Verification | Severity |
 |---|---|---|---|---|
-| GL-FLOW-51 | Use a dynamic child pipeline (`trigger: include: - artifact:`) only when the job set cannot be written down before the pipeline runs: discovered packages, changed-path discovery, configuration from an external registry. Otherwise use `parallel:matrix`, `rules` or `spec:inputs` with a static `include`. When you do generate, give the generator script a golden-render test over every input shape in its own repository, pin its version, and keep CI/CD variables out of the child config's `include:` section. | A dynamic child hides its jobs from static lint and from the pipeline editor. "You cannot use CI/CD variables in an `include` section in a dynamic child pipeline's configuration". Nesting stops at two child levels. Linting the generated artifact before `trigger` is CONSIDER until measured: CI Lint of an artifact was not measured. | See block GL-FLOW-51: it lists dynamic children. For each, ask whether `rules`, `parallel:matrix` or `spec:inputs` could express it. | SHOULD |
+| GL-FLOW-35 | Before editing a pipeline file, read its first five lines. If they carry a generator marker (`generated`, `DO NOT EDIT`), edit the source the header names and re-render. Never hand-edit the output. Twin of GHA-FLOW-56. | A hand fix is reverted at the next render, and one template line fixes or breaks every consumer. | See block GL-FLOW-35: lists each pipeline file whose first five lines hold a marker. For each listed file the same change also changes its source. Procedure check for `ci-review`. | SHOULD |
+| GL-FLOW-51 | Use a dynamic child pipeline (`trigger: include: - artifact:`) only when the job set cannot be written down before the pipeline runs: discovered packages, changed-path discovery, configuration from an external registry. Otherwise use `parallel:matrix`, `rules` or `spec:inputs` with a static `include`. When you do generate, give the generator script a golden-render test over every input shape in its own repository, pin its version, and keep CI/CD variables out of the child config's `include:` section. Never feed `trigger:include:` a file restored from `cache:` or a path another pipeline could have written: a cache hit under a shared key runs that pipeline's definition (GL-SEC-15, 17). | A dynamic child hides its jobs from static lint and from the pipeline editor. "You cannot use CI/CD variables in an `include` section in a dynamic child pipeline's configuration". Nesting stops at two child levels. Linting the generated artifact before `trigger` is CONSIDER until measured: CI Lint of an artifact was not measured. | See block GL-FLOW-51: it lists dynamic children. For each, ask whether `rules`, `parallel:matrix` or `spec:inputs` could express it. | SHOULD |
 
 ```sh
+# GL-FLOW-35: pipeline files whose first five lines carry a generator marker (read the header for the source)
+sh "$CHECKS"/gl_files.sh pipeline | xargs -0 -r awk 'FNR <= 5 && tolower($0) ~ /generated|do not edit/ { print FILENAME ":" FNR ": " $0 }'
 # GL-FLOW-51: dynamic children (a trigger include of an artifact); the singular key, not artifacts:
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.gitlab-ci.yml' ':(glob)**/.gitlab-ci.yaml' ':(glob)**/.gitlab/ci/**/*.yml' ':(glob)**/.gitlab/ci/**/*.yaml' ':(glob)**/templates/*.yml' ':(glob)**/templates/*/template.yml' | xargs -0 -r grep -n -H -E -e '^[[:space:]]*-?[[:space:]]*artifact:[[:space:]]' --
+sh "$CHECKS"/gl_files.sh all | xargs -0 -r grep -n -H -E -e '^[[:space:]]*-?[[:space:]]*artifact:[[:space:]]' --
 ```
 
 ## Thin Pipeline
 
 | ID | Rule | Rationale | Verification | Severity |
 |---|---|---|---|---|
-| GL-FLOW-52 | Put every command a developer must run locally (lint, test, build, package, generate, report production) in the task runner. A CI job calls it as `task NAME`, with at most one `variables:` block, and a script body longer than 5 lines moves into a task. Keep in the CI file what only the platform provides: `rules:`, `id_tokens`, secret mapping, cache keys and restore, `artifacts:reports`, `services`, matrix fan-out, `resource_group`, environments, timeouts and runner selection. Twin of GHA-FLOW-57. | One task layer serves both platforms and the developer shell. The boundary rests on runner documentation and argument, not on a measured failure, so it ships as CONSIDER. | Reading heuristic, see block GL-FLOW-52. Count the lines of each listed `script:` body. | CONSIDER |
+| GL-FLOW-52 | Put every command a developer must run locally (lint, test, build, package, generate, report production) in the task runner. A CI job calls it as `task NAME`, with at most one `variables:` block, and a script body longer than 5 lines moves into a task. Keep in the CI file what only the platform provides: `rules:`, `id_tokens`, secret mapping, cache keys and restore, `artifacts:reports`, `services`, matrix fan-out, `resource_group`, environments, timeouts and runner selection. Twin of GHA-FLOW-57. | One task layer serves both platforms and the developer shell. The boundary rests on runner documentation and argument, not on a measured failure, so it ships as CONSIDER. | Reading heuristic, see block GL-FLOW-52. The block prints each `script:` body of more than 5 lines (a body with a block scalar counts every line). | CONSIDER |
 | GL-FLOW-53 | A task runs with no CI variables and no credentials. Secrets enter as environment variables that the CI job maps, and the task skips or degrades when they are absent. A task reads a platform variable only with a local default (`${CI_PROJECT_DIR:-.}`), never branches its logic on `GITLAB_CI` or `GITHUB_ACTIONS`, and never mints a token, uploads an artifact or calls a platform API. Service endpoints come from the environment, not from hard-coded service names. A task shared with GitLab never echoes `::` workflow commands by hand. It uses Task's own `output: group` markers, and writes `$GITHUB_STEP_SUMMARY` only when the variable is set. Twin of GHA-FLOW-58. | Fork-triggered runs receive no secrets, and GitLab protected variables reach only protected refs. `::warning` lines print literally on GitLab, which has no step summary (measured under gitlab-ci-local). Task 3.53.1 adds `::error` itself only when `GITHUB_ACTIONS=true`. gitlab-ci-local sets `GITLAB_CI=false` where a runner sets `true`, so branching on it gives a different run locally. | See block GL-FLOW-53. It prints nothing. Read any hit: a `${VAR:-default}` read is allowed and is not matched. | SHOULD |
 | GL-FLOW-54 | Never count on Task's `sources` and `generates` up-to-date skip in CI unless the CI file restores `.task/` and the `generates` paths through `cache:`. Twin of GHA-FLOW-59. | The fingerprint lives in `.task/` inside the workspace. A fresh runner has none, so the task always runs (measured: "up to date" on the second local run, then a rebuild after `rm -rf .task`). The cache key belongs to the CI file (GL-SEC-16, GL-SEC-17). | See block GL-FLOW-54. When the first command lists a file, the second must be non-empty, or no CI job or review claim relies on the skip. | SHOULD |
 
 ```sh
-# GL-FLOW-52: script bodies; count the lines of each, more than 5 is a finding
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.gitlab-ci.yml' ':(glob)**/.gitlab-ci.yaml' ':(glob)**/.gitlab/ci/**/*.yml' ':(glob)**/.gitlab/ci/**/*.yaml' ':(glob)**/templates/*.yml' ':(glob)**/templates/*/template.yml' | xargs -0 -r grep -n -H -E -e '^[[:space:]]+(before_script|script|after_script):[[:space:]]*$' --
-# GL-FLOW-53: platform reads, credentials and hand-echoed workflow commands in task files; prints nothing
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/[Tt]askfile*.y*ml' ':(glob)**/*.taskfile.y*ml' ':(glob)**/taskfiles/**' ':(glob)**/[Jj]ustfile' ':(glob)**/.mise.toml' ':(glob)**/mise.toml' | xargs -0 -r grep -n -H -E -e 'secrets\.|ACTIONS_ID_TOKEN|id_tokens|upload-artifact|gh api|glab |echo[^#]*::(error|warning|notice|group)|(GITHUB_ACTIONS|GITLAB_CI)[^:-]|\$(GITHUB|RUNNER|CI_PROJECT)_[A-Z_]+([^:A-Z_-]|$)|\$\{(GITHUB|RUNNER|CI_PROJECT)_[A-Z_]+\}' --
+# GL-FLOW-52: script bodies longer than 5 lines (blank and comment lines are not counted); prints FILE:LINE: key: N lines
+sh "$CHECKS"/gl_files.sh all | xargs -0 -r awk 'function end() { if (k != "" && c > 5) print kf ":" kl ": " k " " c " lines"; k = "" } FNR == 1 { end() } { i = match($0, /[^ ]/) } k != "" && $0 ~ /[^ ]/ && i <= ki { end() } /^[[:space:]]*(-[[:space:]]+)?(before_|after_)?script:[[:space:]]*(#.*)?$/ { end(); k = $0; sub(/^[[:space:]]*(-[[:space:]]+)?/, "", k); sub(/:.*$/, "", k); ki = match($0, /[^ -]/); kf = FILENAME; kl = FNR; c = 0; next } k != "" && $0 !~ /^[[:space:]]*(#|$)/ { c++ } END { end() }'
 # GL-FLOW-54: task files that declare sources or generates
 git ls-files -z --cached --others --exclude-standard -- ':(glob)**/[Tt]askfile*.y*ml' ':(glob)**/*.taskfile.y*ml' ':(glob)**/taskfiles/**' | xargs -0 -r grep -l -E -e '^[[:space:]]+(sources|generates):' --
 # GL-FLOW-54: pipeline files that cache .task; must be non-empty when the list above is
-git ls-files -z --cached --others --exclude-standard -- ':(glob)**/.gitlab-ci.yml' ':(glob)**/.gitlab-ci.yaml' ':(glob)**/.gitlab/ci/**/*.yml' ':(glob)**/.gitlab/ci/**/*.yaml' ':(glob)**/templates/*.yml' ':(glob)**/templates/*/template.yml' | xargs -0 -r grep -n -H -E -e '(^|[[:space:]/-])\.task(/|[[:space:]]|$)' --
+sh "$CHECKS"/gl_files.sh all | xargs -0 -r grep -n -H -E -e '(^|[[:space:]/-])\.task(/|[[:space:]]|$)' --
+```
+
+Needs values you set first (a token, a project id, a file) or a tool that is absent at a desk. Adapt these; they are not run as a block.
+
+```text
+# GL-FLOW-53: platform reads, credentials and hand-echoed workflow commands in task files; prints nothing
+git ls-files -z --cached --others --exclude-standard -- ':(glob)**/[Tt]askfile*.y*ml' ':(glob)**/*.taskfile.y*ml' ':(glob)**/taskfiles/**' ':(glob)**/[Jj]ustfile' ':(glob)**/.mise.toml' ':(glob)**/mise.toml' | xargs -0 -r grep -n -H -E -e 'secrets\.|ACTIONS_ID_TOKEN|id_tokens|upload-artifact|gh api|glab |echo[^#]*::(error|warning|notice|group)|(GITHUB_ACTIONS|GITLAB_CI)[^:-]|\$(GITHUB|RUNNER|CI_PROJECT)_[A-Z_]+([^:A-Z_-]|$)|\$\{(GITHUB|RUNNER|CI_PROJECT)_[A-Z_]+\}' --
 ```
 
 ## Wrong and Right
