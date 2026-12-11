@@ -1,0 +1,32 @@
+{
+  "created": "2026-12-11T18:51:22+01:00",
+  "description": "Everything a repository that runs CI on GitHub Actions or GitLab CI/CD needs to write, gate, review and debug it: the github-actions-quality rule (a gate of pinned actionlint, zizmor and a schema check, twenty-one non-negotiables and twelve depth files on untrusted input, triggers, tokens and OIDC, pins, cache, run control, expressions, reusable workflows, actions, releases, agents in workflows and the lint stack), the gitlab-ci-quality rule (an offline and CI Lint gate, twenty-two non-negotiables and eleven depth files on rules and workflow, includes, run control and deploy safety, inputs, components, catalog release and consumption, tokens and secrets, images and caches, GitLab Functions and the lint stack), the ci-review skill that grades a CI diff or setup on either platform, the ci-diagnose skill that classifies a red, stuck or never-started run, and three authoring skills for GitHub actions and reusable workflows, GitLab CI/CD components and GitLab Functions.",
+  "keywords": [
+    "ci",
+    "github-actions",
+    "gitlab-ci",
+    "workflow",
+    "pipeline",
+    "actionlint",
+    "zizmor",
+    "permissions",
+    "oidc",
+    "pins",
+    "components",
+    "catalog",
+    "gitlab-functions",
+    "review",
+    "diagnose"
+  ],
+  "kind": "bundle",
+  "license": "Apache-2.0",
+  "name": "ci-essentials",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/ci-essentials",
+  "repository": "https://github.com/ocx-sh/grimoire-lore",
+  "schema": 1,
+  "summary": "The CI set: a GitHub Actions rule, a GitLab CI/CD rule, and skills to review CI, diagnose runs and author actions, reusable workflows, components and functions"
+}

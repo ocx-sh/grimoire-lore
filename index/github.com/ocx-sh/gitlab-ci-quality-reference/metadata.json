@@ -1,0 +1,30 @@
+{
+  "created": "2026-12-11T18:51:22+01:00",
+  "description": "Depth files, checks scripts, fixtures, templates and dated facts behind the gitlab-ci-quality rule, loaded on demand. Use when the gitlab-ci-quality rule routes you to a depth file, a check or a template, or when a task cites a GL-INPUT, GL-COMP, GL-CAT, GL-FLOW, GL-SEC, GL-FUNC or GL-GATE row or a GL-F fact. Not for GitHub Actions files, which github-actions-quality-reference covers.",
+  "keywords": [
+    "gitlab-ci",
+    "rules",
+    "workflow-rules",
+    "spec-inputs",
+    "ci-cd-components",
+    "catalog",
+    "include",
+    "id_tokens",
+    "ci_job_token",
+    "resource_group",
+    "gitlab-functions",
+    "gitlab-ci-local",
+    "ci-lint",
+    "reference"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "gitlab-ci-quality-reference",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/gitlab-ci-quality-reference",
+  "schema": 1,
+  "summary": "Depth files, checks scripts, templates and dated facts behind the gitlab-ci-quality rule"
+}

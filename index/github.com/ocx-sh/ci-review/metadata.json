@@ -1,0 +1,33 @@
+{
+  "created": "2026-12-11T18:51:22+01:00",
+  "description": "On-demand review of CI changes on GitHub Actions and GitLab CI/CD against the github-actions-quality and gitlab-ci-quality rules, for workflow and pipeline diffs, a whole CI setup, a new action, reusable workflow, component or function, a release pipeline, or an agent job inside CI. Covers untrusted input and privileged triggers, token and permission scope, OIDC trust, SHA and digest pins, cache and artifact trust, required checks and gates, concurrency, timeouts and retries, rules and workflow selection, inputs, reuse contracts, deploy safety and the lint gate, and reports each finding with rule ID, failure scenario and evidence class. Use when asked to review, audit or harden a workflow, pipeline, action, component or CI configuration, or before merging a CI change, including one that only bumps pins. Not for a red or stuck run, which ci-diagnose covers, and not for shell inside run or script blocks beyond what shell-quality owns.",
+  "keywords": [
+    "ci",
+    "review",
+    "audit",
+    "github-actions",
+    "gitlab-ci",
+    "workflow",
+    "pipeline",
+    "actionlint",
+    "zizmor",
+    "permissions",
+    "pull_request_target",
+    "oidc",
+    "pins",
+    "required-checks",
+    "rules",
+    "components",
+    "ci-review"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "ci-review",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/ci-review",
+  "schema": 1,
+  "summary": "Reviews a CI diff or setup on GitHub Actions or GitLab against both CI rules with the gate, the checks scripts and a dimension read, and reports findings with rule ID, failure scenario and evidence class"
+}

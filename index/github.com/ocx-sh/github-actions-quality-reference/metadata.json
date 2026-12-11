@@ -1,0 +1,31 @@
+{
+  "created": "2026-12-11T18:51:22+01:00",
+  "description": "Depth files, checks scripts, fixtures, templates and dated facts behind the github-actions-quality rule, loaded on demand. Use when the github-actions-quality rule routes you to a depth file, a check or a template, or when a task cites a GHA-SEC, GHA-TOK, GHA-CACHE, GHA-PIN, GHA-FLOW, GHA-UNIT, GHA-AGENT or GHA-GATE row or a GHA-F fact. Not for GitLab files, which gitlab-ci-quality-reference covers.",
+  "keywords": [
+    "github-actions",
+    "workflow",
+    "action.yml",
+    "actionlint",
+    "zizmor",
+    "permissions",
+    "oidc",
+    "sha-pin",
+    "dependabot",
+    "cache-mode",
+    "concurrency",
+    "reusable-workflow",
+    "composite-action",
+    "agents",
+    "reference"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "github-actions-quality-reference",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/github-actions-quality-reference",
+  "schema": 1,
+  "summary": "Depth files, checks scripts, templates and dated facts behind the github-actions-quality rule"
+}

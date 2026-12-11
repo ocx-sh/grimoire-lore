@@ -1,0 +1,35 @@
+{
+  "created": "2026-12-11T18:51:22+01:00",
+  "description": "GitHub Actions Quality",
+  "keywords": [
+    "github-actions",
+    "workflow",
+    "action.yml",
+    "actionlint",
+    "zizmor",
+    "permissions",
+    "pull_request_target",
+    "workflow_run",
+    "oidc",
+    "sha-pin",
+    "dependabot",
+    "cache-mode",
+    "concurrency",
+    "timeout-minutes",
+    "reusable-workflow",
+    "composite-action",
+    "required-checks",
+    "ci"
+  ],
+  "kind": "rule",
+  "license": "Apache-2.0",
+  "name": "github-actions-quality",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/github-actions-quality",
+  "repository": "https://github.com/ocx-sh/grimoire-lore",
+  "schema": 1,
+  "summary": "GitHub Actions workflows and actions written to hold against untrusted input, token over-grant, unpinned dependencies, silent run-control failures and a stale lint gate"
+}

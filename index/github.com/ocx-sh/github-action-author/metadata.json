@@ -1,0 +1,28 @@
+{
+  "created": "2026-12-11T18:51:22+01:00",
+  "description": "Step-by-step authoring of a reusable GitHub Actions unit, from choosing between a composite, JavaScript or Docker action and a reusable workflow, writing action.yml or the workflow_call contract with typed inputs, outputs and named secrets, pinning what it calls, testing it with a self-test workflow on hosted runners, and versioning and releasing it with immutable vX.Y.Z releases and a moving major tag. Use when someone asks to create, port, test, version or release a GitHub Action or a reusable workflow, or to turn repeated workflow steps into one. Not for an ordinary workflow edit, which the github-actions-quality rule covers on load, and not for GitLab components or functions.",
+  "keywords": [
+    "github-actions",
+    "action.yml",
+    "composite-action",
+    "javascript-action",
+    "docker-action",
+    "reusable-workflow",
+    "workflow_call",
+    "self-test",
+    "immutable-releases",
+    "semver",
+    "major-tag",
+    "github-action-author"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "github-action-author",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/github-action-author",
+  "schema": 1,
+  "summary": "Authors, tests and releases a composite, JavaScript or Docker action or a reusable workflow against the GHA-UNIT, GHA-PIN and GHA-GATE rows"
+}

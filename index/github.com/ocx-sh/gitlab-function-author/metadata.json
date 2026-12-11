@@ -1,0 +1,25 @@
+{
+  "created": "2026-12-11T18:51:22+01:00",
+  "description": "Step-by-step authoring of a GitLab Function (formerly a CI/CD Step) behind an Experiment gate, from confirming the user wants an Experiment feature before any run or func keyword, writing func.yml as a typed spec plus one exec or run definition, passing inputs through env instead of textual expansion, testing with step-runner run, and publishing through the OCI build and publish builtins with exact pins. Use when someone asks to write, test, publish or call a GitLab Function, a func.yml or step.yml, or a run job, to migrate CI/CD Steps names, or wants a reusable step smaller than a job or a component on GitLab. Refuses to make Functions a production default without the user's consent. Not for script jobs or components, which gitlab-ci-quality and gitlab-component-author cover.",
+  "keywords": [
+    "gitlab-functions",
+    "func.yml",
+    "step-runner",
+    "run",
+    "ci-cd-steps",
+    "oci",
+    "experiment",
+    "gitlab-ci",
+    "gitlab-function-author"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "gitlab-function-author",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/gitlab-function-author",
+  "schema": 1,
+  "summary": "Authors, tests and publishes a GitLab Function behind the Experiment gate against the GL-FUNC rows"
+}

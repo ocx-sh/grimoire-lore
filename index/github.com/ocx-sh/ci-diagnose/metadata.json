@@ -1,0 +1,31 @@
+{
+  "created": "2026-12-11T18:51:22+01:00",
+  "description": "Read-only diagnosis of a failed, cancelled, skipped, stuck, slow, flaky or never-started CI run on GitHub Actions or GitLab CI/CD. Classifies the run by status pair and job count before reading any log, quotes the first real failing line, separates timeouts from cancels and infrastructure from deterministic failures, reads every attempt, and decides whether one retry is justified, which it proposes and only executes under a grant from the user or the project. Use when CI is red, a check never reports, a pipeline was not created, a job waits or hangs, a run got slower, a failure looks flaky, or someone asks why a workflow or pipeline did not run. Not for reviewing a CI diff before merge, which ci-review covers, not for fixing the code a test reports as broken, not for a shell script's own exit code or quoting once the failing script is known, which shell-diagnose covers, and not for fleet-wide flake or queue-time rates, which telemetry-analyze covers.",
+  "keywords": [
+    "ci",
+    "diagnose",
+    "debug",
+    "failed-run",
+    "flaky",
+    "timeout",
+    "cancelled",
+    "startup_failure",
+    "config_error",
+    "failure_reason",
+    "gh-run",
+    "glab-ci",
+    "retry",
+    "logs",
+    "ci-diagnose"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "ci-diagnose",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/ci-diagnose",
+  "schema": 1,
+  "summary": "Classifies a red, stuck, skipped or never-started CI run on GitHub or GitLab from its status pair, quotes the cause, and proposes at most one justified retry"
+}
