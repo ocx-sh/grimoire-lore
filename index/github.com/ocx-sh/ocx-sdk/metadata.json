@@ -1,0 +1,30 @@
+{
+  "created": "2026-12-17T22:12:35+01:00",
+  "description": "SDK family contract",
+  "keywords": [
+    "sdk",
+    "ocx",
+    "wrapper",
+    "generated-code",
+    "conformance",
+    "corpus",
+    "spawn",
+    "retry",
+    "bootstrap",
+    "provision",
+    "semver",
+    "idiom",
+    "family-contract"
+  ],
+  "kind": "rule",
+  "license": "Apache-2.0",
+  "name": "ocx-sdk",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/ocx-sdk",
+  "repository": "https://github.com/ocx-sh/grimoire-lore",
+  "schema": 1,
+  "summary": "The SDK family contract. Eleven clauses every OCX SDK keeps, each with its ID and the check that enforces it"
+}
