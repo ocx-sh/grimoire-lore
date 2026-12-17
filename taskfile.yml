@@ -384,6 +384,11 @@ tasks:
           | xargs -0 -r grep -n -H -E -e 'sh\\+\.ocx' -e '(ocx|grim)\\?\|' -e '(^|[^-/a-z])ocx([^-a-z]|$)' --) || true
         [ -z "$hits" ] || { echo "$hits"; echo "escaped or bare fleet name in a shipped CI file"; exit 1; }
       #
+      # The OCX SDK set is checked WITHOUT a root: the rule has no `paths:`, so
+      # there is no glob to resolve. It names the fleet on purpose, so no
+      # --forbid list applies.
+      - "{{.PY}} .claude/skills/research-lang/scripts/check-artifacts.py rules/ocx-sdk.md"
+      #
       # The structural half of the platform-facts check (row grammar, https
       # URLs, date forms, intervals, compiling expect patterns). `--today` is
       # pinned to a date before any row was written, so no row is ever overdue
