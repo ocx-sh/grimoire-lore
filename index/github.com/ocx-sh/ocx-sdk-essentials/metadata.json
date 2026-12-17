@@ -1,0 +1,25 @@
+{
+  "created": "2026-12-17T22:12:35+01:00",
+  "description": "The family rule every OCX SDK repository installs: the ocx-sdk rule with its eleven clauses and the ocx-sdk-reference skill that carries the rationale, per-language notes and check commands.",
+  "keywords": [
+    "sdk",
+    "ocx",
+    "family-contract",
+    "generated-code",
+    "conformance",
+    "retry",
+    "bootstrap",
+    "semver"
+  ],
+  "kind": "bundle",
+  "license": "Apache-2.0",
+  "name": "ocx-sdk-essentials",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/ocx-sdk-essentials",
+  "repository": "https://github.com/ocx-sh/grimoire-lore",
+  "schema": 1,
+  "summary": "The OCX SDK family contract: eleven clauses every SDK keeps, with the check for each"
+}

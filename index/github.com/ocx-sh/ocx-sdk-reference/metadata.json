@@ -1,0 +1,24 @@
+{
+  "created": "2026-12-17T22:12:35+01:00",
+  "description": "Depth files behind the ocx-sdk rule, loaded on demand. Use when the ocx-sdk rule routes you to a depth file, when a task cites an SDK-<AREA>-NN rule ID the index only summarises, or when you add or wire a check for an SDK clause.",
+  "keywords": [
+    "sdk",
+    "ocx",
+    "family-contract",
+    "conformance",
+    "generated-code",
+    "retry",
+    "provision",
+    "reference"
+  ],
+  "kind": "skill",
+  "license": "Apache-2.0",
+  "name": "ocx-sdk-reference",
+  "owner": {
+    "github": "ocx-sh",
+    "id": 263156444
+  },
+  "ref": "ghcr.io/ocx-sh/lore/ocx-sdk-reference",
+  "schema": 1,
+  "summary": "Depth files behind the ocx-sdk rule"
+}
