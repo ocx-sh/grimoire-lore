@@ -25,7 +25,7 @@ Run the commands from the repository root.
 The Rust surface for these clauses:
 
 - Session: `Session::new().var(env::NAME, value).secret(env::NAME, value)`, then `apply`. A secret is redacted in `Debug` of the session and of the applied `Ocx` (`Ocx::with_secret_env`), not in the stderr of `Error::Exited`.
-- Surface: every generated item has one public path. `Ocx`, `Error`, `Outcome`, `Limits`, `CancelToken` and the argument structs sit at the crate root; reports, environment names and contract tables sit in `types`, `env` and `contract`. Enums are `#[non_exhaustive]`, and `Unknowns` and `contract::Decoded` are sealed.
+- Surface: every generated item has one public path. `Ocx`, `Error`, `Outcome`, `Limits`, `CancelToken` and the argument structs sit at the crate root. Reports, environment names and contract tables sit in `types`, `env` and `contract`. Enums are `#[non_exhaustive]`, and `Unknowns` and `contract::Decoded` are sealed.
 - Retry: `retry::run(&policy, || call)` with a `RetryPolicy`. `with_mutating(true)` opts in to retrying mutating commands.
 - Provision: `bootstrap::discover` and `bootstrap::ensure`, behind the `bootstrap` feature.
 

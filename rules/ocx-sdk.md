@@ -21,7 +21,7 @@ requires. Load it before you change a clause or add a check.
 
 Contents: [Non-negotiables](#non-negotiables) · [The gate](#the-gate) ·
 [Where the depth is](#where-the-depth-is) · [Severity](#severity) ·
-[Siblings](#siblings)
+[Siblings](#siblings) · [Keep this rule current](#keep-this-rule-current)
 
 ## Non-negotiables
 
@@ -65,6 +65,7 @@ ship in the `ocx-sdk-reference` skill this rule requires.
 | Changing or adding a clause | `contract.md` |
 | Working in one language | `languages.md` |
 | Running or wiring a check | `gates.md` |
+| Writing or reviewing the SDK's docs site | `docs.md` |
 
 ## Severity
 
@@ -79,3 +80,24 @@ gain a gate when it ships.
   of one SDK. This rule governs what all SDKs share.
 - **`code-docs`** owns comments in the SDK source.
 - **`docs-quality`** owns the SDK's published pages.
+
+## Keep this rule current
+
+A lesson that holds for every OCX SDK, and not only for your language, belongs
+in these entries. When your work in an SDK repository teaches one, put it in
+before the work ends.
+
+- A lesson of one language goes to `languages.md` or `gates.md`.
+- A clause change goes to `contract.md` and to the table above.
+- A docs lesson goes to `docs.md`.
+
+Raise the version of each changed entry in `publish.toml` of
+`ocx-sh/grimoire-lore` by one PATCH, never more. Open a pull request and merge
+it when its checks are green, or push to main. The owner granted this for the
+SDK entries, so no approval is needed.
+
+The merge publishes. Afterwards run `grim update ocx-sdk-essentials` and
+`grim install` in the SDK repository. Commit the lock and the client files.
+
+The grant does not cover other lore entries, a minor or major version, or any
+other repository.

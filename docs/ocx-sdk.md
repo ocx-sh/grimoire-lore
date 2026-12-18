@@ -25,5 +25,9 @@ any file.
 A row without a runnable check says `unverified: reading heuristic` and names
 what a reviewer looks for. Such a row never blocks.
 
+The rule also routes to the docs-site lessons SDK-DOC-01 to SDK-DOC-09. A
+closing section tells an SDK repository how to feed a lesson back into these
+entries.
+
 The rule requires the `ocx-sdk-reference` skill, which carries the
 rationale, per-language notes and the exact check commands.
