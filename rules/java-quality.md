@@ -127,7 +127,7 @@ commit body. CONSIDER = Suggest: never blocks, never re-raised after a decline.
 
 Rules marked **pinned** in a depth file — the JDK floor and CI matrix, the
 90 % coverage floor, Error Prone plus NullAway as the gate of record, JSpecify
-as the nullness flavour, japicmp as the ABI gate, the 16-member exit-code enum,
+as the nullness flavour, japicmp as the ABI gate, the exit-code table of the `ocx` contract,
 the zero-runtime-dependency commitment — encode an agreed decision rather than a
 derivable fact. They are defaults an adopter may override, once, in their own
 convention plugin or build configuration, never per module and never per call
