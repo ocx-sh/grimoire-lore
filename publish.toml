@@ -861,7 +861,7 @@ description = { readme = "docs/ci-essentials.md", logo = "assets/lore-ci.svg" }
 # notes and the check commands. Named for the product, unlike the language
 # sets, because it only fits a repository that builds an OCX SDK.
 [rules.ocx-sdk]
-version = "0.1.1"
+version = "0.1.2"
 description = { readme = "docs/ocx-sdk.md", logo = "assets/lore.svg" }
 
 [skills.ocx-sdk-reference]
