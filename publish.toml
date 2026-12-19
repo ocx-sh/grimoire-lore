@@ -865,7 +865,7 @@ version = "0.1.3"
 description = { readme = "docs/ocx-sdk.md", logo = "assets/lore.svg" }
 
 [skills.ocx-sdk-reference]
-version = "0.1.2"
+version = "0.1.3"
 description = { readme = "docs/ocx-sdk-reference.md", logo = "assets/lore.svg" }
 
 [bundles.ocx-sdk-essentials]
