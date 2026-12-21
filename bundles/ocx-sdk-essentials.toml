@@ -1,12 +1,16 @@
 summary = "The OCX SDK family contract: eleven clauses every SDK keeps, with the check for each"
 keywords = "sdk,ocx,family-contract,generated-code,conformance,retry,bootstrap,semver"
-description = "The family rule every OCX SDK repository installs: the ocx-sdk rule with its eleven clauses and the ocx-sdk-reference skill that carries the rationale, per-language notes and check commands."
+description = "The family rule every OCX SDK repository installs: the ocx-sdk rule with its eleven clauses, the ocx-sdk-reference skill that carries the rationale, per-language notes and check commands, and the ocx-sdk-bump skill that moves an SDK to a newer generator build."
 license = "Apache-2.0"
 repository = "https://github.com/ocx-sh/grimoire-lore"
 
 # Members are same-directory relative and carry no tag. The consumer's
 # grimoire.lock freezes them. Do not pass --pin when releasing this bundle.
-# The reference skill rides in through the rule's grim.requires pointer.
+# The reference skill rides in through the rule's grim.requires pointer;
+# the bump skill is a member.
 
 [rules]
 ocx-sdk = "./ocx-sdk"
+
+[skills]
+ocx-sdk-bump = "./ocx-sdk-bump"
