@@ -388,6 +388,7 @@ tasks:
       # there is no glob to resolve. It names the fleet on purpose, so no
       # --forbid list applies.
       - "{{.PY}} .claude/skills/research-lang/scripts/check-artifacts.py rules/ocx-sdk.md"
+      - "{{.PY}} .claude/skills/research-lang/scripts/check-artifacts.py skills/ocx-sdk-bump"
       #
       # The structural half of the platform-facts check (row grammar, https
       # URLs, date forms, intervals, compiling expect patterns). `--today` is

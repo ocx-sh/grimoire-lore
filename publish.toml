@@ -858,7 +858,8 @@ description = { readme = "docs/ci-essentials.md", logo = "assets/lore-ci.svg" }
 # The OCX SDK set: the contract every SDK that wraps the `ocx` binary keeps.
 # `ocx-sdk` is the rule, with no `paths:`, because an SDK change can land in
 # any file. Its `-reference` skill carries the rationale, the per-language
-# notes and the check commands. Named for the product, unlike the language
+# notes and the check commands. `ocx-sdk-bump` is the runbook for moving an SDK
+# to a newer generator build. Named for the product, unlike the language
 # sets, because it only fits a repository that builds an OCX SDK.
 [rules.ocx-sdk]
 version = "0.1.3"
@@ -868,6 +869,10 @@ description = { readme = "docs/ocx-sdk.md", logo = "assets/lore.svg" }
 version = "0.1.3"
 description = { readme = "docs/ocx-sdk-reference.md", logo = "assets/lore.svg" }
 
-[bundles.ocx-sdk-essentials]
+[skills.ocx-sdk-bump]
 version = "0.1.0"
+description = { readme = "docs/ocx-sdk-bump.md", logo = "assets/lore.svg" }
+
+[bundles.ocx-sdk-essentials]
+version = "0.1.1"
 description = { readme = "docs/ocx-sdk-essentials.md", logo = "assets/lore.svg" }
